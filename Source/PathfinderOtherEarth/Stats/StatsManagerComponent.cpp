@@ -91,6 +91,72 @@ void UStatsManagerComponent::AddModifier(ECharacterStatType StatType, EModifierM
 	OnStatsChanged.Broadcast();
 }
 
+// ----------------------------------------------------------------------
+// Source modifiers (removable buffs)
+// ----------------------------------------------------------------------
+
+void UStatsManagerComponent::SetSourceModifier(FName Source, ECharacterStatType StatType, EModifierMode Mode, float Amount)
+{
+	if (Source.IsNone())
+	{
+		return;
+	}
+
+	TArray<FSourceModifier>& Mods = SourceModifiers.FindOrAdd(Source);
+	for (FSourceModifier& Mod : Mods)
+	{
+		if (Mod.Stat == StatType && Mod.Mode == Mode)
+		{
+			Mod.Amount = Amount; // replace, never stack with itself
+			OnStatsChanged.Broadcast();
+			return;
+		}
+	}
+
+	FSourceModifier NewMod;
+	NewMod.Stat = StatType;
+	NewMod.Mode = Mode;
+	NewMod.Amount = Amount;
+	Mods.Add(NewMod);
+	OnStatsChanged.Broadcast();
+}
+
+void UStatsManagerComponent::RemoveSourceModifiers(FName Source)
+{
+	if (SourceModifiers.Remove(Source) > 0)
+	{
+		OnStatsChanged.Broadcast();
+	}
+}
+
+bool UStatsManagerComponent::HasSourceModifiers(FName Source) const
+{
+	return SourceModifiers.Contains(Source);
+}
+
+float UStatsManagerComponent::GetRunBonus(ECharacterStatType Stat, EModifierMode Mode) const
+{
+	const TMap<ECharacterStatType, float>& Map = (Mode == EModifierMode::Flat) ? FlatBonuses : PercentBonuses;
+	const float* Found = Map.Find(Stat);
+	float Total = Found ? *Found : 0.f;
+
+	for (const TPair<FName, TArray<FSourceModifier>>& Pair : SourceModifiers)
+	{
+		for (const FSourceModifier& Mod : Pair.Value)
+		{
+			if (Mod.Stat == Stat && Mod.Mode == Mode)
+			{
+				Total += Mod.Amount;
+			}
+		}
+	}
+	return Total;
+}
+
+// ----------------------------------------------------------------------
+// Totals
+// ----------------------------------------------------------------------
+
 float UStatsManagerComponent::GetMetaBonus(ECharacterStatType Stat, EModifierMode Mode) const
 {
 	if (!bApplyMetaBonuses)
@@ -105,20 +171,14 @@ float UStatsManagerComponent::GetMetaBonus(ECharacterStatType Stat, EModifierMod
 float UStatsManagerComponent::GetTotalWithoutMeta(ECharacterStatType Stat) const
 {
 	const float Base = GetBaseStat(Stat);
-	const float* Flat = FlatBonuses.Find(Stat);
-	const float* Percent = PercentBonuses.Find(Stat);
-
-	return (Base + (Flat ? *Flat : 0.f)) * (1.f + (Percent ? *Percent : 0.f));
+	return (Base + GetRunBonus(Stat, EModifierMode::Flat)) * (1.f + GetRunBonus(Stat, EModifierMode::Percent));
 }
 
 float UStatsManagerComponent::GetTotal(ECharacterStatType Stat) const
 {
 	const float Base = GetBaseStat(Stat);
-	const float* Flat = FlatBonuses.Find(Stat);
-	const float* Percent = PercentBonuses.Find(Stat);
-
-	const float TotalFlat = (Flat ? *Flat : 0.f) + GetMetaBonus(Stat, EModifierMode::Flat);
-	const float TotalPercent = (Percent ? *Percent : 0.f) + GetMetaBonus(Stat, EModifierMode::Percent);
+	const float TotalFlat = GetRunBonus(Stat, EModifierMode::Flat) + GetMetaBonus(Stat, EModifierMode::Flat);
+	const float TotalPercent = GetRunBonus(Stat, EModifierMode::Percent) + GetMetaBonus(Stat, EModifierMode::Percent);
 
 	return (Base + TotalFlat) * (1.f + TotalPercent);
 }
@@ -134,7 +194,7 @@ FStatBreakdown UStatsManagerComponent::GetStatBreakdown(ECharacterStatType StatT
 	Breakdown.Base = GetBaseStat(StatType);
 	Breakdown.Total = GetTotal(StatType);
 
-	// Accessory = what this run's modifiers add; Meta = what the Enchantress adds on top.
+	// Accessory = what this run's modifiers (and active buffs) add; Meta = what the Enchantress adds on top.
 	// Base + Accessory + Meta always equals Total.
 	const float WithoutMeta = GetTotalWithoutMeta(StatType);
 	Breakdown.AccessoryBonus = WithoutMeta - Breakdown.Base;
@@ -148,6 +208,7 @@ void UStatsManagerComponent::ResetRunBonuses()
 {
 	FlatBonuses.Empty();
 	PercentBonuses.Empty();
+	SourceModifiers.Empty();
 	OnStatsChanged.Broadcast();
 }
 

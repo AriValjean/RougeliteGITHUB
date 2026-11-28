@@ -1,9 +1,35 @@
 // WeaponBase.h
 // C++ parent for BP_WeaponBase (and through it every class weapon: BP_RogueWeaponBase, BP_WizardBase...).
 //
-// C++ owns the weapon "contract" (what every weapon can do) and the shared math (Compute Hit Damage).
+// C++ owns the weapon "contract" (what every weapon can do), attack timing and the shared math.
 // Blueprints own the look and feel: meshes, sockets, montages, FX and sounds live in the class weapon
 // Blueprints, which override Draw / Holster / Fire / Swing.
+//
+// ATTACK SPEED (industry standard): attack speed scales the PLAY RATE of the attack montages.
+//   Play rate = owner's Attack Speed stat (1 = as animated, 1.4 = 40% faster) x the slot's Attack Speed.
+//   Every notify in the montage (damage, combo window, sounds) is in montage time, so it all speeds up
+//   together and nothing is stretched or cut. Plug Get Attack Play Rate into Play Anim Montage's In Play Rate.
+//
+// MELEE (right click) = animation-driven combo with combo windows:
+//   - Right click while idle -> swing 1. Input goes through Try Swing.
+//   - Clicks during a swing are buffered. When the montage's Combo Window (Anim Notify State
+//     "Combo Window") opens, a buffered click starts the next swing right away, otherwise the next click
+//     inside the window does. Swings never interrupt each other outside the window.
+//   - Window closed with no click: the swing finishes and the combo resets to swing 1.
+//   - A montage with no Combo Window chains at the moment it starts blending out (safety net).
+//   - The Swing event's montage function picks its montage with Get Melee Combo Index.
+//   - Melee slot Attack Speed = swing speed multiplier for that weapon (1 = as animated, 0 counts as 1).
+//
+// SOCKETS (data-driven): each attack slot's Draw Socket / Holster Socket (DT_WeaponDataCPP) say where
+//   that slot's mesh goes in hand and when holstered. Call Set Weapon Meshes once with the Blueprint's
+//   mesh components (the same component twice for one-weapon classes like the Wizard's staff). The default
+//   Draw / Holster then snap them to those sockets; tune placement on the sockets in the Skeleton.
+//   A class Blueprint can still override Draw / Holster (the Rogue does).
+//   One Weapon In Hand (Class Defaults): only the slot being used is in the hand, the other stays
+//   holstered (Ranger: firing = bow in hand + dagger holstered, swinging = dagger in hand + bow on the back).
+//
+// RANGED (left click) = fire rate: the Ranged slot's Attack Speed = shots per second (x the Attack Speed
+//   stat). Clicks slightly early are buffered. 0 = no limit. Input goes through Try Fire.
 //
 // Drop into: Source/PathfinderOtherEarth/Items/WeaponBase.h
 
@@ -11,9 +37,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Items/PathfinderTypes.h"
 #include "WeaponBase.generated.h"
 
 class ACharacter;
+class UAnimInstance;
 
 UCLASS(Abstract, Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
@@ -22,6 +50,9 @@ class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
 
 public:
 	AWeaponBase();
+
+	/** The weapon held by Character (weapons are spawned with the character as Owner), or None. */
+	static AWeaponBase* FindWeaponOn(const AActor* Character);
 
 	// ------------------------------------------------------------------
 	// Lifetime (called by UWeaponManagerComponent)
@@ -34,19 +65,12 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon", meta = (DisplayName = "On Equipped"))
 	void OnEquipped(ACharacter* Character, FName WeaponRow);
 
-	/**
-	 * Called by the weapon manager just before this weapon is destroyed (weapon swap, character removed).
-	 * Optional: use it to stop FX, sounds or timers. Leave unimplemented if there is nothing to clean up.
-	 */
+	/** Called by the weapon manager just before this weapon is destroyed (weapon swap, character removed). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon", meta = (DisplayName = "On Unequipped"))
 	void OnUnequipped();
 
 	// ------------------------------------------------------------------
 	// Actions (every class weapon overrides these in its own Blueprint)
-	//
-	// BlueprintNativeEvent = callable from anywhere, overridable in Blueprint, and the empty
-	// _Implementation below is the default. Using NativeEvent instead of ImplementableEvent
-	// means a future C++ weapon class could also override them.
 	// ------------------------------------------------------------------
 
 	/** Move the weapon meshes from the holster sockets to the hands. */
@@ -57,13 +81,110 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
 	void Holster();
 
-	/** Primary attack (left click): the Ranged attack slot. */
+	/** Primary attack (left click): the Ranged slot. Input calls Try Fire, not this. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
 	void Fire();
 
-	/** Secondary attack (right click): the Melee attack slot. */
+	/** Secondary attack (right click): the Melee slot. Input calls Try Swing, not this. Play the montage for Get Melee Combo Index. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
 	void Swing();
+
+	// ------------------------------------------------------------------
+	// Attack timing
+	// ------------------------------------------------------------------
+
+	/**
+	 * Tells C++ which mesh components hold each slot's weapon (e.g. Bow + Sword, or Staff + Staff),
+	 * then holsters them. Call in the class weapon Blueprint after its meshes are set (Apply Weapon Visuals).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Visuals")
+	void SetWeaponMeshes(USceneComponent* InRangedMesh, USceneComponent* InMeleeMesh);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
+	USceneComponent* GetRangedMesh() const { return RangedMesh; }
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
+	USceneComponent* GetMeleeMesh() const { return MeleeMesh; }
+
+	/**
+	 * Puts ONE slot's mesh in the hand and the other slot's mesh in its holster (One Weapon In Hand).
+	 * Try Fire / Try Swing call this automatically; call it yourself for e.g. a weapon-swap key.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Visuals")
+	void DrawSlot(bool bMelee);
+
+	/** True while the weapons are in the hands (after Draw, until Holster). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
+	bool IsDrawn() const { return bIsDrawn; }
+
+	/** Gives the weapon its two attack slots (BP_WeaponBase, right after the data table row is read). */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack")
+	void SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackSlot& InMeleeSlot);
+
+	/** Left click. Fires if ready (or buffers a slightly early click). Returns false if the click was ignored. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Accepted"))
+	bool TryFire();
+
+	/** Right click. Starts / chains / buffers a melee swing (see the combo rules at the top). */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Accepted"))
+	bool TrySwing();
+
+	/** Play rate for this slot's attack montage: Attack Speed stat (x the melee slot's speed multiplier). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	float GetAttackPlayRate(bool bMelee) const;
+
+	/** Owner's Attack Speed stat (1 = normal, 1.4 = 40% faster). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	float GetAttackSpeedMultiplier() const;
+
+	/** Which swing of the combo is playing / about to play: 0 = first. Use it to pick the melee montage. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	int32 GetMeleeComboIndex() const { return MeleeComboIndex; }
+
+	/** True while a melee swing montage is playing. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	bool IsMeleeBusy() const { return bMeleeBusy; }
+
+	/** The slot's base Damage from the data table (before stats and crits). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	float GetSlotDamage(bool bMelee) const { return bMelee ? MeleeDamage : RangedDamage; }
+
+	/**
+	 * The slot's Projectile Class, already loaded. The data table stores it as a soft reference, and a
+	 * soft reference only resolves if something has loaded it, so Set Attack Slots loads it on equip and
+	 * keeps it here. Use this for Spawn Actor instead of converting the row's soft class. None = no projectile.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	TSubclassOf<AActor> GetProjectileClass(bool bMelee) const { return bMelee ? MeleeProjectileClass : RangedProjectileClass; }
+
+	/**
+	 * The attack montage to play right now, already loaded on equip by Set Attack Slots.
+	 *   Ranged: the ranged slot's first Attack Montage.
+	 *   Melee:  the melee slot's Attack Montage for the current combo swing (Get Melee Combo Index).
+	 * Plug straight into Play Anim Montage. Returns None (and logs a warning) if the row has no montage.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	UAnimMontage* GetAttackMontage(bool bMelee) const;
+
+	/** The slot's Delivery from the data table. Fire switches on it: Hitscan = line trace, Projectile = spawn one. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	EAttackDelivery GetAttackDelivery(bool bMelee) const { return bMelee ? MeleeSlotData.Delivery : RangedSlotData.Delivery; }
+
+	/**
+	 * Fires the slot's Projectile Class (a Weapon Projectile child): spawned at the slot mesh's "Muzzle" socket
+	 * (or the mesh's origin if it has none), aimed at whatever is under the crosshair, using the slot's
+	 * Damage / crit / Trace Range / Knockback. Returns the projectile, or None if the row has no projectile.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack")
+	AActor* SpawnAttackProjectile(bool bMelee = false);
+
+	/** World point under the crosshair (camera trace up to Range, ignoring the player and their weapons). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	FVector GetCrosshairAimPoint(float Range = 10000.f) const;
+
+	/** Internal (Combo Window notify state). */
+	void OpenComboWindow();
+	void CloseComboWindow();
 
 	// ------------------------------------------------------------------
 	// Damage
@@ -73,17 +194,112 @@ public:
 	 * Rolls a crit and returns the damage for one hit.
 	 *   Crit chance     = owner's Critical Rate stat + Slot Crit Rate (clamped 0..1)
 	 *   Crit multiplier = owner's Critical Damage stat (base 1.5) + Slot Crit Damage
-	 *   Final Damage    = Base Damage x (crit ? Crit multiplier : 1)
-	 *
-	 * Deliberately NOT const and NOT pure: it rolls a random number, and pure nodes re-run
-	 * every time a pin reads them, which would roll a different crit for each wire.
+	 *   Final Damage    = Base Damage x Attack Damage stat x (crit ? Crit multiplier : 1)
+	 * Not pure on purpose: it rolls a random number.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Damage", meta = (ReturnDisplayName = "Final Damage"))
 	float ComputeHitDamage(float BaseDamage, float SlotCritRate, float SlotCritDamage, bool& bIsCritical);
 
 protected:
-	virtual void Draw_Implementation() {}
-	virtual void Holster_Implementation() {}
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Default: each slot mesh snaps to its slot's Draw Socket. */
+	virtual void Draw_Implementation();
+
+	/** Default: each slot mesh snaps to its slot's Holster Socket. */
+	virtual void Holster_Implementation();
 	virtual void Fire_Implementation() {}
 	virtual void Swing_Implementation() {}
+
+	/**
+	 * On: only the slot being used is in the hand; the other weapon stays holstered and they swap when
+	 * you switch between left and right click (bow + dagger). Off: both are drawn together (pistol + sword).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Visuals")
+	bool bOneWeaponInHand = false;
+
+	/** Ranged: a click this many seconds before the next shot is allowed still counts. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
+	float FireInputBuffer = 0.15f;
+
+	/** Melee: buffer clicks made during a swing so they chain when the combo window opens. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack")
+	bool bBufferSwingInput = true;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> RangedMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> MeleeMesh;
+
+	/** Loaded on equip from each slot's soft Projectile Class (UPROPERTY so it stays loaded while equipped). */
+	UPROPERTY(Transient)
+	TSubclassOf<AActor> RangedProjectileClass;
+
+	UPROPERTY(Transient)
+	TSubclassOf<AActor> MeleeProjectileClass;
+
+	/**
+	 * Every soft asset in both slots (attack montages, attack sound, muzzle FX), loaded on equip and held
+	 * here so they stay in memory while this weapon is equipped. Because they're loaded, the Blueprint
+	 * soft-to-hard conversion nodes on Break Attack Slot (Attack Montage, Attack Sound, Muzzle FX) always resolve.
+	 */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> LoadedSlotAssets;
+
+	/** Copies of both slots from the data table (Set Attack Slots). */
+	UPROPERTY(Transient)
+	FAttackSlot RangedSlotData;
+
+	UPROPERTY(Transient)
+	FAttackSlot MeleeSlotData;
+
+	/** Each slot's Attack Montage array, loaded on equip (same order as the data table). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimMontage>> RangedMontages;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimMontage>> MeleeMontages;
+
+private:
+	void AttachMeshesToSockets(bool bToHands);
+	void PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<UAnimMontage>>& OutMontages);
+
+	FName RangedDrawSocket;
+	FName RangedHolsterSocket;
+	FName MeleeDrawSocket;
+	FName MeleeHolsterSocket;
+	bool bIsDrawn = false;
+	bool bMeleeInHand = false; // One Weapon In Hand: which slot Draw brings out (last one used)
+
+	// Ranged
+	void PerformFire();
+	float RangedShotsPerSecond = 0.f;
+	double RangedReadyTime = 0.0;
+	FTimerHandle FireBufferTimer;
+
+	// Melee
+	void StartSwing(bool bContinueCombo);
+	void StartQueuedSwingNextTick(bool bContinueCombo);
+	UAnimInstance* GetOwnerAnimInstance() const;
+	void BindAnimEvents();
+
+	UFUNCTION()
+	void HandleMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
+
+	float MeleeSpeedMultiplier = 1.f;
+	int32 MeleeComboCount = 1;
+	int32 MeleeComboIndex = 0;
+	bool bMeleeBusy = false;
+	bool bComboWindowOpen = false;
+	bool bWindowSeenThisSwing = false;
+	bool bSwingQueued = false;
+	bool bStartingSwing = false;
+	TWeakObjectPtr<UAnimMontage> CurrentMeleeMontage;
+	TWeakObjectPtr<UAnimInstance> BoundAnimInstance;
+
+	float RangedDamage = 0.f;
+	float MeleeDamage = 0.f;
+
+	void NotifySkillsOfAttack(bool bMelee);
 };

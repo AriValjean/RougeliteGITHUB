@@ -1,0 +1,120 @@
+// WeaponProjectile.h
+// C++ parent for every weapon projectile (M1 / left click with Delivery = Projectile):
+// Ranger arrow, Wizard staff bolt, Warrior sword wave. Replaces BP_ProjectileBase.
+//
+// How it's used: the weapon's Spawn Attack Projectile spawns the slot's Projectile Class at the ranged
+// mesh's "Muzzle" socket, aimed at whatever is under the crosshair, and hands it the slot's data.
+//
+// Damage uses the WEAPON rules (same as the hitscan): slot Damage x Attack Damage stat, crit from the slot's
+// Crit Rate / Crit damage modifier (Compute Hit Damage). Each enemy is hit at most once per projectile.
+// Collision sweeps along the path every frame (Projectile Movement), so fast projectiles can't skip
+// through thin enemies.
+//
+// Row (DT_WeaponDataCPP, Ranged Slot): Damage, Crit Rate, Crit damage modifier, Trace Range (max travel
+// distance, 0 = Default Range below), Knockback (0 = none), Projectile Class.
+// Blueprint child (e.g. BP_WeaponProjectile_Arrow): Speed, Pierce Targets, Hit Radius, Default Range,
+// Knockback Lift, the Mesh component's look, and the On Hit Target / On Impact / On Expired FX events.
+//
+// Drop into: Source/PathfinderOtherEarth/Items/WeaponProjectile.h
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Items/PathfinderTypes.h"
+#include "WeaponProjectile.generated.h"
+
+class AWeaponBase;
+class USphereComponent;
+class UStaticMeshComponent;
+class UProjectileMovementComponent;
+
+UCLASS(Blueprintable)
+class PATHFINDEROTHEREARTH_API AWeaponProjectile : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWeaponProjectile();
+
+	/**
+	 * Called by the weapon before the projectile finishes spawning. Stores the slot data; the projectile
+	 * launches in Begin Play. You normally never call this yourself (Spawn Attack Projectile does).
+	 */
+	void InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection);
+
+	// ------------------------------------------------------------------
+	// Tuning (Class Defaults of each projectile Blueprint)
+	// ------------------------------------------------------------------
+
+	/** Travel speed. Arrow ~6000, staff bolt ~3000, sword wave ~2500. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float Speed = 5000.f;
+
+	/** On: passes through enemies, hitting each once (sword wave). Off: stops on the first enemy (arrow, bolt). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile")
+	bool bPierceTargets = false;
+
+	/** Size of the hit sphere. Small for arrows / bolts, big for a wave. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "1.0", Units = "cm"))
+	float HitRadius = 12.f;
+
+	/** Max travel distance when the row's Trace Range is 0. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "100.0", Units = "cm"))
+	float DefaultRange = 3000.f;
+
+	/** Upward push used with the row's Knockback (only when Knockback > 0). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "0.0"))
+	float KnockbackLift = 150.f;
+
+	// ------------------------------------------------------------------
+	// Blueprint hooks (FX / sounds)
+	// ------------------------------------------------------------------
+
+	/** Damaged an enemy (for a pierce projectile, once per enemy). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
+	void OnHitTarget(AActor* HitActor, float FinalDamage, bool bIsCritical);
+
+	/** Stopped: hit an enemy (non-pierce) or a wall. Hit Actor is None for walls. Spawn impact FX here. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
+	void OnImpact(FVector ImpactLocation, AActor* HitActor);
+
+	/** Reached its max distance without stopping (e.g. fade the sword wave out). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
+	void OnExpired();
+
+protected:
+	virtual void PostInitializeComponents() override;
+	virtual void BeginPlay() override;
+	virtual void LifeSpanExpired() override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon Projectile")
+	TObjectPtr<USphereComponent> Collision;
+
+	/** Placeholder look: pick any mesh on the Blueprint child (arrow, glowing sphere, flat wave). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon Projectile")
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon Projectile")
+	TObjectPtr<UProjectileMovementComponent> Movement;
+
+private:
+	UFUNCTION()
+	void HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+
+	UFUNCTION()
+	void HandleStop(const FHitResult& ImpactResult);
+
+	bool IsValidTarget(const AActor* Actor) const;
+	void DamageTarget(AActor* Target);
+
+	TWeakObjectPtr<AWeaponBase> Weapon;
+	FAttackSlot SlotData;
+	FVector Direction = FVector::ForwardVector;
+	bool bInitialized = false;
+	bool bFinished = false;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> HitActors;
+};

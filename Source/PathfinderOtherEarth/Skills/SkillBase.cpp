@@ -62,6 +62,16 @@ void USkillBase::EndSkill()
 	}
 }
 
+void USkillBase::NotifyInputReleased()
+{
+	if (!bIsActive)
+	{
+		return;
+	}
+	NativeOnInputReleased();
+	OnInputReleased();
+}
+
 void USkillBase::NotifyRemoved()
 {
 	EndTargeting(false);
@@ -329,6 +339,10 @@ void USkillBase::BeginTargeting()
 		{
 			TargetIndicator->SetIndicatorRadius(GetModifiedValue(ESkillStat::Radius, Definition.Radius));
 		}
+		else if (TargetIndicator && IndicatorShape == EAimIndicatorShape::Cone)
+		{
+			TargetIndicator->SetIndicatorCone(GetModifiedValue(ESkillStat::Radius, Definition.Radius), Definition.SpreadAngle);
+		}
 	}
 
 	SetAimMovementMode(true);
@@ -353,7 +367,7 @@ void USkillBase::UpdateTargeting()
 		return;
 	}
 
-	// Line: starts at the player's feet and points (flat) toward the aimed point.
+	// Line / Cone: starts at the player's feet and points (flat) toward the aimed point.
 	const ACharacter* Character = GetOwningCharacter();
 	if (!Character)
 	{
@@ -369,8 +383,11 @@ void USkillBase::UpdateTargeting()
 
 	const FVector Feet = Character->GetActorLocation() - FVector(0.f, 0.f, Character->GetSimpleCollisionHalfHeight());
 	TargetIndicator->SetActorLocationAndRotation(Feet + FVector(0.f, 0.f, 2.f), FlatDirection.Rotation());
-	TargetIndicator->SetIndicatorLine(ComputeLineLength(FlatDirection),
-		GetModifiedValue(ESkillStat::Radius, Definition.Radius) * 2.f);
+	if (IndicatorShape == EAimIndicatorShape::Line)
+	{
+		TargetIndicator->SetIndicatorLine(ComputeLineLength(FlatDirection),
+			GetModifiedValue(ESkillStat::Radius, Definition.Radius) * 2.f);
+	}
 }
 
 void USkillBase::EndTargeting(bool bKeepAimedLocation)

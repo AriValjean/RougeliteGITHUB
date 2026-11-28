@@ -5,7 +5,9 @@
 // Players and enemies use the SAME class: the player's ClassStatsRow points at
 // DT_ClassStatsCPP, an enemy's points at DT_EnemyStatsCPP.
 //
-// Total = (Base + Accessory Flat + Meta Flat) x (1 + Accessory Percent + Meta Percent)
+// Total = (Base + Flat + Meta Flat) x (1 + Percent + Meta Percent)
+//   Flat / Percent = this run's modifiers (Add Modifier, permanent for the run) PLUS any active
+//   source modifiers (Set Source Modifier, removable: buffs like Titan's Wrath).
 // Meta bonuses come from the Enchantress upgrades (UPathfinderMetaSubsystem) and only apply
 // when Apply Meta Bonuses is ticked (player only — enemies leave it off).
 //
@@ -54,15 +56,29 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stats")
 	void AddModifier(ECharacterStatType StatType, EModifierMode Mode, float Amount);
 
+	/**
+	 * Adds or replaces a REMOVABLE modifier owned by Source (e.g. "TitansWrath" +0.5 Attack Damage Percent).
+	 * One value per Source + Stat + Mode; setting it again replaces it (never stacks with itself).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Stats|Source Modifiers")
+	void SetSourceModifier(FName Source, ECharacterStatType StatType, EModifierMode Mode, float Amount);
+
+	/** Removes every modifier owned by Source (buff ended). */
+	UFUNCTION(BlueprintCallable, Category = "Stats|Source Modifiers")
+	void RemoveSourceModifiers(FName Source);
+
+	UFUNCTION(BlueprintPure, Category = "Stats|Source Modifiers")
+	bool HasSourceModifiers(FName Source) const;
+
 	/** (Base + Flat) x (1 + Percent), including meta bonuses when enabled. Percent is a fraction, so 0.1 = +10%. */
 	UFUNCTION(BlueprintPure, Category = "Stats")
 	void GetStatTotal(ECharacterStatType Stat, float& Total) const;
 
-	/** Base / Accessory / Meta / Total breakdown for the Stats tab. */
+	/** Base / Accessory / Meta / Total breakdown for the Stats tab. Source modifiers count as Accessory. */
 	UFUNCTION(BlueprintPure, Category = "Stats")
 	FStatBreakdown GetStatBreakdown(ECharacterStatType StatType) const;
 
-	/** Clears this run's Flat/Percent bonuses. Base stats and meta bonuses untouched. */
+	/** Clears this run's Flat/Percent bonuses and all source modifiers. Base stats and meta bonuses untouched. */
 	UFUNCTION(BlueprintCallable, Category = "Stats")
 	void ResetRunBonuses();
 
@@ -85,6 +101,9 @@ protected:
 	/** Meta (Enchantress) bonus for one stat + mode, or 0 when Apply Meta Bonuses is off. */
 	float GetMetaBonus(ECharacterStatType Stat, EModifierMode Mode) const;
 
+	/** Run modifiers + source modifiers for one stat + mode. */
+	float GetRunBonus(ECharacterStatType Stat, EModifierMode Mode) const;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Stats")
 	TMap<ECharacterStatType, float> BaseStats;
 
@@ -95,6 +114,16 @@ protected:
 	TMap<ECharacterStatType, float> PercentBonuses;
 
 private:
+	struct FSourceModifier
+	{
+		ECharacterStatType Stat = ECharacterStatType::MaxHealth;
+		EModifierMode Mode = EModifierMode::Flat;
+		float Amount = 0.f;
+	};
+
+	/** Source -> its modifiers. */
+	TMap<FName, TArray<FSourceModifier>> SourceModifiers;
+
 	/** Meta upgrade bought or refunded -> totals changed. */
 	UFUNCTION()
 	void HandleMetaUpgradeChanged(FName UpgradeId, int32 NewRank);

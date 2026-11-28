@@ -174,7 +174,8 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	const float TakenMultiplier = GetDamageTakenMultiplier();
 
 	// RoR2-style diminishing returns: 100 Defense = half damage. Negative Defense is treated as 0.
-	const float SafeDefense = FMath::Max(Defense, 0.f);
+	// Armor Break lowers Defense first (Get Effective Defense).
+	const float SafeDefense = FMath::Max(GetEffectiveDefense(), 0.f);
 	const float DefenseFactor = 100.f / (SafeDefense + 100.f);
 	FinalDamage = DamageInfo.Amount * TakenMultiplier * DefenseFactor;
 
@@ -204,8 +205,7 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	if (CurrentHealth <= 0.f)
 	{
 		bIsDead = true;
-		DamageTakenModifiers.Reset(); // marks end on death
-		OnDamageTakenModifiersChanged.Broadcast();
+		ClearModifiersOnDeath(); // marks, armor break, weaken end on death
 		OnDeath.Broadcast(DamageInfo.Instigator);
 	}
 
@@ -221,8 +221,7 @@ void UHealthComponent::Kill(AActor* Killer)
 
 	CurrentHealth = 0.f;
 	bIsDead = true;
-	DamageTakenModifiers.Reset();
-	OnDamageTakenModifiersChanged.Broadcast();
+	ClearModifiersOnDeath();
 	BroadcastHealthChanged();
 	OnDeath.Broadcast(Killer);
 }
@@ -272,7 +271,21 @@ float UHealthComponent::Heal(float Amount)
 		return CurrentHealth;
 	}
 
-	CurrentHealth = FMath::Min(CurrentHealth + Amount, MaxHealth);
+	// Weaken (healing reduction) lowers every heal.
+	const float Multiplier = GetHealingMultiplier();
+	const float FinalHeal = Amount * Multiplier;
+
+	if (PathfinderDamageDebug::IsEnabled())
+	{
+		PathfinderDamageDebug::Print(FString::Printf(TEXT("[Heal] %s: %.1f x healing %.2f = %.1f"),
+			*GetNameSafe(GetOwner()), Amount, Multiplier, FinalHeal), FColor::Green);
+	}
+
+	if (FinalHeal <= 0.f)
+	{
+		return CurrentHealth;
+	}
+	CurrentHealth = FMath::Min(CurrentHealth + FinalHeal, MaxHealth);
 	BroadcastHealthChanged();
 	return CurrentHealth;
 }
@@ -326,4 +339,64 @@ float UHealthComponent::GetDamageTakenMultiplier() const
 		Multiplier += Pair.Value;
 	}
 	return FMath::Max(0.f, Multiplier);
+}
+
+// ----------------------------------------------------------------------
+// Defense reduction (Armor Break) / healing reduction (Weaken)
+// ----------------------------------------------------------------------
+
+float UHealthComponent::GetStrongest(const TMap<FName, float>& Map)
+{
+	float Strongest = 0.f;
+	for (const TPair<FName, float>& Pair : Map)
+	{
+		Strongest = FMath::Max(Strongest, Pair.Value);
+	}
+	return FMath::Clamp(Strongest, 0.f, 1.f);
+}
+
+void UHealthComponent::SetDefenseReduction(FName Source, float Percent)
+{
+	if (Source.IsNone() || bIsDead)
+	{
+		return;
+	}
+	DefenseReductions.Add(Source, FMath::Clamp(Percent, 0.f, 1.f));
+}
+
+void UHealthComponent::RemoveDefenseReduction(FName Source)
+{
+	DefenseReductions.Remove(Source);
+}
+
+float UHealthComponent::GetEffectiveDefense() const
+{
+	return Defense * (1.f - GetStrongest(DefenseReductions));
+}
+
+void UHealthComponent::SetHealingReduction(FName Source, float Percent)
+{
+	if (Source.IsNone() || bIsDead)
+	{
+		return;
+	}
+	HealingReductions.Add(Source, FMath::Clamp(Percent, 0.f, 1.f));
+}
+
+void UHealthComponent::RemoveHealingReduction(FName Source)
+{
+	HealingReductions.Remove(Source);
+}
+
+float UHealthComponent::GetHealingMultiplier() const
+{
+	return 1.f - GetStrongest(HealingReductions);
+}
+
+void UHealthComponent::ClearModifiersOnDeath()
+{
+	DamageTakenModifiers.Reset();
+	DefenseReductions.Reset();
+	HealingReductions.Reset();
+	OnDamageTakenModifiersChanged.Broadcast();
 }

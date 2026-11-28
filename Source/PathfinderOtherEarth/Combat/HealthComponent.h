@@ -57,7 +57,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Health", meta = (ReturnDisplayName = "Was Damaged"))
 	bool TakeDamage(const FDamageInfo& DamageInfo, float& FinalDamage);
 
-	/** Adds health, capped at Max Health. Does nothing when dead. Returns the new current health. */
+	/**
+	 * Adds health, capped at Max Health. Healing reductions (Weaken) lower the amount first.
+	 * Does nothing when dead. Returns the new current health. Enemy heal skills should call this.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Health", meta = (ReturnDisplayName = "New Health"))
 	float Heal(float Amount);
 
@@ -107,6 +110,34 @@ public:
 	/** A mark / vulnerability was added or removed. Overhead icons can bind this. */
 	UPROPERTY(BlueprintAssignable, Category = "Health|Events")
 	FOnDamageTakenModifiersChanged OnDamageTakenModifiersChanged;
+
+	// ------------------------------------------------------------------
+	// Defense reduction (Armor Break) and healing reduction (Weaken)
+	// Usually set by the Status Effect component, which handles the timers.
+	// Different sources don't stack: the strongest one wins (same rule as slows).
+	// ------------------------------------------------------------------
+
+	/** Lowers Defense by Percent (0.3 = 30% less Defense, like armor reduction in LoL). */
+	UFUNCTION(BlueprintCallable, Category = "Health|Modifiers")
+	void SetDefenseReduction(FName Source, float Percent);
+
+	UFUNCTION(BlueprintCallable, Category = "Health|Modifiers")
+	void RemoveDefenseReduction(FName Source);
+
+	/** Defense after reductions: Defense x (1 - strongest reduction). This is what Take Damage uses. */
+	UFUNCTION(BlueprintPure, Category = "Health|Modifiers")
+	float GetEffectiveDefense() const;
+
+	/** Lowers all healing received by Percent (0.4 = heals 40% less, like Grievous Wounds). */
+	UFUNCTION(BlueprintCallable, Category = "Health|Modifiers")
+	void SetHealingReduction(FName Source, float Percent);
+
+	UFUNCTION(BlueprintCallable, Category = "Health|Modifiers")
+	void RemoveHealingReduction(FName Source);
+
+	/** 1 - strongest healing reduction. Heal multiplies by this. */
+	UFUNCTION(BlueprintPure, Category = "Health|Modifiers")
+	float GetHealingMultiplier() const;
 
 	// ------------------------------------------------------------------
 	// Getters
@@ -201,6 +232,17 @@ private:
 	/** Source -> bonus fraction (e.g. MarkedDagger -> 0.2). */
 	UPROPERTY(VisibleInstanceOnly, Category = "Health")
 	TMap<FName, float> DamageTakenModifiers;
+
+	/** Source -> fraction of Defense removed (Armor Break). */
+	UPROPERTY(VisibleInstanceOnly, Category = "Health")
+	TMap<FName, float> DefenseReductions;
+
+	/** Source -> fraction of healing removed (Weaken). */
+	UPROPERTY(VisibleInstanceOnly, Category = "Health")
+	TMap<FName, float> HealingReductions;
+
+	static float GetStrongest(const TMap<FName, float>& Map);
+	void ClearModifiersOnDeath();
 
 	/** A Restore Current Health that arrived before the stats loaded. Applied on initialization. -1 = none. */
 	float PendingRestoredHealth = -1.f;

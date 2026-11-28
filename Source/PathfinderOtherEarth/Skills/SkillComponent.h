@@ -67,6 +67,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSkillModifiersChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillActivated, ESkillSlot, Slot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSkillCooldownStarted, ESkillSlot, Slot, float, Duration);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSubclassChanged, ESubclass, NewSubclass);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponAttack, bool, bMelee);
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
 class PATHFINDEROTHEREARTH_API USkillComponent : public UActorComponent
@@ -97,6 +98,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Skills|Aim")
 	void ReleaseSkillInput(ESkillSlot Slot);
+
+	/**
+	 * Call on M1 / M2 Started (before the attack). Ends running skills that have End On Attack Input
+	 * ticked, e.g. the Warrior's charge, so you can charge in and swing. Other skills ignore it.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skills")
+	void NotifyAttackInput();
 
 	/** Stops aiming without casting or spending the cooldown (right click, menus...). Safe to call anytime. */
 	UFUNCTION(BlueprintCallable, Category = "Skills|Aim")
@@ -224,6 +232,17 @@ public:
 	/** Skill modifiers changed (new accessory etc.). Tooltips can refresh. */
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnSkillModifiersChanged OnSkillModifiersChanged;
+
+	/**
+	 * The equipped weapon just attacked (Melee = right click Swing, false = left click Fire).
+	 * Sent by the weapon's Try Fire / Try Swing. Skills that react to attacks (Titan's Wrath) bind this.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnWeaponAttack OnWeaponAttack;
+
+	/** Internal (Weapon Base): relays a weapon attack to On Weapon Attack. */
+	UFUNCTION(BlueprintCallable, Category = "Skills")
+	void NotifyWeaponAttack(bool bMelee) { OnWeaponAttack.Broadcast(bMelee); }
 
 protected:
 	virtual void BeginPlay() override;

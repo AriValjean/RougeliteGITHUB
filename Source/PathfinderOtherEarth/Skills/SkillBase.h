@@ -8,7 +8,8 @@
 //   - Tap Threshold 0   : the indicator shows as soon as the key is pressed (Rain of Arrows).
 //   - Tap Threshold > 0 : releasing before it is a TAP = quick cast with no indicator (Blink, Arcane Bolt).
 //                         Holding past it shows the indicator; releasing casts there.
-//   - Indicator Shape   : Circle = ground spot under the crosshair, Line = rectangle from the player.
+//   - Indicator Shape   : Circle = ground spot under the crosshair, Line = rectangle from the player,
+//                         Cone = wedge from the player (depth = row Radius, width = row Spread Angle).
 //   - Lock Movement While Aiming / Face Aim While Aiming: per skill, in the Blueprint child's Class Defaults.
 //
 // Drop into: Source/PathfinderOtherEarth/Skills/SkillBase.h
@@ -31,7 +32,8 @@ UENUM(BlueprintType)
 enum class EAimIndicatorShape : uint8
 {
 	Circle UMETA(DisplayName = "Circle (ground spot under crosshair)"),
-	Line   UMETA(DisplayName = "Line (rectangle from the player)")
+	Line   UMETA(DisplayName = "Line (rectangle from the player)"),
+	Cone   UMETA(DisplayName = "Cone (wedge from the player)")
 };
 
 UCLASS(Abstract, Blueprintable, BlueprintType)
@@ -122,6 +124,12 @@ public:
 	/** True = the cooldown starts when the skill ENDS (summons, buffs), not when it is cast. */
 	bool StartsCooldownOnEnd() const { return bCooldownStartsOnEnd; }
 
+	/** True = pressing M1 / M2 ends this skill early (e.g. the Warrior's charge). */
+	bool EndsOnAttackInput() const { return bEndOnAttackInput; }
+
+	/** Internal (Skill Component): the skill's key was released while the skill is running (held skills). */
+	void NotifyInputReleased();
+
 	/** Internal (Skill Component): show / hide the aim indicator. */
 	void BeginTargeting();
 	void EndTargeting(bool bKeepAimedLocation);
@@ -173,6 +181,13 @@ protected:
 	/** C++ hook for children: clean up lasting effects (e.g. remove a mark) when the skill is removed. */
 	virtual void NativeOnRemoved() {}
 
+	/** C++ hook for held skills (not Hold To Aim): the key was released while the skill runs. */
+	virtual void NativeOnInputReleased() {}
+
+	/** Blueprint hook: the key was released while the skill runs. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Skill")
+	void OnInputReleased();
+
 	/**
 	 * Where the indicator goes while aiming (called 60x a second). Default:
 	 *   Circle = Get Ground Target Location (row Range), Line = Get Crosshair Aim Point (row Range).
@@ -204,7 +219,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
 	bool bCooldownStartsOnEnd = false;
 
-	/** Hold To Aim: marker shown while aiming. Circle: sized to the row's Radius. Line: Radius x 2 wide. */
+	/** Pressing M1 / M2 (Notify Attack Input on the Skill Manager) ends this skill early. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+	bool bEndOnAttackInput = false;
+
+	/**
+	 * Hold To Aim: marker shown while aiming. Circle: sized to the row's Radius. Line: Radius x 2 wide.
+	 * Cone: Radius deep, Spread Angle wide.
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill|Aim")
 	TSubclassOf<ASkillTargetIndicator> TargetIndicatorClass;
 

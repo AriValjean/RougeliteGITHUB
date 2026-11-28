@@ -4,64 +4,638 @@
 #include "WeaponBase.h"
 
 #include "Stats/StatsManagerComponent.h"
+#include "Skills/SkillComponent.h"
 #include "Combat/DamageDebug.h"
+#include "GameFramework/Character.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "Items/WeaponProjectile.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponBase, Log, All);
 
 AWeaponBase::AWeaponBase()
 {
-    // Tick settings are left to the Blueprint child (BP_WeaponBase) so current behaviour is unchanged.
+	// Tick settings are left to the Blueprint child (BP_WeaponBase) so current behaviour is unchanged.
 }
+
+AWeaponBase* AWeaponBase::FindWeaponOn(const AActor* Character)
+{
+	if (!Character)
+	{
+		return nullptr;
+	}
+	TArray<AActor*> Attached;
+	Character->GetAttachedActors(Attached, true, true);
+	for (AActor* Actor : Attached)
+	{
+		if (AWeaponBase* Weapon = Cast<AWeaponBase>(Actor))
+		{
+			return Weapon;
+		}
+	}
+	for (AActor* Child : Character->Children)
+	{
+		if (AWeaponBase* Weapon = Cast<AWeaponBase>(Child))
+		{
+			return Weapon;
+		}
+	}
+	return nullptr;
+}
+
+void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UAnimInstance* Anim = BoundAnimInstance.Get())
+	{
+		Anim->OnMontageBlendingOut.RemoveDynamic(this, &AWeaponBase::HandleMontageBlendingOut);
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(FireBufferTimer);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+// ----------------------------------------------------------------------
+// Shared
+// ----------------------------------------------------------------------
+
+void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackSlot& InMeleeSlot)
+{
+	RangedSlotData = InRangedSlot;
+	MeleeSlotData = InMeleeSlot;
+	RangedShotsPerSecond = FMath::Max(0.f, InRangedSlot.AttackSpeed);
+	MeleeSpeedMultiplier = InMeleeSlot.AttackSpeed > 0.f ? InMeleeSlot.AttackSpeed : 1.f;
+	MeleeComboCount = FMath::Max(1, InMeleeSlot.ComboCount);
+	RangedDamage = InRangedSlot.Damage;
+	MeleeDamage = InMeleeSlot.Damage;
+	MeleeComboIndex = 0;
+
+	RangedDrawSocket = InRangedSlot.DrawSocket;
+	RangedHolsterSocket = InRangedSlot.HolsterSocket;
+	MeleeDrawSocket = InMeleeSlot.DrawSocket;
+	MeleeHolsterSocket = InMeleeSlot.HolsterSocket;
+
+	// Soft references -> loaded assets, once per equip (not per attack). Empty soft refs are skipped.
+	RangedProjectileClass = InRangedSlot.ProjectileClass.LoadSynchronous();
+	MeleeProjectileClass = InMeleeSlot.ProjectileClass.LoadSynchronous();
+
+	LoadedSlotAssets.Reset();
+	PreloadSlotAssets(InRangedSlot, RangedMontages);
+	PreloadSlotAssets(InMeleeSlot, MeleeMontages);
+
+	if (MeleeMontages.Num() > 0 && MeleeMontages.Num() != MeleeComboCount)
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: melee Combo Count is %d but the melee slot has %d Attack Montages. Make them match."),
+			*GetName(), MeleeComboCount, MeleeMontages.Num());
+	}
+}
+
+UAnimMontage* AWeaponBase::GetAttackMontage(bool bMelee) const
+{
+	const TArray<TObjectPtr<UAnimMontage>>& Montages = bMelee ? MeleeMontages : RangedMontages;
+	if (Montages.Num() == 0)
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: no %s Attack Montage loaded. Check the row's %s Slot -> Attack Montage."),
+			*GetName(), bMelee ? TEXT("melee") : TEXT("ranged"), bMelee ? TEXT("Melee") : TEXT("Ranged"));
+		return nullptr;
+	}
+	const int32 Index = bMelee ? FMath::Clamp(MeleeComboIndex, 0, Montages.Num() - 1) : 0;
+	return Montages[Index];
+}
+
+// ----------------------------------------------------------------------
+// Projectiles
+// ----------------------------------------------------------------------
+
+FVector AWeaponBase::GetCrosshairAimPoint(float Range) const
+{
+	const AActor* OwnerActor = GetOwner();
+	const UWorld* World = GetWorld();
+	if (!OwnerActor || !World)
+	{
+		return GetActorLocation() + GetActorForwardVector() * Range;
+	}
+
+	// Start at the camera (player), or the owner's eyes (anything else).
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	OwnerActor->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+	if (const APawn* Pawn = Cast<APawn>(OwnerActor))
+	{
+		if (const APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+		{
+			PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+		}
+	}
+	const FVector End = ViewLocation + ViewRotation.Vector() * Range;
+
+	// Ignore the player and everything attached to them (this weapon included).
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponCrosshairAim), false);
+	Params.AddIgnoredActor(OwnerActor);
+	TArray<AActor*> Attached;
+	OwnerActor->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, ViewLocation, End, ECC_Visibility, Params))
+	{
+		return Hit.ImpactPoint;
+	}
+	return End;
+}
+
+AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
+{
+	UWorld* World = GetWorld();
+	const TSubclassOf<AActor> ProjectileClass = GetProjectileClass(bMelee);
+	if (!World || !ProjectileClass)
+	{
+		return nullptr;
+	}
+	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
+
+	// Muzzle: the slot mesh's "Muzzle" socket if it has one, else the mesh, else this actor.
+	static const FName MuzzleSocket(TEXT("Muzzle"));
+	const USceneComponent* SlotMesh = bMelee ? MeleeMesh.Get() : RangedMesh.Get();
+	FVector Muzzle = GetActorLocation();
+	if (SlotMesh)
+	{
+		Muzzle = SlotMesh->DoesSocketExist(MuzzleSocket) ? SlotMesh->GetSocketLocation(MuzzleSocket) : SlotMesh->GetComponentLocation();
+	}
+
+	// Aim at whatever is under the crosshair, so shots land where the player points even though they
+	// leave from the weapon. If the aim point is behind / on top of the muzzle, fly along the camera instead.
+	const float Range = Slot.TraceRange > 0.f ? Slot.TraceRange : 10000.f;
+	const FVector AimPoint = GetCrosshairAimPoint(Range);
+	FVector Direction = AimPoint - Muzzle;
+	FVector CameraForward = GetActorForwardVector();
+	if (const AActor* OwnerActor = GetOwner())
+	{
+		FVector EyeLocation;
+		FRotator EyeRotation;
+		OwnerActor->GetActorEyesViewPoint(EyeLocation, EyeRotation);
+		if (const APawn* Pawn = Cast<APawn>(OwnerActor))
+		{
+			if (const APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+			{
+				PC->GetPlayerViewPoint(EyeLocation, EyeRotation);
+			}
+		}
+		CameraForward = EyeRotation.Vector();
+	}
+	if (Direction.Size() < 50.f || FVector::DotProduct(Direction.GetSafeNormal(), CameraForward) < 0.f)
+	{
+		Direction = CameraForward;
+	}
+	Direction.Normalize();
+
+	const FTransform SpawnTransform(Direction.Rotation(), Muzzle);
+	AActor* OwnerActor = GetOwner();
+
+	// Weapon projectiles: set up before Begin Play (deferred spawn), so even a point-blank hit has its data.
+	if (ProjectileClass->IsChildOf(AWeaponProjectile::StaticClass()))
+	{
+		AWeaponProjectile* Projectile = World->SpawnActorDeferred<AWeaponProjectile>(ProjectileClass, SpawnTransform,
+			OwnerActor, Cast<APawn>(OwnerActor), ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Projectile)
+		{
+			return nullptr;
+		}
+		Projectile->InitFromWeapon(this, Slot, Direction);
+		UGameplayStatics::FinishSpawningActor(Projectile, SpawnTransform);
+		return Projectile;
+	}
+
+	// Any other actor class (old Blueprint projectiles): just spawn it facing the aim point.
+	UE_LOG(LogWeaponBase, Warning, TEXT("%s: Projectile Class %s isn't a Weapon Projectile child, so it gets no damage data."),
+		*GetName(), *GetNameSafe(ProjectileClass));
+	FActorSpawnParameters Params;
+	Params.Owner = OwnerActor;
+	Params.Instigator = Cast<APawn>(OwnerActor);
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	return World->SpawnActor<AActor>(ProjectileClass, SpawnTransform, Params);
+}
+
+void AWeaponBase::PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<UAnimMontage>>& OutMontages)
+{
+	OutMontages.Reset();
+
+	auto LoadPath = [this](const FSoftObjectPath& Path)
+	{
+		if (Path.IsNull())
+		{
+			return;
+		}
+		if (UObject* Asset = Path.TryLoad())
+		{
+			LoadedSlotAssets.Add(Asset);
+		}
+		else
+		{
+			UE_LOG(LogWeaponBase, Warning, TEXT("%s: could not load %s from its attack slot."), *GetName(), *Path.ToString());
+		}
+	};
+
+	for (const TSoftObjectPtr<UAnimMontage>& Montage : Slot.AttackMontage)
+	{
+		if (Montage.IsNull())
+		{
+			continue;
+		}
+		if (UAnimMontage* Loaded = Montage.LoadSynchronous())
+		{
+			OutMontages.Add(Loaded);
+			LoadedSlotAssets.Add(Loaded);
+		}
+		else
+		{
+			UE_LOG(LogWeaponBase, Warning, TEXT("%s: could not load montage %s from its attack slot."), *GetName(), *Montage.ToString());
+		}
+	}
+	LoadPath(Slot.AttackSound.ToSoftObjectPath());
+	LoadPath(Slot.MuzzleFX.ToSoftObjectPath());
+}
+
+// ----------------------------------------------------------------------
+// Sockets
+// ----------------------------------------------------------------------
+
+void AWeaponBase::SetWeaponMeshes(USceneComponent* InRangedMesh, USceneComponent* InMeleeMesh)
+{
+	RangedMesh = InRangedMesh;
+	MeleeMesh = InMeleeMesh;
+	Holster(); // start on the holster sockets (Blueprint overrides still run)
+}
+
+void AWeaponBase::Draw_Implementation()
+{
+	if (bOneWeaponInHand)
+	{
+		DrawSlot(bMeleeInHand); // bring out whichever weapon was used last
+		return;
+	}
+	AttachMeshesToSockets(true);
+}
+
+void AWeaponBase::DrawSlot(bool bMelee)
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	USkeletalMeshComponent* Body = Character ? Character->GetMesh() : nullptr;
+	if (!Body)
+	{
+		return;
+	}
+	bIsDrawn = true;
+	bMeleeInHand = bMelee;
+
+	const FAttachmentTransformRules Rules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget,
+		EAttachmentRule::KeepRelative, false);
+	auto AttachOne = [&](USceneComponent* Mesh, FName Socket)
+	{
+		if (Mesh && !Socket.IsNone() && Body->DoesSocketExist(Socket))
+		{
+			Mesh->AttachToComponent(Body, Rules, Socket);
+		}
+	};
+
+	// Same mesh for both slots (staff): just put it in the hand.
+	if (RangedMesh && RangedMesh == MeleeMesh)
+	{
+		AttachOne(MeleeMesh, MeleeDrawSocket.IsNone() ? RangedDrawSocket : MeleeDrawSocket);
+		return;
+	}
+
+	// Used weapon in the hand, the other one holstered.
+	AttachOne(bMelee ? MeleeMesh.Get() : RangedMesh.Get(), bMelee ? MeleeDrawSocket : RangedDrawSocket);
+	const FName OtherHolster = bMelee ? RangedHolsterSocket : MeleeHolsterSocket;
+	if (!OtherHolster.IsNone())
+	{
+		AttachOne(bMelee ? RangedMesh.Get() : MeleeMesh.Get(), OtherHolster);
+	}
+}
+
+void AWeaponBase::Holster_Implementation()
+{
+	AttachMeshesToSockets(false);
+}
+
+void AWeaponBase::AttachMeshesToSockets(bool bToHands)
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	USkeletalMeshComponent* Body = Character ? Character->GetMesh() : nullptr;
+	if (!Body)
+	{
+		return;
+	}
+	bIsDrawn = bToHands;
+
+	// Snap position and rotation to the socket, keep the component's own scale.
+	const FAttachmentTransformRules Rules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget,
+		EAttachmentRule::KeepRelative, false);
+
+	auto AttachOne = [&](USceneComponent* Mesh, FName Socket)
+	{
+		if (!Mesh || Socket.IsNone())
+		{
+			return;
+		}
+		if (!Body->DoesSocketExist(Socket))
+		{
+			UE_LOG(LogWeaponBase, Warning, TEXT("%s: socket '%s' doesn't exist on %s."),
+				*GetNameSafe(this), *Socket.ToString(), *GetNameSafe(Body->GetSkeletalMeshAsset()));
+			return;
+		}
+		Mesh->AttachToComponent(Body, Rules, Socket);
+	};
+
+	// No holster socket set: fall back to the hand, so a weapon never floats.
+	const FName MeleeSocket = bToHands || MeleeHolsterSocket.IsNone() ? MeleeDrawSocket : MeleeHolsterSocket;
+	const FName RangedSocket = bToHands || RangedHolsterSocket.IsNone() ? RangedDrawSocket : RangedHolsterSocket;
+
+	if (RangedMesh && RangedMesh == MeleeMesh)
+	{
+		// One weapon for both slots (staff, greatsword): the melee slot's sockets win, ranged as fallback.
+		AttachOne(MeleeMesh, MeleeSocket.IsNone() ? RangedSocket : MeleeSocket);
+		return;
+	}
+	AttachOne(RangedMesh, RangedSocket);
+	AttachOne(MeleeMesh, MeleeSocket);
+}
+
+float AWeaponBase::GetAttackSpeedMultiplier() const
+{
+	const AActor* OwnerActor = GetOwner();
+	const UStatsManagerComponent* Stats = OwnerActor ? OwnerActor->FindComponentByClass<UStatsManagerComponent>() : nullptr;
+	const float Stat = Stats ? Stats->GetTotal(ECharacterStatType::AttackSpeed) : 1.f;
+
+	// A missing / zero stat must never freeze attacks: treat it as normal speed.
+	return Stat > 0.f ? FMath::Max(0.1f, Stat) : 1.f;
+}
+
+float AWeaponBase::GetAttackPlayRate(bool bMelee) const
+{
+	return GetAttackSpeedMultiplier() * (bMelee ? MeleeSpeedMultiplier : 1.f);
+}
+
+void AWeaponBase::NotifySkillsOfAttack(bool bMelee)
+{
+	// Let skills react to attacks (Titan's Wrath shockwaves).
+	if (const AActor* OwnerActor = GetOwner())
+	{
+		if (USkillComponent* Skills = OwnerActor->FindComponentByClass<USkillComponent>())
+		{
+			Skills->NotifyWeaponAttack(bMelee);
+		}
+	}
+}
+
+// ----------------------------------------------------------------------
+// Ranged: fire rate
+// ----------------------------------------------------------------------
+
+bool AWeaponBase::TryFire()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	if (Now >= RangedReadyTime)
+	{
+		World->GetTimerManager().ClearTimer(FireBufferTimer);
+		PerformFire();
+		return true;
+	}
+
+	// Slightly early: remember the click and fire the moment it's allowed.
+	const double Remaining = RangedReadyTime - Now;
+	if (Remaining <= FireInputBuffer)
+	{
+		World->GetTimerManager().SetTimer(FireBufferTimer, this, &AWeaponBase::PerformFire,
+			FMath::Max(0.01f, static_cast<float>(Remaining)), false);
+		return true;
+	}
+	return false;
+}
+
+void AWeaponBase::PerformFire()
+{
+	const UWorld* World = GetWorld();
+	const double Now = World ? World->GetTimeSeconds() : 0.0;
+	const float ShotsPerSecond = RangedShotsPerSecond * GetAttackSpeedMultiplier();
+	RangedReadyTime = ShotsPerSecond > 0.f ? Now + 1.0 / ShotsPerSecond : Now;
+
+	if (bOneWeaponInHand)
+	{
+		DrawSlot(false); // ranged weapon to the hand, melee weapon to its holster
+	}
+	Fire();
+	NotifySkillsOfAttack(false);
+}
+
+// ----------------------------------------------------------------------
+// Melee: animation-driven combo
+// ----------------------------------------------------------------------
+
+UAnimInstance* AWeaponBase::GetOwnerAnimInstance() const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	return Mesh ? Mesh->GetAnimInstance() : nullptr;
+}
+
+void AWeaponBase::BindAnimEvents()
+{
+	UAnimInstance* Anim = GetOwnerAnimInstance();
+	if (!Anim || BoundAnimInstance.Get() == Anim)
+	{
+		return;
+	}
+	if (UAnimInstance* Old = BoundAnimInstance.Get())
+	{
+		Old->OnMontageBlendingOut.RemoveDynamic(this, &AWeaponBase::HandleMontageBlendingOut);
+	}
+	Anim->OnMontageBlendingOut.AddUniqueDynamic(this, &AWeaponBase::HandleMontageBlendingOut);
+	BoundAnimInstance = Anim;
+}
+
+bool AWeaponBase::TrySwing()
+{
+	// Idle: start the combo.
+	if (!bMeleeBusy)
+	{
+		StartSwing(false);
+		return true;
+	}
+
+	// Inside the combo window: next swing right now.
+	if (bComboWindowOpen)
+	{
+		StartSwing(true);
+		return true;
+	}
+
+	// Mid-swing: remember it for the window (never interrupts the current swing).
+	if (bBufferSwingInput)
+	{
+		bSwingQueued = true;
+		return true;
+	}
+	return false;
+}
+
+void AWeaponBase::StartSwing(bool bContinueCombo)
+{
+	MeleeComboIndex = bContinueCombo ? (MeleeComboIndex + 1) % MeleeComboCount : 0;
+	bSwingQueued = false;
+	bComboWindowOpen = false;
+	bWindowSeenThisSwing = false;
+	bMeleeBusy = true;
+	BindAnimEvents();
+
+	if (bOneWeaponInHand)
+	{
+		DrawSlot(true); // melee weapon to the hand, ranged weapon to its holster
+	}
+
+	// The Blueprint plays the montage inside Swing. The previous swing's montage blending out because of
+	// it is expected, so ignore that event while starting.
+	bStartingSwing = true;
+	Swing();
+	bStartingSwing = false;
+
+	UAnimInstance* Anim = GetOwnerAnimInstance();
+	CurrentMeleeMontage = Anim ? Anim->GetCurrentActiveMontage() : nullptr;
+	if (!CurrentMeleeMontage.IsValid())
+	{
+		bMeleeBusy = false; // nothing played (missing montage): don't lock melee
+	}
+
+	NotifySkillsOfAttack(true);
+}
+
+void AWeaponBase::StartQueuedSwingNextTick(bool bContinueCombo)
+{
+	// Starting a montage from inside an animation event is safer one frame later.
+	if (UWorld* World = GetWorld())
+	{
+		TWeakObjectPtr<AWeaponBase> WeakThis(this);
+		World->GetTimerManager().SetTimerForNextTick([WeakThis, bContinueCombo]()
+		{
+			if (AWeaponBase* Weapon = WeakThis.Get())
+			{
+				Weapon->StartSwing(bContinueCombo);
+			}
+		});
+	}
+}
+
+void AWeaponBase::OpenComboWindow()
+{
+	if (!bMeleeBusy)
+	{
+		return;
+	}
+	bComboWindowOpen = true;
+	bWindowSeenThisSwing = true;
+
+	if (bSwingQueued)
+	{
+		bSwingQueued = false;
+		StartQueuedSwingNextTick(true);
+	}
+}
+
+void AWeaponBase::CloseComboWindow()
+{
+	bComboWindowOpen = false;
+}
+
+void AWeaponBase::HandleMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
+{
+	if (bStartingSwing || !Montage || Montage != CurrentMeleeMontage.Get())
+	{
+		return;
+	}
+
+	const bool bWasQueued = bSwingQueued;
+	const bool bHadWindow = bWindowSeenThisSwing;
+	bMeleeBusy = false;
+	bComboWindowOpen = false;
+	bSwingQueued = false;
+	CurrentMeleeMontage.Reset();
+
+	// Cut off by something else (stagger, dash, another montage): the combo resets.
+	if (bInterrupted)
+	{
+		MeleeComboIndex = 0;
+		return;
+	}
+
+	// Swing finished with a click waiting: no window on this montage = treat the end as the window
+	// (continue the combo); window existed but was missed = start over at swing 1.
+	if (bWasQueued)
+	{
+		StartQueuedSwingNextTick(!bHadWindow);
+	}
+}
+
+// ----------------------------------------------------------------------
+// Damage
+// ----------------------------------------------------------------------
 
 float AWeaponBase::ComputeHitDamage(float BaseDamage, float SlotCritRate, float SlotCritDamage, bool& bIsCritical)
 {
-    bIsCritical = false;
+	bIsCritical = false;
 
-    // The weapon manager spawns weapons with Owner = the character, so Get Owner is the character.
-    // FindComponentByClass also finds Blueprint children of the C++ component (BPC_StatsManager).
-    const AActor* OwnerActor = GetOwner();
-    const UStatsManagerComponent* Stats = OwnerActor ? OwnerActor->FindComponentByClass<UStatsManagerComponent>() : nullptr;
+	// The weapon manager spawns weapons with Owner = the character, so Get Owner is the character.
+	const AActor* OwnerActor = GetOwner();
+	const UStatsManagerComponent* Stats = OwnerActor ? OwnerActor->FindComponentByClass<UStatsManagerComponent>() : nullptr;
 
-    if (!Stats)
-    {
-       // No stats = no crit. Still return the base damage so the hit isn't lost.
-       UE_LOG(LogWeaponBase, Warning, TEXT("ComputeHitDamage: %s has no owner with a StatsManagerComponent."), *GetNameSafe(this));
-       return BaseDamage;
-    }
+	if (!Stats)
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("ComputeHitDamage: %s has no owner with a StatsManagerComponent."), *GetNameSafe(this));
+		return BaseDamage;
+	}
 
-    // --- Attack Damage stat: a multiplier (base 1.0 = 100%). Accessories / meta raise it. ---
-    // Same rule as skills (USkillBase::ComputeSkillDamage), so weapons and skills scale together.
-    float AttackDamageStat = 1.f;
-    Stats->GetStatTotal(ECharacterStatType::AttackDamage, AttackDamageStat);
-    const float ScaledDamage = BaseDamage * AttackDamageStat;
+	// Attack Damage stat: a multiplier (base 1.0). Same rule as skills, so weapons and skills scale together.
+	float AttackDamageStat = 1.f;
+	Stats->GetStatTotal(ECharacterStatType::AttackDamage, AttackDamageStat);
+	const float ScaledDamage = BaseDamage * AttackDamageStat;
 
-    // --- Crit chance: class stat + weapon slot bonus (fractions, 0.1 = 10%) ---
-    float CritRateStat = 0.f;
-    Stats->GetStatTotal(ECharacterStatType::CriticalRate, CritRateStat);
-    const float CritChance = FMath::Clamp(CritRateStat + SlotCritRate, 0.f, 1.f);
+	// Crit chance: class stat + weapon slot bonus (fractions, 0.1 = 10%).
+	float CritRateStat = 0.f;
+	Stats->GetStatTotal(ECharacterStatType::CriticalRate, CritRateStat);
+	const float CritChance = FMath::Clamp(CritRateStat + SlotCritRate, 0.f, 1.f);
+	bIsCritical = FMath::FRand() < CritChance;
 
-    // Rolled once and stored, same as the old Set Rolled Crit.
-    bIsCritical = FMath::FRand() < CritChance;
+	if (!bIsCritical)
+	{
+		if (PathfinderDamageDebug::IsEnabled())
+		{
+			PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f = %.1f (no crit, chance %.0f%%)"),
+				*GetNameSafe(this), BaseDamage, AttackDamageStat, ScaledDamage, CritChance * 100.f));
+		}
+		return ScaledDamage;
+	}
 
-    if (!bIsCritical)
-    {
-       if (PathfinderDamageDebug::IsEnabled())
-       {
-          PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f = %.1f (no crit, chance %.0f%%)"),
-             *GetNameSafe(this), BaseDamage, AttackDamageStat, ScaledDamage, CritChance * 100.f));
-       }
-       return ScaledDamage;
-    }
+	// Crit multiplier: class stat (base 1.5) + weapon slot bonus.
+	float CritDamageStat = 0.f;
+	Stats->GetStatTotal(ECharacterStatType::CriticalDamage, CritDamageStat);
+	const float CritMultiplier = CritDamageStat + SlotCritDamage;
 
-    // --- Crit multiplier: class stat (base 1.5) + weapon slot bonus ---
-    float CritDamageStat = 0.f;
-    Stats->GetStatTotal(ECharacterStatType::CriticalDamage, CritDamageStat);
-    const float CritMultiplier = CritDamageStat + SlotCritDamage;
-
-    if (PathfinderDamageDebug::IsEnabled())
-    {
-       PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f = %.1f, CRIT x%.2f = %.1f"),
-          *GetNameSafe(this), BaseDamage, AttackDamageStat, ScaledDamage, CritMultiplier, ScaledDamage * CritMultiplier));
-    }
-    return ScaledDamage * CritMultiplier;
+	if (PathfinderDamageDebug::IsEnabled())
+	{
+		PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f = %.1f, CRIT x%.2f = %.1f"),
+			*GetNameSafe(this), BaseDamage, AttackDamageStat, ScaledDamage, CritMultiplier, ScaledDamage * CritMultiplier));
+	}
+	return ScaledDamage * CritMultiplier;
 }

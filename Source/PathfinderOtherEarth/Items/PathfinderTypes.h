@@ -4,6 +4,8 @@
 // S_AttackSlot, S_PassiveRef, S_WeaponData, S_ClassDefinition, E_Subclasses.
 // Also holds the class-kit / skill types (ESubclass, ESkillSlot, ESkillStat, FSkillModifier, FSkillDefinition, FClassKit).
 // DisplayName metadata matches the old Blueprint field names so pins read the same in the editor.
+//
+// Drop into: Source/PathfinderOtherEarth/Items/PathfinderTypes.h
 
 #pragma once
 
@@ -36,13 +38,18 @@ enum class ECharacterClass : uint8
 	Warrior   UMETA(DisplayName = "Warrior")   // renamed from Swordsman (CoreRedirect in DefaultEngine.ini keeps old data)
 };
 
-/** How an attack slot delivers its hit. */
+/**
+ * How an attack slot delivers its hit. New values go at the END (saved rows store the number).
+ *   Projectile : spawns the slot's Projectile Class (a Weapon Projectile child) from the Muzzle socket
+ *   Hitscan    : instant line trace from the crosshair (Ranged Linetrace and damage), e.g. the Rogue's pistol
+ */
 UENUM(BlueprintType)
 enum class EAttackDelivery : uint8
 {
 	Projectile  UMETA(DisplayName = "Projectile"),
 	WeaponSweep UMETA(DisplayName = "WeaponSweep"),
-	AreaBurst   UMETA(DisplayName = "AreaBurst")
+	AreaBurst   UMETA(DisplayName = "AreaBurst"),
+	Hitscan     UMETA(DisplayName = "Hitscan")
 };
 
 // ---------------------------------------------------------------------------
@@ -63,13 +70,15 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Attack Speed"))
 	float AttackSpeed = 0.f;
 
-	/** Soft refs: loaded on equip in Apply Weapon Visuals. Index 0 = ranged montage; melee uses one per combo hit. */
+	/** Soft refs: loaded on equip by Set Attack Slots. Index 0 = ranged montage; melee uses one per combo hit. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Attack Montage"))
 	TArray<TSoftObjectPtr<UAnimMontage>> AttackMontage;
 
+	/** Hitscan: trace length. Projectile: max travel distance (0 = the projectile Blueprint's Default Range). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Trace Range"))
 	float TraceRange = 0.f;
 
+	/** Projectile delivery: a Weapon Projectile child (e.g. BP_WeaponProjectile_Arrow). Loaded on equip. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Projectile Class"))
 	TSoftClassPtr<AActor> ProjectileClass;
 
@@ -79,6 +88,7 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Burst Angle"))
 	float BurstAngle = 0.f;
 
+	/** Projectile hits: knockback force (0 = none). Elites / bosses resist via their Status Effect component. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
 	float Knockback = 0.f;
 

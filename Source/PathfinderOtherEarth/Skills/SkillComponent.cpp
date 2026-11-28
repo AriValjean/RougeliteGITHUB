@@ -229,6 +229,11 @@ void USkillComponent::ReleaseSkillInput(ESkillSlot Slot)
 {
 	if (!bIsTargetingSkill || Slot != TargetingSlot)
 	{
+		// Not aiming: tell a running held skill (e.g. the Warrior's charge) that its key came up.
+		if (USkillBase* Running = GetSkill(Slot); Running && Running->IsActive())
+		{
+			Running->NotifyInputReleased();
+		}
 		return;
 	}
 
@@ -257,6 +262,18 @@ void USkillComponent::ReleaseSkillInput(ESkillSlot Slot)
 		// Couldn't cast after all: throw the aimed spot away.
 		FVector Unused;
 		Skill->ConsumeAimedLocation(Unused);
+	}
+}
+
+void USkillComponent::NotifyAttackInput()
+{
+	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
+	{
+		USkillBase* Skill = Pair.Value.Skill;
+		if (Skill && Skill->IsActive() && Skill->EndsOnAttackInput())
+		{
+			Skill->EndSkill();
+		}
 	}
 }
 

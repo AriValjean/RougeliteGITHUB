@@ -1,4 +1,5 @@
 // WeaponManagerComponent.cpp
+// Drop into: Source/PathfinderOtherEarth/Items/WeaponManagerComponent.cpp (same folder as before)
 
 #include "WeaponManagerComponent.h"
 
@@ -15,6 +16,32 @@ DEFINE_LOG_CATEGORY_STATIC(LogWeaponManager, Log, All);
 
 static UPathfinderRunSubsystem* GetRunSubsystem(const UActorComponent* Component);
 static UPathfinderMetaSubsystem* GetMetaSubsystem(const UActorComponent* Component);
+
+/** Drops weapon rows that no longer exist in the table (renamed / deleted rows in old saves). */
+static void PurgeMissingWeaponRows(const UDataTable* Table, TArray<FName>& Owned, TMap<ECharacterClass, FName>& LastPerClass)
+{
+	if (!Table)
+	{
+		return;
+	}
+	static const FString Context(TEXT("PurgeMissingWeaponRows"));
+	Owned.RemoveAll([Table](const FName& Row)
+	{
+		const bool bMissing = !Table->FindRow<FWeaponData>(Row, Context, false);
+		if (bMissing)
+		{
+			UE_LOG(LogWeaponManager, Warning, TEXT("Saved weapon '%s' no longer exists in %s: removed."), *Row.ToString(), *GetNameSafe(Table));
+		}
+		return bMissing;
+	});
+	for (auto It = LastPerClass.CreateIterator(); It; ++It)
+	{
+		if (!Table->FindRow<FWeaponData>(It.Value(), Context, false))
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
 
 UWeaponManagerComponent::UWeaponManagerComponent()
 {
@@ -160,7 +187,13 @@ bool UWeaponManagerComponent::EquipWeaponForClass(ECharacterClass CharacterClass
 	const FName LastWeapon = GetLastWeaponForClass(CharacterClass);
 	if (!LastWeapon.IsNone())
 	{
-		return EquipWeapon(LastWeapon);
+		if (EquipWeapon(LastWeapon))
+		{
+			return true;
+		}
+		// Stale entry (row renamed / no longer owned): forget it and use the starter instead.
+		UE_LOG(LogWeaponManager, Warning, TEXT("Last weapon '%s' for this class can't be equipped; using the starter weapon."), *LastWeapon.ToString());
+		LastWeaponPerClass.Remove(CharacterClass);
 	}
 
 	// Fallback: the class's starter weapon.
@@ -168,6 +201,12 @@ bool UWeaponManagerComponent::EquipWeaponForClass(ECharacterClass CharacterClass
 	if (Starter.IsNone())
 	{
 		return false; // GetStarterWeaponForClass logged why
+	}
+
+	// A class always owns its starter weapon.
+	if (!OwnsWeapon(Starter))
+	{
+		AddOwnedWeapon(Starter);
 	}
 	return EquipWeapon(Starter);
 }
@@ -258,6 +297,9 @@ void UWeaponManagerComponent::LoadSaveData(const FWeaponManagerSaveData& SaveDat
 	OwnedWeapons = SaveData.OwnedWeapons;
 	LastWeaponPerClass = SaveData.LastWeaponPerClass;
 	CurrentClass = SaveData.CurrentClass;
+
+	// Old saves can name rows that were renamed since (Swordsman_Base_Weapon...): drop them.
+	PurgeMissingWeaponRows(WeaponDataTable, OwnedWeapons, LastWeaponPerClass);
 
 	// None = "whole list changed", so bound widgets refresh.
 	OnOwnedWeaponsChanged.Broadcast(NAME_None);

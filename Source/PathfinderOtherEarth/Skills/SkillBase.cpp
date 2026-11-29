@@ -131,21 +131,35 @@ float USkillBase::ComputeSkillDamage(float BaseDamage, float AttackDamageScaling
 	const bool bCritUnlocked = OwningComponent && OwningComponent->HasStateTag(TAG_Skill_CanCrit);
 	const bool bCritAllowed = bCanCrit && bCritUnlocked;
 
+	// Skill-only crit bonuses on top of the player's stats (Lens / Earring accessories, per slot).
+	// Crit Chance Flat 0.1 = +10% chance. Crit Damage Flat 0.25 = x1.5 becomes x1.75.
+	const float StatCritRate = CritRate;
+	const float StatCritDamage = CritDamage;
+	CritRate = GetModifiedValue(ESkillStat::CritChance, CritRate);
+	CritDamage = GetModifiedValue(ESkillStat::CritDamage, CritDamage);
+
 	float Final = Scaled;
 	if (bCritAllowed && FMath::FRand() < FMath::Clamp(CritRate, 0.f, 1.f))
 	{
 		bIsCritical = true;
 		Final = Scaled * CritDamage;
+
+		// Lets accessories react to skill crits (e.g. Momentum Sigil).
+		if (OwningComponent)
+		{
+			OwningComponent->NotifySkillCrit(Slot);
+		}
 	}
 
 	if (PathfinderDamageDebug::IsEnabled())
 	{
 		const FString SkillName = Definition.DisplayName.IsEmpty() ? SkillRow.ToString() : Definition.DisplayName.ToString();
 		FString CritPart = !bCanCrit ? FString(TEXT(" (this skill can't crit)"))
-			: (!bCritUnlocked ? FString(TEXT(" (crit locked: needs Skill.CanCrit)")) : FString(TEXT(" (no crit)")));
+			: (!bCritUnlocked ? FString(TEXT(" (crit locked: needs Skill.CanCrit)"))
+				: FString::Printf(TEXT(" (no crit, chance %.0f%% = stat %.0f%% + skill bonus)"), CritRate * 100.f, StatCritRate * 100.f));
 		if (bIsCritical)
 		{
-			CritPart = FString::Printf(TEXT(", CRIT x%.2f = %.1f"), CritDamage, Final);
+			CritPart = FString::Printf(TEXT(", CRIT x%.2f (stat x%.2f) = %.1f"), CritDamage, StatCritDamage, Final);
 		}
 		PathfinderDamageDebug::Print(FString::Printf(
 			TEXT("[Skill] %s: base %.1f x attack %.2f (stat %.2f, scaling %.2f) = %.1f%s"),

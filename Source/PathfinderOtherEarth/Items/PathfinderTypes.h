@@ -247,7 +247,13 @@ enum class ESkillStat : uint8
 	Damage   UMETA(DisplayName = "Damage"),
 	Distance UMETA(DisplayName = "Distance (cm)"),
 	Duration UMETA(DisplayName = "Duration (s)"),
-	Radius   UMETA(DisplayName = "Radius (cm)")
+	Radius   UMETA(DisplayName = "Radius (cm)"),
+	/** Skills only (needs Skill.CanCrit). Flat 0.1 = +10% crit chance on top of the Crit Rate stat. */
+	CritChance UMETA(DisplayName = "Crit Chance"),
+	/** Skills only (needs Skill.CanCrit). Flat 0.25 = crit multiplier x1.5 becomes x1.75. */
+	CritDamage UMETA(DisplayName = "Crit Damage"),
+	/** Uses before the skill is empty. Base 1. Flat 1 = one extra charge. Charges refill one at a time. */
+	Charges    UMETA(DisplayName = "Charges")
 };
 
 /**
@@ -297,6 +303,13 @@ struct FSkillDefinition : public FTableRowBase
 	/** Base seconds. Skill modifiers apply first; then Cooldown Reduction (Basic/Ultimate only, never Dash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill", meta = (ClampMin = "0.0", Units = "s"))
 	float Cooldown = 3.f;
+
+	/**
+	 * With 2+ charges: seconds after the skill ENDS before the next charge can be used, so two uses
+	 * can't happen back to back. Ignored with one charge (the cooldown is longer anyway).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill", meta = (ClampMin = "0.0", Units = "s"))
+	float ChargeRecastDelay = 0.3f;
 
 	/** The Blueprint that runs the skill (child of Skill Base, e.g. a child of Skill_Dash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")

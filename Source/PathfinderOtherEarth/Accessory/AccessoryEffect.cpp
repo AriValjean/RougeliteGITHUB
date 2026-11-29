@@ -11,6 +11,18 @@ void UAccessoryEffect::InitializeEffect(UAccessoryManagerComponent* InManager, F
 	AccessoryID = InAccessoryID;
 }
 
+void UAccessoryEffect::NotifyAcquired()
+{
+	NativeOnAcquired();
+	OnAcquired();
+}
+
+void UAccessoryEffect::NotifyStackChanged(int32 NewStackCount)
+{
+	NativeOnStackChanged(NewStackCount);
+	OnStackChanged(NewStackCount);
+}
+
 AActor* UAccessoryEffect::GetOwningActor() const
 {
 	return OwningManager ? OwningManager->GetOwner() : nullptr;

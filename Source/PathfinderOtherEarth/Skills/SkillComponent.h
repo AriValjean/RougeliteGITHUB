@@ -4,7 +4,9 @@
 // Single source of truth:
 //   - Current class    : read from UWeaponManagerComponent (kit rebuilds on its OnClassChanged)
 //   - CurrentSubclass  : set by the subclass NPCs at the start of stage 3 (SetSubclass). Replaces E_Subclasses.
-//   - Cooldowns        : stored as "ready at" world times; the UI asks GetCooldownRemaining.
+//   - Charges          : every slot has charges (base 1; the Charges skill stat adds more, e.g. a
+//                        second dash). Using a skill spends one; charges refill ONE AT A TIME, each
+//                        taking the full cooldown. Get Cooldown Remaining = time until the next charge.
 //   - State tags       : State.Dashing, State.Invincible ... instead of separate booleans.
 //   - Skill modifiers  : rebuilt from the accessories held (FAccessoryData.SkillModifiers) whenever they change.
 //
@@ -55,17 +57,31 @@ struct FEquippedSkill
 	UPROPERTY()
 	FSkillDefinition Definition;
 
-	/** World time (seconds) when the skill can be used again. */
-	double ReadyAtTime = 0.0;
+	/** Uses left right now. */
+	int32 Charges = 1;
+
+	/** Uses when full (1 + Charges skill modifiers). */
+	int32 MaxCharges = 1;
+
+	/** World time (seconds) the charge being refilled comes back. 0 = not refilling (full). */
+	double RechargeEndTime = 0.0;
+
+	/** World time (seconds) the next charge may be used (Charge Recast Delay after the skill ended). */
+	double RecastReadyTime = 0.0;
 
 	/** Length of the cooldown that was last started (after all reductions). Used by the UI sweep. */
 	float LastCooldownDuration = 0.f;
+
+	/** Refills one charge when it fires. */
+	FTimerHandle RechargeTimer;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSkillKitChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSkillModifiersChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillActivated, ESkillSlot, Slot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSkillCooldownStarted, ESkillSlot, Slot, float, Duration);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnSkillChargesChanged, ESkillSlot, Slot, int32, Charges, int32, MaxCharges);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillCrit, ESkillSlot, Slot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSubclassChanged, ESubclass, NewSubclass);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponAttack, bool, bMelee);
 
@@ -148,7 +164,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	bool GetSkillDefinition(ESkillSlot Slot, FSkillDefinition& OutDefinition) const;
 
-	/** Seconds left (0 when ready). */
+	/** Seconds until the next charge comes back (0 when full). With charges left the skill is still usable. */
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	float GetCooldownRemaining(ESkillSlot Slot) const;
 
@@ -156,13 +172,32 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	float GetCooldownDuration(ESkillSlot Slot) const;
 
+	/** True when the slot has no charges left (can't be used until one refills). */
 	UFUNCTION(BlueprintPure, Category = "Skills")
-	bool IsOnCooldown(ESkillSlot Slot) const { return GetCooldownRemaining(Slot) > 0.f; }
+	bool IsOnCooldown(ESkillSlot Slot) const;
 
-	/** Internal (Skill Base): a skill finished. Starts the cooldown of Cooldown Starts On End skills. */
+	/** Uses left right now. 0 if the slot is empty. */
+	UFUNCTION(BlueprintPure, Category = "Skills|Charges")
+	int32 GetCharges(ESkillSlot Slot) const;
+
+	/** Uses when full (1 normally, 2 with an extra-charge accessory). 0 if the slot is empty. */
+	UFUNCTION(BlueprintPure, Category = "Skills|Charges")
+	int32 GetMaxCharges(ESkillSlot Slot) const;
+
+	/** Internal (Skill Base): a skill finished. Starts the Charge Recast Delay, and the cooldown of Cooldown Starts On End skills. */
 	void NotifySkillEnded(USkillBase* Skill);
 
-	/** Makes the skill ready right away (a skill that fizzled refunds itself; later: reset-cooldown accessories). */
+	/**
+	 * Cuts the time left on the charge currently refilling by Seconds (e.g. Momentum Sigil).
+	 * If that finishes it, the charge comes back and the next one starts refilling. Does nothing when full.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skills")
+	void ReduceCooldown(ESkillSlot Slot, float Seconds);
+
+	/** Internal (Skill Base): a skill hit just crit. Broadcasts On Skill Crit. */
+	void NotifySkillCrit(ESkillSlot Slot) { OnSkillCrit.Broadcast(Slot); }
+
+	/** Refills every charge right away (a skill that fizzled refunds itself; later: reset-cooldown accessories). */
 	UFUNCTION(BlueprintCallable, Category = "Skills")
 	void ResetCooldown(ESkillSlot Slot);
 
@@ -189,7 +224,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skills|Modifiers")
 	void ClearExtraSkillModifiers();
 
-	/** Rebuilds accessory modifiers from every accessory held. Runs automatically on On Accessory Changed. */
+	/** Rebuilds accessory modifiers AND accessory-granted tags from every accessory held. Runs automatically on On Accessory Changed. */
 	UFUNCTION(BlueprintCallable, Category = "Skills|Modifiers")
 	void RecalculateAccessorySkillModifiers();
 
@@ -203,6 +238,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skills|State")
 	void RemoveStateTag(FGameplayTag Tag);
 
+	/** True if the tag is an active state (State.Dashing...) OR granted by a held accessory (Skill.CanCrit...). */
 	UFUNCTION(BlueprintPure, Category = "Skills|State")
 	bool HasStateTag(FGameplayTag Tag) const;
 
@@ -222,9 +258,17 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnSkillActivated OnSkillActivated;
 
-	/** A cooldown started. The skill bar starts the countdown. */
+	/** A cooldown started (refilling the next charge). The skill bar starts the countdown. */
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnSkillCooldownStarted OnCooldownStarted;
+
+	/** A skill hit just crit (once per damage roll). Accessories bind this (Momentum Sigil). */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnSkillCrit OnSkillCrit;
+
+	/** A charge was used or came back, or Max Charges changed. The skill bar updates the charge counter. */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnSkillChargesChanged OnChargesChanged;
 
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnSubclassChanged OnSubclassChanged;
@@ -279,8 +323,22 @@ private:
 	/** Cooldown for this slot right now: skill modifiers, then Cooldown Reduction (never on Dash). */
 	float ComputeCooldown(ESkillSlot Slot, const FEquippedSkill& Equipped) const;
 
-	/** Sets "ready at" and tells the skill bar. */
-	void StartCooldown(ESkillSlot Slot);
+	/** Starts refilling one charge (does nothing if full or already refilling) and tells the skill bar. */
+	void StartRecharge(ESkillSlot Slot);
+
+	/** Recharge timer fired: +1 charge, then refill the next one if still not full. */
+	void HandleRechargeFinished(ESkillSlot Slot);
+
+	/** 1 + Charges skill modifiers, never below 1. */
+	int32 ComputeMaxCharges(ESkillSlot Slot) const;
+
+	/** Has a charge and the Charge Recast Delay has passed. */
+	bool HasUsableCharge(const FEquippedSkill& Equipped) const;
+
+	/** Max Charges changed (accessory picked up): new charges are given right away, extra ones removed. */
+	void RefreshMaxCharges();
+
+	void BroadcastCharges(ESkillSlot Slot, const FEquippedSkill& Equipped);
 
 	/** Tap window passed with the key still held: show the indicator. */
 	void StartHeldTargeting();
@@ -304,6 +362,10 @@ private:
 
 	UPROPERTY()
 	FGameplayTagContainer StateTags;
+
+	/** Tags from held accessories (Granted Tags column). Rebuilt with the accessory skill modifiers. */
+	UPROPERTY()
+	FGameplayTagContainer AccessoryTags;
 
 	TMap<int32, FSkillModTotals> AccessoryModifiers;
 	TMap<int32, FSkillModTotals> ExtraModifiers;

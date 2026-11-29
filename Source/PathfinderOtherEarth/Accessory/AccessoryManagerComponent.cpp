@@ -4,6 +4,9 @@
 #include "Accessory/AccessoryManagerComponent.h"
 #include "Accessory/AccessoryEffect.h"
 #include "Stats/StatsManagerComponent.h"
+#include "Items/WeaponManagerComponent.h"
+#include "Skills/SkillComponent.h"
+#include "Loot/PathfinderLootStatics.h"
 #include "Engine/DataTable.h"
 #include "GameFramework/Actor.h"
 
@@ -43,17 +46,18 @@ bool UAccessoryManagerComponent::AddAccessory(FName AccessoryID)
 		if (UAccessoryEffect* Effect = CreateEffect(*Data, AccessoryID))
 		{
 			AccessoryEffects.Add(AccessoryID, Effect);
-			Effect->OnAcquired();
+			Effect->NotifyAcquired();
 		}
 	}
 	else if (const TObjectPtr<UAccessoryEffect>* FoundEffect = AccessoryEffects.Find(AccessoryID))
 	{
 		if (*FoundEffect)
 		{
-			(*FoundEffect)->OnStackChanged(NewCount);
+			(*FoundEffect)->NotifyStackChanged(NewCount);
 		}
 	}
 
+	// The Skill Component listens to this and rebuilds skill modifiers + granted tags (Skill.CanCrit).
 	OnAccessoryChanged.Broadcast(AccessoryID, NewCount);
 	ApplyStatModifiers(*Data, bFirstPickup);
 
@@ -133,4 +137,125 @@ void UAccessoryManagerComponent::ApplyStatModifiers(const FAccessoryData& Data, 
 		const float Amount = bFirstPickup ? Mod.BaseValue : Mod.PerStackValue;
 		Stats->AddModifier(Mod.StatType, Mod.Mode, Amount);
 	}
+}
+
+// ----------------------------------------------------------------------------
+// Requirements
+// ----------------------------------------------------------------------------
+
+FGameplayTagContainer UAccessoryManagerComponent::GetGrantedTags() const
+{
+	FGameplayTagContainer Tags;
+	if (!AccessoryTable)
+	{
+		return Tags;
+	}
+	for (const TPair<FName, int32>& Held : AccessoryCounts)
+	{
+		if (Held.Value <= 0)
+		{
+			continue;
+		}
+		if (const FAccessoryData* Row = AccessoryTable->FindRow<FAccessoryData>(Held.Key, TEXT("GetGrantedTags"), false))
+		{
+			Tags.AppendTags(Row->GrantedTags);
+		}
+	}
+	return Tags;
+}
+
+bool UAccessoryManagerComponent::MeetsRequirementsInternal(FName RowName, const FAccessoryData& Row, const FGameplayTagContainer& PlayerTags) const
+{
+	// Max Stacks reached: leaves the pool (Ars Letalis is Max Stacks 1).
+	if (Row.MaxStacks > 0 && GetStackCount(RowName) >= Row.MaxStacks)
+	{
+		return false;
+	}
+
+	const AActor* Owner = GetOwner();
+
+	// Class-specific accessories.
+	if (Row.AllowedClasses.Num() > 0)
+	{
+		const UWeaponManagerComponent* Weapons = Owner ? Owner->FindComponentByClass<UWeaponManagerComponent>() : nullptr;
+		if (!Weapons || !Row.AllowedClasses.Contains(Weapons->GetCurrentClass()))
+		{
+			return false;
+		}
+	}
+
+	// Subclass-specific accessories (no subclass yet = can't roll).
+	if (Row.AllowedSubclasses.Num() > 0)
+	{
+		const USkillComponent* Skills = Owner ? Owner->FindComponentByClass<USkillComponent>() : nullptr;
+		if (!Skills || !Row.AllowedSubclasses.Contains(Skills->GetCurrentSubclass()))
+		{
+			return false;
+		}
+	}
+
+	// Conditional accessories: needs every Required Tag (an empty container always passes).
+	return PlayerTags.HasAll(Row.RequiredTags);
+}
+
+bool UAccessoryManagerComponent::MeetsRequirements(FName AccessoryID) const
+{
+	const FAccessoryData* Row = AccessoryTable
+		? AccessoryTable->FindRow<FAccessoryData>(AccessoryID, TEXT("MeetsRequirements"), false)
+		: nullptr;
+	return Row && MeetsRequirementsInternal(AccessoryID, *Row, GetGrantedTags());
+}
+
+FName UAccessoryManagerComponent::RollChestAccessory(EItemRarity Rarity, const TArray<FName>& Exclude)
+{
+	return RollAvailableAccessory(Rarity, /*bShop*/ false, EShopCategory::None, Exclude);
+}
+
+FName UAccessoryManagerComponent::RollShopAccessory(EItemRarity Rarity, EShopCategory ShopCategory, const TArray<FName>& Exclude)
+{
+	return RollAvailableAccessory(Rarity, /*bShop*/ true, ShopCategory, Exclude);
+}
+
+FName UAccessoryManagerComponent::RollAvailableAccessory(EItemRarity Rarity, bool bShop, EShopCategory ShopCategory, const TArray<FName>& Exclude) const
+{
+	if (!AccessoryTable)
+	{
+		UE_LOG(LogAccessory, Warning, TEXT("%s: Roll %s Accessory has no AccessoryTable."), *GetName(), bShop ? TEXT("Shop") : TEXT("Chest"));
+		return NAME_None;
+	}
+
+	// Gather the player's tags once, not once per row.
+	const FGameplayTagContainer PlayerTags = GetGrantedTags();
+
+	// Same as the old roll: start at the rolled tier, step down toward Common until something is available.
+	for (int32 Tier = static_cast<int32>(Rarity); Tier >= static_cast<int32>(EItemRarity::Common); --Tier)
+	{
+		TArray<FName> Candidates;
+		TArray<float> Weights;
+
+		AccessoryTable->ForeachRow<FAccessoryData>(TEXT("RollAvailableAccessory"),
+			[&](const FName& RowName, const FAccessoryData& Row)
+			{
+				const bool bInPool = bShop ? (Row.bInShopPool && Row.ShopCategory == ShopCategory) : Row.bInChestPool;
+				if (!bInPool || static_cast<int32>(Row.Rarity) != Tier || Row.DropWeight <= 0.f || Exclude.Contains(RowName))
+				{
+					return;
+				}
+				if (!MeetsRequirementsInternal(RowName, Row, PlayerTags))
+				{
+					return;
+				}
+				Candidates.Add(RowName);
+				Weights.Add(Row.DropWeight);
+			});
+
+		const int32 Index = UPathfinderLootStatics::WeightedPick(Weights);
+		if (Candidates.IsValidIndex(Index))
+		{
+			return Candidates[Index];
+		}
+	}
+
+	UE_LOG(LogAccessory, Warning, TEXT("Roll %s Accessory: nothing available at or below the rolled rarity."), bShop ? TEXT("Shop") : TEXT("Chest"));
+	return NAME_None;
 }

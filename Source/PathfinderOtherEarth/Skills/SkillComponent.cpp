@@ -106,7 +106,7 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 	{
 		return false;
 	}
-	if (IsOnCooldown(Slot) || Equipped->Skill->IsActive() || !Equipped->Skill->CanActivate())
+	if (!HasUsableCharge(*Equipped) || Equipped->Skill->IsActive() || !Equipped->Skill->CanActivate())
 	{
 		return false;
 	}
@@ -114,10 +114,14 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 	// Keep a local pointer: the skill may change the kit while running.
 	USkillBase* Skill = Equipped->Skill;
 
-	// Normal skills start the cooldown on cast; lasting ones (summons) when they end.
+	// Spend a charge.
+	Equipped->Charges = FMath::Max(0, Equipped->Charges - 1);
+	BroadcastCharges(Slot, *Equipped);
+
+	// Normal skills start refilling on cast; lasting ones (summons) when they end.
 	if (!Skill->StartsCooldownOnEnd())
 	{
-		StartCooldown(Slot);
+		StartRecharge(Slot);
 	}
 
 	Skill->MarkActive();
@@ -138,35 +142,115 @@ float USkillComponent::ComputeCooldown(ESkillSlot Slot, const FEquippedSkill& Eq
 	return FMath::Max(0.f, Cooldown);
 }
 
-void USkillComponent::StartCooldown(ESkillSlot Slot)
+// ----------------------------------------------------------------------------
+// Charges (refill one at a time, each taking the full cooldown)
+// ----------------------------------------------------------------------------
+
+void USkillComponent::StartRecharge(ESkillSlot Slot)
 {
 	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
-	const UWorld* World = GetWorld();
+	UWorld* World = GetWorld();
 	if (!Equipped || !World)
+	{
+		return;
+	}
+	// Full, or a charge is already refilling (it continues; the next one starts when it lands).
+	if (Equipped->Charges >= Equipped->MaxCharges || Equipped->RechargeEndTime > 0.0)
 	{
 		return;
 	}
 
 	const float Cooldown = ComputeCooldown(Slot, *Equipped);
 	Equipped->LastCooldownDuration = Cooldown;
-	Equipped->ReadyAtTime = World->GetTimeSeconds() + Cooldown;
-	if (Cooldown > 0.f)
+	if (Cooldown <= 0.f)
 	{
-		OnCooldownStarted.Broadcast(Slot, Cooldown);
+		Equipped->Charges = Equipped->MaxCharges;
+		BroadcastCharges(Slot, *Equipped);
+		return;
 	}
+
+	Equipped->RechargeEndTime = World->GetTimeSeconds() + Cooldown;
+	World->GetTimerManager().SetTimer(Equipped->RechargeTimer,
+		FTimerDelegate::CreateUObject(this, &USkillComponent::HandleRechargeFinished, Slot), Cooldown, false);
+	OnCooldownStarted.Broadcast(Slot, Cooldown);
+}
+
+void USkillComponent::HandleRechargeFinished(ESkillSlot Slot)
+{
+	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	if (!Equipped)
+	{
+		return;
+	}
+	Equipped->RechargeEndTime = 0.0;
+	Equipped->Charges = FMath::Min(Equipped->Charges + 1, Equipped->MaxCharges);
+	BroadcastCharges(Slot, *Equipped);
+
+	// Still missing a charge (e.g. both dashes used): refill the next one.
+	StartRecharge(Slot);
+}
+
+int32 USkillComponent::ComputeMaxCharges(ESkillSlot Slot) const
+{
+	return FMath::Max(1, FMath::RoundToInt(GetModifiedSkillValue(Slot, ESkillStat::Charges, 1.f)));
+}
+
+bool USkillComponent::HasUsableCharge(const FEquippedSkill& Equipped) const
+{
+	const UWorld* World = GetWorld();
+	return Equipped.Charges > 0 && World && World->GetTimeSeconds() >= Equipped.RecastReadyTime;
+}
+
+void USkillComponent::RefreshMaxCharges()
+{
+	UWorld* World = GetWorld();
+	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
+	{
+		FEquippedSkill& Equipped = Pair.Value;
+		const int32 NewMax = ComputeMaxCharges(Pair.Key);
+		if (NewMax == Equipped.MaxCharges)
+		{
+			continue;
+		}
+
+		// Picking up an extra charge gives it right away; losing one removes it.
+		Equipped.Charges = FMath::Clamp(Equipped.Charges + (NewMax - Equipped.MaxCharges), 0, NewMax);
+		Equipped.MaxCharges = NewMax;
+
+		// Became full while refilling: stop the refill.
+		if (Equipped.Charges >= Equipped.MaxCharges && Equipped.RechargeEndTime > 0.0 && World)
+		{
+			World->GetTimerManager().ClearTimer(Equipped.RechargeTimer);
+			Equipped.RechargeEndTime = 0.0;
+		}
+		BroadcastCharges(Pair.Key, Equipped);
+	}
+}
+
+void USkillComponent::BroadcastCharges(ESkillSlot Slot, const FEquippedSkill& Equipped)
+{
+	OnChargesChanged.Broadcast(Slot, Equipped.Charges, Equipped.MaxCharges);
 }
 
 void USkillComponent::NotifySkillEnded(USkillBase* Skill)
 {
-	if (!Skill || !Skill->StartsCooldownOnEnd())
+	const UWorld* World = GetWorld();
+	if (!Skill || !World)
 	{
 		return;
 	}
-	for (const TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
+	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
 	{
 		if (Pair.Value.Skill == Skill)
 		{
-			StartCooldown(Pair.Key);
+			// Short gap before the next charge (e.g. the second dash) can be used.
+			Pair.Value.RecastReadyTime = World->GetTimeSeconds() + Pair.Value.Definition.ChargeRecastDelay;
+
+			// Lasting skills (summons) start refilling now.
+			if (Skill->StartsCooldownOnEnd())
+			{
+				StartRecharge(Pair.Key);
+			}
 			return;
 		}
 	}
@@ -189,7 +273,7 @@ void USkillComponent::BeginSkillInput(ESkillSlot Slot)
 	}
 
 	// Hold To Aim: only start aiming if it could actually be cast.
-	if (IsOnCooldown(Slot) || Equipped->Skill->IsActive() || !Equipped->Skill->CanActivate())
+	if (!HasUsableCharge(*Equipped) || Equipped->Skill->IsActive() || !Equipped->Skill->CanActivate())
 	{
 		return;
 	}
@@ -386,9 +470,14 @@ void USkillComponent::BuildSlot(ESkillSlot Slot, FName SkillRow)
 		return;
 	}
 
+	// New skills start full (accessory Charges modifiers are already rebuilt by now).
+	NewSkill.MaxCharges = ComputeMaxCharges(Slot);
+	NewSkill.Charges = NewSkill.MaxCharges;
+
 	NewSkill.Skill = NewObject<USkillBase>(this, SkillClass);
 	NewSkill.Skill->InitSkill(this, SkillRow, Slot, *Definition);
-	EquippedSkills.Add(Slot, NewSkill);
+	const FEquippedSkill& Added = EquippedSkills.Add(Slot, NewSkill);
+	BroadcastCharges(Slot, Added);
 }
 
 bool USkillComponent::IsUsableSkillRow(FName SkillRow) const
@@ -416,8 +505,13 @@ void USkillComponent::RemoveAllSkills()
 	CancelTargeting();
 
 	// Ends running skills and lets them clean up lasting effects (e.g. a mark on an enemy).
+	UWorld* World = GetWorld();
 	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
 	{
+		if (World)
+		{
+			World->GetTimerManager().ClearTimer(Pair.Value.RechargeTimer);
+		}
 		if (Pair.Value.Skill)
 		{
 			Pair.Value.Skill->NotifyRemoved();
@@ -467,20 +561,73 @@ float USkillComponent::GetCooldownRemaining(ESkillSlot Slot) const
 {
 	const FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
 	const UWorld* World = GetWorld();
-	if (!Equipped || !World)
+	if (!Equipped || !World || Equipped->RechargeEndTime <= 0.0)
 	{
 		return 0.f;
 	}
-	return FMath::Max(0.f, static_cast<float>(Equipped->ReadyAtTime - World->GetTimeSeconds()));
+	return FMath::Max(0.f, static_cast<float>(Equipped->RechargeEndTime - World->GetTimeSeconds()));
+}
+
+bool USkillComponent::IsOnCooldown(ESkillSlot Slot) const
+{
+	const FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	return Equipped && Equipped->Charges <= 0;
+}
+
+int32 USkillComponent::GetCharges(ESkillSlot Slot) const
+{
+	const FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	return Equipped ? Equipped->Charges : 0;
+}
+
+int32 USkillComponent::GetMaxCharges(ESkillSlot Slot) const
+{
+	const FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	return Equipped ? Equipped->MaxCharges : 0;
+}
+
+void USkillComponent::ReduceCooldown(ESkillSlot Slot, float Seconds)
+{
+	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	UWorld* World = GetWorld();
+	if (!Equipped || !World || Seconds <= 0.f || Equipped->RechargeEndTime <= 0.0)
+	{
+		return;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	const double NewRemaining = (Equipped->RechargeEndTime - Now) - Seconds;
+	World->GetTimerManager().ClearTimer(Equipped->RechargeTimer);
+
+	if (NewRemaining <= 0.0)
+	{
+		// Charge comes back now (and the next one starts refilling if still not full).
+		HandleRechargeFinished(Slot);
+		return;
+	}
+
+	// The UI sweep reads Get Cooldown Remaining, so it jumps forward on its own.
+	Equipped->RechargeEndTime = Now + NewRemaining;
+	World->GetTimerManager().SetTimer(Equipped->RechargeTimer,
+		FTimerDelegate::CreateUObject(this, &USkillComponent::HandleRechargeFinished, Slot), static_cast<float>(NewRemaining), false);
 }
 
 void USkillComponent::ResetCooldown(ESkillSlot Slot)
 {
-	// Get Cooldown Remaining returns 0 from now on.
-	if (FEquippedSkill* Equipped = EquippedSkills.Find(Slot))
+	// Every charge back, nothing refilling: Get Cooldown Remaining returns 0 from now on.
+	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	if (!Equipped)
 	{
-		Equipped->ReadyAtTime = 0.0;
+		return;
 	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(Equipped->RechargeTimer);
+	}
+	Equipped->RechargeEndTime = 0.0;
+	Equipped->RecastReadyTime = 0.0;
+	Equipped->Charges = Equipped->MaxCharges;
+	BroadcastCharges(Slot, *Equipped);
 }
 
 float USkillComponent::GetCooldownDuration(ESkillSlot Slot) const
@@ -564,9 +711,13 @@ void USkillComponent::RecalculateAccessorySkillModifiers()
 {
 	// Rebuilt from scratch every time, so stacks and level loads can never double-count.
 	AccessoryModifiers.Reset();
+	AccessoryTags.Reset();
 
 	if (AccessoryManager.IsValid())
 	{
+		// e.g. Ars Letalis -> Skill.CanCrit (abilities can crit).
+		AccessoryTags = AccessoryManager->GetGrantedTags();
+
 		for (const TPair<FName, int32>& Held : AccessoryManager->GetAccessoryCounts())
 		{
 			if (Held.Value <= 0)
@@ -588,6 +739,9 @@ void USkillComponent::RecalculateAccessorySkillModifiers()
 			}
 		}
 	}
+
+	// e.g. the extra dash charge accessory: give the new charge right away.
+	RefreshMaxCharges();
 
 	OnSkillModifiersChanged.Broadcast();
 }
@@ -611,7 +765,7 @@ void USkillComponent::RemoveStateTag(FGameplayTag Tag)
 
 bool USkillComponent::HasStateTag(FGameplayTag Tag) const
 {
-	return StateTags.HasTag(Tag);
+	return StateTags.HasTag(Tag) || AccessoryTags.HasTag(Tag);
 }
 
 bool USkillComponent::IsInvincible() const

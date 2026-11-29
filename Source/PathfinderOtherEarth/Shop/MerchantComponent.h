@@ -1,3 +1,5 @@
+// MerchantComponent.h
+// Location: Source/PathfinderOtherEarth/Shop/MerchantComponent.h
 
 #pragma once
 
@@ -125,7 +127,8 @@ private:
 
 	EItemRarity RollRarity();
 	bool HasShopItems(EShopCategory Category) const;
-	bool IsMaxedForPlayer(FName AccessoryId, const FAccessoryData& Row) const;
+	/** True if the player can't get this accessory right now (class, subclass, Required Tags, Max Stacks). */
+	bool IsUnavailableForPlayer(FName AccessoryId) const;
 
 	int32 GetStage() const;
 	float GetCostScale() const;

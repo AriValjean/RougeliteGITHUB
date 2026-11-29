@@ -8,8 +8,7 @@
 //   - The room can't clear until every wave has spawned and every enemy is dead.
 //
 // Budget per wave = Base Credits Per Wave
-//                 x (1 + Stage Scaling x (overall stage - 1))
-//                 x (1 + Room Scaling x rooms cleared this stage)
+//                 x Difficulty Subsystem's Credit Multiplier (stage + rooms cleared, tuned in Project Settings → Game → Difficulty)
 //                 x the room row's Budget Multiplier
 //
 // Cards / squads come from DT_EnemyCardsCPP / DT_SquadsCPP, filtered by the current stage.
@@ -107,17 +106,10 @@ public:
 
 	// ---------- Budget ----------
 
-	/** Credits each wave gets in the first room of the first stage. */
+	/** Credits each wave gets at Difficulty Level 1 (first room of the run).
+	 *  Scaling by stage / room now lives in Project Settings → Game → Difficulty (Credits Per Level). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Budget", meta = (ClampMin = "1"))
 	int32 BaseCreditsPerWave = 60;
-
-	/** Extra budget per overall stage after the first (0.35 = +35% per stage). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Budget", meta = (ClampMin = "0.0"))
-	float StageScaling = 0.35f;
-
-	/** Extra budget per room already cleared in this stage (0.1 = +10% per room). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Budget", meta = (ClampMin = "0.0"))
-	float RoomScaling = 0.1f;
 
 	// ---------- Pacing ----------
 

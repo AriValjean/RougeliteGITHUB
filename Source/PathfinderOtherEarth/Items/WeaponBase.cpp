@@ -8,6 +8,8 @@
 #include "Combat/DamageDebug.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/World.h"
@@ -84,6 +86,12 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	// Soft references -> loaded assets, once per equip (not per attack). Empty soft refs are skipped.
 	RangedProjectileClass = InRangedSlot.ProjectileClass.LoadSynchronous();
 	MeleeProjectileClass = InMeleeSlot.ProjectileClass.LoadSynchronous();
+
+	// Row meshes (None = keep the Blueprint's mesh). Applied now if the mesh components are already known,
+	// otherwise when the Blueprint calls Set Weapon Meshes.
+	RangedRowMesh = InRangedSlot.WeaponMesh.LoadSynchronous();
+	MeleeRowMesh = InMeleeSlot.WeaponMesh.LoadSynchronous();
+	ApplyRowMeshes();
 
 	LoadedSlotAssets.Reset();
 	PreloadSlotAssets(InRangedSlot, RangedMontages);
@@ -270,7 +278,41 @@ void AWeaponBase::SetWeaponMeshes(USceneComponent* InRangedMesh, USceneComponent
 {
 	RangedMesh = InRangedMesh;
 	MeleeMesh = InMeleeMesh;
+	ApplyRowMeshes(); // the row's meshes replace the Blueprint's (if the row has any)
 	Holster(); // start on the holster sockets (Blueprint overrides still run)
+}
+
+void AWeaponBase::ApplyRowMeshes()
+{
+	auto ApplyOne = [this](USceneComponent* Component, UStaticMesh* Mesh, const TCHAR* SlotName)
+	{
+		if (!Component || !Mesh)
+		{
+			return; // no component yet, or the row has no mesh: keep the Blueprint's
+		}
+		UStaticMeshComponent* MeshComponent = Cast<UStaticMeshComponent>(Component);
+		if (!MeshComponent)
+		{
+			UE_LOG(LogWeaponBase, Warning, TEXT("%s: the %s mesh component isn't a Static Mesh Component, so the row's Weapon Mesh %s can't be shown."),
+				*GetName(), SlotName, *GetNameSafe(Mesh));
+			return;
+		}
+		if (MeshComponent->GetStaticMesh() != Mesh)
+		{
+			MeshComponent->SetStaticMesh(Mesh);
+			// Row meshes are sized in the asset (Build Scale), so drop the Blueprint component's scale.
+			MeshComponent->SetRelativeScale3D(FVector::OneVector);
+		}
+	};
+
+	// One weapon for both slots (staff, greatsword): the melee slot's mesh wins, ranged as fallback.
+	if (RangedMesh && RangedMesh == MeleeMesh)
+	{
+		ApplyOne(MeleeMesh, MeleeRowMesh ? MeleeRowMesh.Get() : RangedRowMesh.Get(), TEXT("shared"));
+		return;
+	}
+	ApplyOne(RangedMesh, RangedRowMesh, TEXT("ranged"));
+	ApplyOne(MeleeMesh, MeleeRowMesh, TEXT("melee"));
 }
 
 void AWeaponBase::Draw_Implementation()

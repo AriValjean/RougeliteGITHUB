@@ -1,8 +1,9 @@
 // AccessoryEffect.h
 // Location: Source/PathfinderOtherEarth/Accessory/AccessoryEffect.h
 //
-// C++ base for BP_AccesoryEffect. Blueprint children implement the behaviour
-// by overriding OnAcquired / OnStackChanged.
+// Base for accessory behaviour objects (the row's Effect column).
+// Blueprint children override On Acquired / On Stack Changed.
+// C++ children override NativeOnAcquired / NativeOnStackChanged (e.g. UAccessoryEffect_MomentumSigil).
 
 #pragma once
 
@@ -18,8 +19,14 @@ class PATHFINDEROTHEREARTH_API UAccessoryEffect : public UObject
 	GENERATED_BODY()
 
 public:
-	/** Called by the manager right after construction, before OnAcquired. */
+	/** Called by the manager right after construction, before NotifyAcquired. */
 	void InitializeEffect(UAccessoryManagerComponent* InManager, FName InAccessoryID);
+
+	/** Internal (Accessory Manager): first pickup. Runs the C++ hook, then the Blueprint event. */
+	void NotifyAcquired();
+
+	/** Internal (Accessory Manager): another copy picked up. Runs the C++ hook, then the Blueprint event. */
+	void NotifyStackChanged(int32 NewStackCount);
 
 	/** First time the player picks up this accessory. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Accessory Effect")
@@ -45,6 +52,13 @@ public:
 
 	/** Gives Blueprint children world context (timers, spawning, traces). */
 	virtual UWorld* GetWorld() const override;
+
+protected:
+	/** C++ children: first pickup. */
+	virtual void NativeOnAcquired() {}
+
+	/** C++ children: another copy picked up. */
+	virtual void NativeOnStackChanged(int32 NewStackCount) {}
 
 private:
 	UPROPERTY()

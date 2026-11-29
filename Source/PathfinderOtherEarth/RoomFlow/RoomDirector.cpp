@@ -3,6 +3,7 @@
 #include "RoomFlow/RoomDirector.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "Waves/WaveDirectorComponent.h"
+#include "Difficulty/DifficultySubsystem.h"
 #include "Combat/HealthComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -195,7 +196,14 @@ void ARoomDirector::GrantClearRewards()
 		return;
 	}
 
-	const int32 Amount = FMath::RandRange(FMath::Min(MemoriaMin, MemoriaMax), FMath::Max(MemoriaMin, MemoriaMax));
+	const int32 BaseAmount = FMath::RandRange(FMath::Min(MemoriaMin, MemoriaMax), FMath::Max(MemoriaMin, MemoriaMax));
+
+	// Deeper in the run = more Memoria (Project Settings → Game → Difficulty → Rewards Per Level).
+	const UDifficultySubsystem* Difficulty = UDifficultySubsystem::Get(this);
+	const float RewardMultiplier = Difficulty ? Difficulty->GetRewardMultiplier() : 1.f;
+	const int32 Amount = FMath::Max(1, FMath::RoundToInt(BaseAmount * RewardMultiplier));
+
+	UE_LOG(LogRoomDirector, Log, TEXT("%s: %d Memoria (%d base x%.2f difficulty)."), *GetName(), Amount, BaseAmount, RewardMultiplier);
 
 	if (UGameInstance* GI = GetGameInstance())
 	{

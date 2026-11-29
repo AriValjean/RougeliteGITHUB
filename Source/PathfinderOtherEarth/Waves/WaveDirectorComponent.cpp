@@ -2,6 +2,7 @@
 
 #include "Waves/WaveDirectorComponent.h"
 #include "Waves/SpawnPoint.h"
+#include "Difficulty/DifficultySubsystem.h"
 #include "RoomFlow/RoomDirector.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "Combat/HealthComponent.h"
@@ -112,12 +113,15 @@ void UWaveDirectorComponent::TryStartEncounter()
 
 	// ---- Budget ----
 	WaveCount = FMath::Max(1, Room.WaveCount);
-	const int32 OverallStage = FMath::Max(1, RoomFlow->GetOverallStageNumber());
-	const int32 RoomInStage = FMath::Max(0, RoomFlow->RoomsCompletedThisStage);
-	WaveBudget = BaseCreditsPerWave
-		* (1.f + StageScaling * (OverallStage - 1))
-		* (1.f + RoomScaling * RoomInStage)
-		* Room.BudgetMultiplier;
+	const int32 RoomInStage = FMath::Max(0, RoomFlow->RoomsCompletedThisStage); // still used to filter the pools below
+
+	// Stage + room scaling comes from the Difficulty Subsystem (single source of truth for every system).
+	const UDifficultySubsystem* Difficulty = UDifficultySubsystem::Get(this);
+	const float CreditMultiplier = Difficulty ? Difficulty->GetCreditMultiplier() : 1.f;
+	WaveBudget = BaseCreditsPerWave * CreditMultiplier * Room.BudgetMultiplier;
+
+	UE_LOG(LogWaveDirector, Log, TEXT("%s: difficulty level %.2f, credits x%.2f, room budget x%.2f."),
+		*GetNameSafe(GetOwner()), Difficulty ? Difficulty->GetDifficultyLevel() : 1.f, CreditMultiplier, Room.BudgetMultiplier);
 
 	// ---- Enemy pools for this stage ----
 	const FName StageId = RoomFlow->GetCurrentStageId();

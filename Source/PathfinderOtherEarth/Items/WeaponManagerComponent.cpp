@@ -11,6 +11,7 @@
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "WeaponBase.h"
+#include "Balance/WeaponBalance.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponManager, Log, All);
 
@@ -39,6 +40,26 @@ static void PurgeMissingWeaponRows(const UDataTable* Table, TArray<FName>& Owned
 		if (!Table->FindRow<FWeaponData>(It.Value(), Context, false))
 		{
 			It.RemoveCurrent();
+		}
+	}
+}
+
+/**
+ * Every class always owns its starter weapon (the Starter Weapon Row in DT_ClassDefinitionsCPP), whether or not
+ * the player has played that class yet. Fixes old saves / Class Defaults that name renamed starter rows.
+ */
+static void GrantAllStarterWeapons(UWeaponManagerComponent* Manager)
+{
+	if (!Manager)
+	{
+		return;
+	}
+	for (const ECharacterClass Class : { ECharacterClass::Rogue, ECharacterClass::Ranger, ECharacterClass::Wizard, ECharacterClass::Warrior })
+	{
+		const FName Starter = Manager->GetStarterWeaponForClass(Class);
+		if (!Starter.IsNone() && !Manager->OwnsWeapon(Starter))
+		{
+			Manager->AddOwnedWeapon(Starter);
 		}
 	}
 }
@@ -372,6 +393,10 @@ bool UWeaponManagerComponent::GetWeaponData(FName WeaponRow, FWeaponData& OutDat
 	}
 
 	OutData = *Found;
+
+	// Balance numbers (damage, attack speed, crit) come from DT_WeaponBalanceCPP when it has this row,
+	// so weapon cards / comparisons show the same numbers the weapon fights with.
+	UWeaponBalanceLibrary::ApplyWeaponBalance(WeaponRow, OutData);
 	return true;
 }
 
@@ -415,6 +440,10 @@ void UWeaponManagerComponent::BeginPlay()
 		LoadSaveData(RunState->WeaponSave);
 	}
 
+	// New game too (Class Defaults can still name old rows), then make sure every class owns its starter.
+	PurgeMissingWeaponRows(WeaponDataTable, OwnedWeapons, LastWeaponPerClass);
+	GrantAllStarterWeapons(this);
+
 	if (UPathfinderMetaSubsystem* Meta = GetMetaSubsystem(this))
 	{
 		Meta->OnSaveReset.AddUniqueDynamic(this, &UWeaponManagerComponent::HandleSaveReset);
@@ -440,6 +469,8 @@ void UWeaponManagerComponent::HandleSaveReset()
 	OwnedWeapons = Defaults->OwnedWeapons;
 	LastWeaponPerClass.Reset();
 	CurrentClass = Defaults->CurrentClass;
+	PurgeMissingWeaponRows(WeaponDataTable, OwnedWeapons, LastWeaponPerClass);
+	GrantAllStarterWeapons(this);
 
 	OnOwnedWeaponsChanged.Broadcast(NAME_None);
 	OnClassChanged.Broadcast(CurrentClass);

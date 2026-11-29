@@ -8,7 +8,11 @@ public class PathfinderOtherEarth : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "Niagara", "DeveloperSettings", "UMG","AIModule", "GameplayTasks" });
+		PublicDependencyModuleNames.AddRange(new string[]
+		{
+			"Core", "CoreUObject", "Engine", "InputCore", "Niagara", "DeveloperSettings", "UMG","AIModule", "GameplayTasks","NavigationSystem"
+			,"StateTreeModule", "GameplayStateTreeModule"
+		});
 		PublicIncludePaths.Add(ModuleDirectory);
 
 		// AIModule = EQS + AI controllers, NavigationSystem = navmesh queries (spawn points snap onto the navmesh).

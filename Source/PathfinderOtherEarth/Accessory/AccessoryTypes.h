@@ -5,12 +5,19 @@
 //   FStatModifier  -> replaces Blueprint struct S_StatModifier
 //   FAccessoryData -> replaces Blueprint struct S_Accessory (row struct for DT_AccessoriesCPP)
 //   EShopCategory  -> which shop card an accessory can appear on
+//
+// Pool rules (read by UAccessoryManagerComponent::RollChestAccessory / RollShopAccessory):
+//   - Allowed Classes / Allowed Subclasses empty = anyone can get it. Filled = only those.
+//   - Required Tags: can't roll until the player holds accessories granting ALL of these tags
+//     (conditional accessories, e.g. skill crit chance needs Skill.CanCrit from Ars Letalis).
+//   - Max Stacks reached = leaves the pool.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
+#include "GameplayTagContainer.h"
 #include "Items/ItemDefinition.h"        // EItemRarity
 #include "Stats/PathfinderStatTypes.h"   // ECharacterStatType, EModifierMode
 #include "Items/PathfinderTypes.h"       // FSkillModifier
@@ -100,6 +107,22 @@ struct PATHFINDEROTHEREARTH_API FAccessoryData : public FTableRowBase
 	/** Optional behaviour object. Leave empty for pure-stat accessories. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect")
 	TSoftClassPtr<UAccessoryEffect> Effect;
+
+	/** Only these classes can get it. Empty = every class. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Requirements")
+	TArray<ECharacterClass> AllowedClasses;
+
+	/** Only these subclasses can get it (so it can't roll before stage 3 advancement). Empty = no subclass needed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Requirements")
+	TArray<ESubclass> AllowedSubclasses;
+
+	/** The player must already have ALL of these tags (granted by other accessories) before this can roll. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Requirements")
+	FGameplayTagContainer RequiredTags;
+
+	/** Tags the player has while holding this accessory (e.g. Ars Letalis grants Skill.CanCrit). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect")
+	FGameplayTagContainer GrantedTags;
 
 	/** Max copies the player can hold. 0 = unlimited. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory", meta = (ClampMin = "0"))

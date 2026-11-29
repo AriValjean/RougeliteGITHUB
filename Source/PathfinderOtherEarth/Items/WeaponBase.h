@@ -20,6 +20,11 @@
 //   - The Swing event's montage function picks its montage with Get Melee Combo Index.
 //   - Melee slot Attack Speed = swing speed multiplier for that weapon (1 = as animated, 0 counts as 1).
 //
+// MESHES (data-driven): each attack slot's Weapon Mesh (DT_WeaponDataCPP) replaces that slot's mesh component's
+//   mesh on equip, so a new weapon is just a new row. None = keep the Blueprint's mesh (starters).
+//   A row mesh is shown at scale 1: size the mesh asset itself (Static Mesh editor -> Build Scale), not the component.
+//   Melee meshes need HiltSocket + BladeTipSocket (swing trace); ranged meshes need Muzzle (projectiles).
+//
 // SOCKETS (data-driven): each attack slot's Draw Socket / Holster Socket (DT_WeaponDataCPP) say where
 //   that slot's mesh goes in hand and when holstered. Call Set Weapon Meshes once with the Blueprint's
 //   mesh components (the same component twice for one-weapon classes like the Wizard's staff). The default
@@ -42,6 +47,7 @@
 
 class ACharacter;
 class UAnimInstance;
+class UStaticMesh;
 
 UCLASS(Abstract, Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
@@ -94,8 +100,9 @@ public:
 	// ------------------------------------------------------------------
 
 	/**
-	 * Tells C++ which mesh components hold each slot's weapon (e.g. Bow + Sword, or Staff + Staff),
-	 * then holsters them. Call in the class weapon Blueprint after its meshes are set (Apply Weapon Visuals).
+	 * Tells C++ which mesh components hold each slot's weapon (e.g. Bow + Sword, or Staff + Staff), puts each
+	 * slot's row Weapon Mesh on them (if the row has one), then holsters them.
+	 * Call in the class weapon Blueprint after its meshes are set (Apply Weapon Visuals).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Visuals")
 	void SetWeaponMeshes(USceneComponent* InRangedMesh, USceneComponent* InMeleeMesh);
@@ -232,6 +239,13 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> MeleeMesh;
 
+	/** Each slot's row Weapon Mesh, loaded on equip by Set Attack Slots. None = keep the Blueprint's mesh. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> RangedRowMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> MeleeRowMesh;
+
 	/** Loaded on equip from each slot's soft Projectile Class (UPROPERTY so it stays loaded while equipped). */
 	UPROPERTY(Transient)
 	TSubclassOf<AActor> RangedProjectileClass;
@@ -263,6 +277,9 @@ protected:
 
 private:
 	void AttachMeshesToSockets(bool bToHands);
+
+	/** Puts the loaded row meshes on the slot mesh components (no-op until both are known). */
+	void ApplyRowMeshes();
 	void PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<UAnimMontage>>& OutMontages);
 
 	FName RangedDrawSocket;

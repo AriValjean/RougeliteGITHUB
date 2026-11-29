@@ -1,4 +1,5 @@
 // MerchantComponent.cpp
+// Location: Source/PathfinderOtherEarth/Shop/MerchantComponent.cpp
 
 #include "Shop/MerchantComponent.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
@@ -182,15 +183,13 @@ EItemRarity UMerchantComponent::RollRarity()
 	return EItemRarity::Common;
 }
 
-bool UMerchantComponent::IsMaxedForPlayer(FName AccessoryId, const FAccessoryData& Row) const
+bool UMerchantComponent::IsUnavailableForPlayer(FName AccessoryId) const
 {
-	if (Row.MaxStacks <= 0)
-	{
-		return false;
-	}
+	// The Accessory Manager owns the rules: class / subclass locks, Required Tags (conditional
+	// accessories like the skill-crit add-ons) and Max Stacks.
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	const UAccessoryManagerComponent* Accessories = Player ? Player->FindComponentByClass<UAccessoryManagerComponent>() : nullptr;
-	return Accessories && Accessories->GetStackCount(AccessoryId) >= Row.MaxStacks;
+	return Accessories && !Accessories->MeetsRequirements(AccessoryId);
 }
 
 bool UMerchantComponent::HasShopItems(EShopCategory Category) const
@@ -229,7 +228,7 @@ bool UMerchantComponent::PickAccessory(EShopCategory Category, EItemRarity Start
 		AccessoryTable->ForeachRow<FAccessoryData>(TEXT("Shop PickAccessory"), [&](const FName& Key, const FAccessoryData& Row)
 		{
 			if (!Row.bInShopPool || Row.ShopCategory != Category || Row.Rarity != Rarity || Row.DropWeight <= 0.f) return;
-			if (Exclude.Contains(Key) || IsMaxedForPlayer(Key, Row)) return;
+			if (Exclude.Contains(Key) || IsUnavailableForPlayer(Key)) return;
 			Ids.Add(Key);
 			Weights.Add(Row.DropWeight);
 			Total += Row.DropWeight;
@@ -334,7 +333,7 @@ bool UMerchantComponent::TryPurchase(int32 CardIndex, AActor* Buyer)
 	UCurrencyManagerComponent* Wallet = UCurrencyManagerComponent::FindCurrencyManager(Buyer);
 	UAccessoryManagerComponent* Accessories = Buyer ? Buyer->FindComponentByClass<UAccessoryManagerComponent>() : nullptr;
 	const FAccessoryData* Row = AccessoryTable->FindRow<FAccessoryData>(Card.AccessoryId, TEXT("TryPurchase"));
-	if (!Wallet || !Accessories || !Row || IsMaxedForPlayer(Card.AccessoryId, *Row))
+	if (!Wallet || !Accessories || !Row || IsUnavailableForPlayer(Card.AccessoryId))
 	{
 		return false;
 	}

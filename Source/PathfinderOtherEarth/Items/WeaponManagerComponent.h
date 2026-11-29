@@ -22,6 +22,7 @@
 
 class AWeaponBase;
 class UDataTable;
+class UTexture2D;
 
 /** Why a player-requested equip was refused. The UI turns this into a lock icon / message. */
 UENUM(BlueprintType)
@@ -172,6 +173,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapons")
 	bool GetWeaponData(FName WeaponRow, FWeaponData& OutData) const;
 
+	/**
+	 * The crosshair for a weapon's Ranged Slot (DT_WeaponData → Ranged Slot → Crosshair Texture / Crosshair Size).
+	 * Falls back to Default Crosshair Texture / Size when the row leaves the texture empty or the row is missing.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Weapons|UI")
+	void GetCrosshairForWeapon(FName WeaponRow, UTexture2D*& Texture, FVector2D& Size) const;
+
+	/** Get Crosshair For Weapon for the weapon in the character's hands. The HUD uses this. */
+	UFUNCTION(BlueprintPure, Category = "Weapons|UI")
+	void GetEquippedCrosshair(UTexture2D*& Texture, FVector2D& Size) const { GetCrosshairForWeapon(EquippedWeaponRow, Texture, Size); }
+
 	// ------------------------------------------------------------------
 	// Event dispatchers
 	// ------------------------------------------------------------------
@@ -210,6 +222,14 @@ protected:
 	/** Class at the start of a new game. */
 	UPROPERTY(EditDefaultsOnly, Category = "Weapons")
 	ECharacterClass CurrentClass = ECharacterClass::Rogue;
+
+	/** Crosshair used when a weapon's Ranged Slot leaves Crosshair Texture empty. Set in BPC_WeaponManager Class Defaults. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapons|UI")
+	TObjectPtr<UTexture2D> DefaultCrosshairTexture;
+
+	/** Size used with Default Crosshair Texture (pixels before DPI scaling). */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapons|UI")
+	FVector2D DefaultCrosshairSize = FVector2D(48.f, 48.f);
 
 private:
 	/** True if the current level's Game Mode allows loadout changes. */

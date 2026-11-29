@@ -12,6 +12,7 @@
 #include "Engine/GameInstance.h"
 #include "WeaponBase.h"
 #include "Balance/WeaponBalance.h"
+#include "Engine/Texture2D.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponManager, Log, All);
 
@@ -509,4 +510,23 @@ void UWeaponManagerComponent::DestroyEquippedWeapon()
 
 	EquippedWeapon = nullptr;
 	EquippedWeaponRow = NAME_None;
+}
+
+// ----------------------------------------------------------------------
+// Crosshair
+// ----------------------------------------------------------------------
+
+void UWeaponManagerComponent::GetCrosshairForWeapon(FName WeaponRow, UTexture2D*& Texture, FVector2D& Size) const
+{
+	FWeaponData Data;
+	if (!WeaponRow.IsNone() && GetWeaponData(WeaponRow, Data) && Data.RangedSlot.CrosshairTexture)
+	{
+		Texture = Data.RangedSlot.CrosshairTexture;
+		Size = Data.RangedSlot.CrosshairSize;
+		return;
+	}
+
+	// Row has no crosshair (or is missing): BPC_WeaponManager's default.
+	Texture = DefaultCrosshairTexture;
+	Size = DefaultCrosshairSize;
 }

@@ -120,6 +120,14 @@ struct FAttackSlot
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Holster Socket"))
 	FName HolsterSocket;
+
+	/** Ranged slots only: crosshair image shown while this weapon is equipped. Empty = Default Crosshair Texture (BPC_WeaponManager). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|UI", meta = (DisplayName = "Crosshair Texture"))
+	TObjectPtr<UTexture2D> CrosshairTexture;
+
+	/** Ranged slots only: on-screen crosshair size in pixels (before DPI scaling). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|UI", meta = (DisplayName = "Crosshair Size"))
+	FVector2D CrosshairSize = FVector2D(48.f, 48.f);
 };
 
 // ---------------------------------------------------------------------------

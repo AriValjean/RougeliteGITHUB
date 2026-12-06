@@ -137,6 +137,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skill|Targeting", meta = (AutoCreateRefTerm = "Exclude"))
 	AActor* FindNearestVisibleEnemy(FVector Origin, float Range, const TArray<AActor*>& Exclude) const;
 
+	/**
+	 * The living enemy with the LEAST health within Range of Origin that Origin can see (walls block).
+	 * Use Health Percent: compare health as a share of max health instead of raw health points.
+	 * Enemies in Exclude are skipped. None if there is none. (Open Season retargets with this.)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skill|Targeting", meta = (AutoCreateRefTerm = "Exclude"))
+	AActor* FindLowestHealthVisibleEnemy(FVector Origin, float Range, bool bUseHealthPercent, const TArray<AActor*>& Exclude) const;
+
+	/**
+	 * The living enemy closest to the CROSSHAIR (smallest angle from the camera's view direction), within
+	 * Range of the player and at most Max Angle degrees off the crosshair, that the player can see.
+	 * None if there is none. (Open Season's lock-on uses this.)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skill|Targeting")
+	AActor* FindEnemyNearestCrosshair(float Range, float MaxAngle) const;
+
 	/** True if nothing solid (level geometry) is between From and the target's center. */
 	bool HasLineOfSight(const FVector& From, const AActor* Target) const;
 
@@ -151,6 +167,13 @@ public:
 	/** Hold To Aim: true while the key is held and the indicator is showing. */
 	UFUNCTION(BlueprintPure, Category = "Skill|Aim")
 	bool IsTargeting() const { return bIsTargeting; }
+
+	/**
+	 * Hold To Aim: seconds the key has been held so far (the tap window counts). 0 when not aiming.
+	 * For charge-up skills and their UI (Marksman's Shot).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Skill|Aim")
+	float GetCurrentAimHoldTime() const;
 
 	/**
 	 * Where the hold-to-aim indicator was when the key was released. Returns false (and leaves
@@ -241,6 +264,12 @@ protected:
 	virtual float ComputeLineLength(const FVector& FlatDirection) const;
 
 	/**
+	 * Charge-up skills: how long the key was held before the aimed release (the tap window counts).
+	 * Returns it once, then 0. A tap (no indicator) returns 0. Call in Activate Skill.
+	 */
+	float ConsumeAimHoldTime();
+
+	/**
 	 * Makes a trace ignore the player AND everything they carry: actors attached to them and actors
 	 * they own (weapons). Use for every aim / path trace so the player's own weapons never block it.
 	 */
@@ -312,6 +341,10 @@ private:
 	bool bHasAimedLocation = false;
 	FVector AimedLocation = FVector::ZeroVector;
 	FTimerHandle TargetingTimer;
+
+	/** World time the indicator appeared, and how long the last aimed cast was held (charge-up skills). */
+	double TargetingStartTime = 0.0;
+	float LastAimHoldTime = 0.f;
 
 	// Movement settings changed while aiming, restored when aiming ends.
 	bool bAimModeApplied = false;

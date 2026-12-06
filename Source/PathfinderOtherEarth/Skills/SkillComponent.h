@@ -17,6 +17,10 @@
 //   - Health cost      : a skill row's Health Cost (fraction of current HP) is paid on cast, never below 1 HP.
 //   - Recast           : a skill can take a second press (Try Recast, e.g. Death's Embrace teleport) before
 //                        the normal cooldown check.
+//   - Weapon empowerment : skills change the weapon for a while (Set Weapon Empowerment: melee reach, M1 projectile,
+//                        fire rate, M1 damage, Armor Break on hit). AWeaponBase reads it on every attack.
+//   - Weapon hits      : the weapon reports every hit / kill here (On Weapon Hit / On Weapon Kill).
+//   - Channeling       : State.Channeling blocks M1 / M2 (Try Fire / Try Swing refuse) while a skill channels.
 //   - Skill modifiers  : rebuilt from the accessories held (FAccessoryData.SkillModifiers) whenever they change.
 //
 // Kit lookup: DT_ClassKitsCPP row named after the class (Rogue ...). If a subclass is set, its row
@@ -61,6 +65,46 @@ PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_AmbushCrit);
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_DivineShield);
 /** Last Rites: health can't drop below 1 (checked by the Health component). */
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Undying);
+/** A skill is channeling (Open Season volley, Enlightenment stance): weapon attacks (M1 / M2) are blocked. Dashing still works. */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Channeling);
+/** Skill invulnerability (Enlightenment stance): ignores damage. Its own tag, so a dash / blink ending can't switch it off. */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_SkillInvulnerable);
+
+class AWeaponProjectile;
+
+/**
+ * Temporary changes to the equipped weapon while a skill (or later an accessory) is active.
+ * The weapon reads the combined result (Get Weapon Empowerment) on every attack:
+ *   Melee Range Multiplier     : swing reach (1.5 = 50% longer). Used by Melee Trace And Damage
+ *   Ranged Damage Multiplier   : M1 damage (Sniper's Nest x3)
+ *   Fire Rate Multiplier       : M1 shots per second (0.5 = half as fast)
+ *   Ranged Projectile Override : M1 fires this projectile instead of the weapon's (chi fist, sniper round)
+ *   Armor Break On Hit         : every weapon hit applies the standard Armor Break
+ * Several sources combine: multipliers multiply, the newest projectile override wins, Armor Break if any has it.
+ */
+USTRUCT(BlueprintType)
+struct FWeaponEmpowerment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Empowerment", meta = (ClampMin = "0.1"))
+	float MeleeRangeMultiplier = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Empowerment", meta = (ClampMin = "0.0"))
+	float RangedDamageMultiplier = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Empowerment", meta = (ClampMin = "0.05"))
+	float FireRateMultiplier = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Empowerment")
+	TSubclassOf<AWeaponProjectile> RangedProjectileOverride;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Empowerment")
+	bool bArmorBreakOnHit = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Empowerment", meta = (EditCondition = "bArmorBreakOnHit", ClampMin = "0.0", Units = "s"))
+	float ArmorBreakDuration = 3.f;
+};
 
 /** Runtime data for one filled slot. */
 USTRUCT()
@@ -106,6 +150,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSubclassChanged, ESubclass, NewSu
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSubclassChoiceMade, ESubclass, ChosenSubclass);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponAttack, bool, bMelee);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnStealthChanged, bool, bStealthed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FOnWeaponHit, AActor*, Target, float, FinalDamage, bool, bWasCritical, bool, bMelee);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponKill, AActor*, Victim, bool, bMelee);
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
 class PATHFINDEROTHEREARTH_API USkillComponent : public UActorComponent
@@ -349,6 +395,39 @@ public:
 	void NotifyWeaponAttack(bool bMelee);
 
 	// ------------------------------------------------------------------
+	// Weapon empowerment & weapon hits
+	// ------------------------------------------------------------------
+
+	/** Adds or replaces Source's weapon changes (Enlightenment, Sniper's Nest...). Remove it when the effect ends. */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Weapon Empowerment")
+	void SetWeaponEmpowerment(FName Source, const FWeaponEmpowerment& Empowerment);
+
+	UFUNCTION(BlueprintCallable, Category = "Skills|Weapon Empowerment")
+	void RemoveWeaponEmpowerment(FName Source);
+
+	/** Every active empowerment combined (multipliers multiply, newest projectile override wins). */
+	UFUNCTION(BlueprintPure, Category = "Skills|Weapon Empowerment")
+	FWeaponEmpowerment GetWeaponEmpowerment() const;
+
+	UFUNCTION(BlueprintPure, Category = "Skills|Weapon Empowerment")
+	bool HasWeaponEmpowerment() const { return WeaponEmpowerments.Num() > 0; }
+
+	/** True while a skill blocks weapon attacks (State.Channeling). The weapon's Try Fire / Try Swing check this. */
+	UFUNCTION(BlueprintPure, Category = "Skills|State")
+	bool AreWeaponAttacksBlocked() const;
+
+	/** Internal (Weapon Base): a weapon hit damaged Target. Broadcasts On Weapon Hit, and On Weapon Kill if it died. */
+	void NotifyWeaponHit(AActor* Target, float FinalDamage, bool bWasCritical, bool bMelee);
+
+	/** A weapon hit (M1 / M2, projectile or melee) damaged an enemy. On-hit accessories bind this. */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnWeaponHit OnWeaponHit;
+
+	/** A weapon hit killed an enemy (Melee = right click). The Monk's dash reset binds this. */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnWeaponKill OnWeaponKill;
+
+	// ------------------------------------------------------------------
 	// Stealth
 	// ------------------------------------------------------------------
 
@@ -490,6 +569,12 @@ private:
 
 	TMap<int32, FSkillModTotals> AccessoryModifiers;
 	TMap<int32, FSkillModTotals> ExtraModifiers;
+
+	/** Active weapon empowerments by source, plus the order they were added (newest projectile override wins). */
+	UPROPERTY()
+	TMap<FName, FWeaponEmpowerment> WeaponEmpowerments;
+
+	TArray<FName> EmpowermentOrder;
 
 	bool bIsTargetingSkill = false;
 	ESkillSlot TargetingSlot = ESkillSlot::Dash;

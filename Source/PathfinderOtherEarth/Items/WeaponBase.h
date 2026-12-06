@@ -36,6 +36,15 @@
 // RANGED (left click) = fire rate: the Ranged slot's Attack Speed = shots per second (x the Attack Speed
 //   stat). Clicks slightly early are buffered. 0 = no limit. Input goes through Try Fire.
 //
+// HITS: every weapon hit should go through Apply Weapon Hit (melee trace, hitscan) or the Weapon Projectile
+//   (projectiles), so the shared rules run in one place: damage + crit, slot knockback, the skill component's
+//   Weapon Empowerment (Armor Break on hit), and On Weapon Hit / On Weapon Kill for skills and accessories.
+//   Melee Trace And Damage = the whole swing trace in C++ (HiltSocket -> BladeTipSocket, Melee Range Multiplier).
+//
+// SKILLS: while the player has State.Channeling (Open Season volley, Enlightenment stance) Try Fire / Try Swing
+//   refuse. Weapon Empowerment (Enlightenment, Sniper's Nest) can swap the M1 projectile, scale M1 damage and
+//   fire rate, and lengthen melee reach.
+//
 // Drop into: Source/PathfinderOtherEarth/Items/WeaponBase.h
 
 #pragma once
@@ -48,6 +57,7 @@
 class ACharacter;
 class UAnimInstance;
 class UStaticMesh;
+class USkillComponent;
 
 UCLASS(Abstract, Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
@@ -208,6 +218,37 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Damage", meta = (ReturnDisplayName = "Final Damage"))
 	float ComputeHitDamage(float BaseDamage, float SlotCritRate, float SlotCritDamage, bool& bIsCritical);
 
+	/**
+	 * One complete weapon hit on Target with this slot: damage (Compute Hit Damage on the slot's Damage, x the
+	 * Ranged Damage Multiplier for M1), Take Damage, the slot's Knockback, then Handle Hit Landed (Armor Break
+	 * on hit, On Weapon Hit / On Weapon Kill). Use it in the melee trace and hitscan instead of building the
+	 * damage by hand. Returns false if Target can't be damaged (no health, dead, invincible).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Damage", meta = (ReturnDisplayName = "Was Damaged"))
+	bool ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical);
+
+	/**
+	 * The swing's hit detection in C++: sphere trace from the melee mesh's HiltSocket to BladeTipSocket (reach x
+	 * Get Melee Range Multiplier), and Apply Weapon Hit on every enemy not yet hit this swing. Call it every
+	 * frame the swing's hit window is open (the hit detection notify state). Returns how many new enemies were hit.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Enemies Hit"))
+	int32 MeleeTraceAndDamage(float TraceRadius = 20.f);
+
+	/** Melee reach multiplier from skills right now (Enlightenment 1.5). 1 = normal. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	float GetMeleeRangeMultiplier() const;
+
+	/**
+	 * Internal (Apply Weapon Hit, Weapon Projectile): a weapon hit landed. Applies on-hit empowerment effects
+	 * (Armor Break), tells the skill component (On Weapon Hit / On Weapon Kill), then fires On Weapon Hit Landed.
+	 */
+	void HandleHitLanded(AActor* Target, float FinalDamage, bool bIsCritical, bool bMelee);
+
+	/** Blueprint hook: a weapon hit landed (hit FX, hit-stop, sound). Melee Hit = right click slot. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Damage")
+	void OnWeaponHitLanded(AActor* HitActor, float FinalDamage, bool bWasCritical, bool bMeleeHit);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -320,4 +361,13 @@ private:
 	float MeleeDamage = 0.f;
 
 	void NotifySkillsOfAttack(bool bMelee);
+
+	/** The owner's skill component (None for weapons without one). */
+	USkillComponent* GetOwnerSkills() const;
+
+	/** True while a skill blocks weapon attacks (State.Channeling). */
+	bool AreAttacksBlocked() const;
+
+	/** Enemies Melee Trace And Damage already hit this swing (reset when a swing starts). */
+	TArray<TWeakObjectPtr<AActor>> MeleeHitActorsThisSwing;
 };

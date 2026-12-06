@@ -423,6 +423,114 @@ AActor* USkillBase::FindNearestVisibleEnemy(FVector Origin, float Range, const T
 	return nullptr;
 }
 
+AActor* USkillBase::FindLowestHealthVisibleEnemy(FVector Origin, float Range, bool bUseHealthPercent, const TArray<AActor*>& Exclude) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || Range <= 0.f)
+	{
+		return nullptr;
+	}
+
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillFindLowestHealthEnemy), false);
+	IgnoreOwnerAndGear(Params);
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Range), Params);
+
+	AActor* Best = nullptr;
+	float BestHealth = TNumericLimits<float>::Max();
+	TSet<AActor*> Checked;
+
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Actor = Overlap.GetActor();
+		if (!Actor || Checked.Contains(Actor))
+		{
+			continue;
+		}
+		Checked.Add(Actor);
+
+		if (!IsValidEnemy(Actor) || Exclude.Contains(Actor))
+		{
+			continue;
+		}
+		const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Actor);
+		if (!Health)
+		{
+			continue;
+		}
+
+		float Value = Health->GetCurrentHealth();
+		if (bUseHealthPercent)
+		{
+			const float MaxHealth = Health->GetMaxHealth();
+			Value = MaxHealth > 0.f ? Value / MaxHealth : 1.f;
+		}
+
+		// Cheap health check first, the line-of-sight trace only for a new best.
+		if (Value < BestHealth && HasLineOfSight(Origin, Actor))
+		{
+			Best = Actor;
+			BestHealth = Value;
+		}
+	}
+	return Best;
+}
+
+AActor* USkillBase::FindEnemyNearestCrosshair(float Range, float MaxAngle) const
+{
+	const ACharacter* Character = GetOwningCharacter();
+	const UWorld* World = GetWorld();
+	if (!Character || !World || Range <= 0.f)
+	{
+		return nullptr;
+	}
+
+	// The camera's view (what the crosshair points along).
+	FVector ViewLocation = Character->GetActorLocation();
+	FRotator ViewRotation = Character->GetControlRotation();
+	if (const APlayerController* PC = Cast<APlayerController>(Character->GetController()))
+	{
+		PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	}
+	const FVector ViewDirection = ViewRotation.Vector();
+	const FVector Origin = Character->GetActorLocation();
+	const float MinDot = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(MaxAngle, 0.f, 180.f)));
+
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillFindCrosshairEnemy), false);
+	IgnoreOwnerAndGear(Params);
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Range), Params);
+
+	// Closest to the crosshair first (largest dot product = smallest angle).
+	TArray<TPair<float, AActor*>> Candidates;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Actor = Overlap.GetActor();
+		if (!IsValidEnemy(Actor)
+			|| Candidates.ContainsByPredicate([Actor](const TPair<float, AActor*>& C) { return C.Value == Actor; }))
+		{
+			continue;
+		}
+		const float Dot = FVector::DotProduct(ViewDirection, (Actor->GetActorLocation() - ViewLocation).GetSafeNormal());
+		if (Dot >= MinDot)
+		{
+			Candidates.Emplace(Dot, Actor);
+		}
+	}
+	Candidates.Sort([](const TPair<float, AActor*>& A, const TPair<float, AActor*>& B) { return A.Key > B.Key; });
+
+	for (const TPair<float, AActor*>& Candidate : Candidates)
+	{
+		if (HasLineOfSight(Origin, Candidate.Value))
+		{
+			return Candidate.Value;
+		}
+	}
+	return nullptr;
+}
+
 FVector USkillBase::ComputeAimLocation() const
 {
 	return IndicatorShape == EAimIndicatorShape::Line
@@ -506,6 +614,8 @@ void USkillBase::BeginTargeting()
 	}
 	bIsTargeting = true;
 	bHasAimedLocation = false;
+	TargetingStartTime = World->GetTimeSeconds();
+	LastAimHoldTime = 0.f;
 
 	if (TargetIndicatorClass)
 	{
@@ -578,6 +688,8 @@ void USkillBase::EndTargeting(bool bKeepAimedLocation)
 	{
 		UpdateTargeting(); // final position at the moment of release
 	}
+	// Charge-up skills read how long it was held (the tap window before the indicator counts too).
+	LastAimHoldTime = bKeepAimedLocation ? GetCurrentAimHoldTime() : 0.f;
 	bIsTargeting = false;
 	bHasAimedLocation = bKeepAimedLocation;
 
@@ -651,6 +763,23 @@ void USkillBase::SetAimMovementMode(bool bEnable)
 		Movement->bOrientRotationToMovement = bSavedOrientRotationToMovement;
 		Movement->bUseControllerDesiredRotation = bSavedUseControllerDesiredRotation;
 	}
+}
+
+float USkillBase::GetCurrentAimHoldTime() const
+{
+	const UWorld* World = GetWorld();
+	if (!bIsTargeting || !World)
+	{
+		return 0.f;
+	}
+	return static_cast<float>(World->GetTimeSeconds() - TargetingStartTime) + TapThreshold;
+}
+
+float USkillBase::ConsumeAimHoldTime()
+{
+	const float Held = LastAimHoldTime;
+	LastAimHoldTime = 0.f;
+	return Held;
 }
 
 bool USkillBase::ConsumeAimedLocation(FVector& OutLocation)

@@ -4,6 +4,7 @@
 #include "Skills/SkillComponent.h"
 #include "Skills/SkillBase.h"
 #include "Items/WeaponManagerComponent.h"
+#include "Items/WeaponProjectile.h"
 #include "Stats/StatsManagerComponent.h"
 #include "Accessory/AccessoryManagerComponent.h"
 #include "Combat/HealthComponent.h"
@@ -21,6 +22,8 @@ UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Stealthed, "State.Stealthed", "Enemies 
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_AmbushCrit, "State.AmbushCrit", "The next weapon hit is a guaranteed crit (just left stealth).");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_DivineShield, "State.DivineShield", "Divine Shield: ignores all damage (blocked hits are recorded).");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Undying, "State.Undying", "Last Rites: health can't drop below 1.");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Channeling, "State.Channeling", "A skill is channeling: weapon attacks (M1 / M2) are blocked, dashing is still allowed.");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_SkillInvulnerable, "State.SkillInvulnerable", "A skill makes the player invulnerable (Enlightenment stance).");
 
 namespace
 {
@@ -752,6 +755,10 @@ void USkillComponent::RemoveAllSkills()
 		}
 	}
 	EquippedSkills.Empty();
+
+	// Skills remove their own empowerments when they end; this is only a safety net.
+	WeaponEmpowerments.Reset();
+	EmpowermentOrder.Reset();
 }
 
 void USkillComponent::EndAllSkills()
@@ -991,6 +998,75 @@ void USkillComponent::NotifyWeaponAttack(bool bMelee)
 	OnWeaponAttack.Broadcast(bMelee);
 }
 
+// ----------------------------------------------------------------------------
+// Weapon empowerment & weapon hits
+// ----------------------------------------------------------------------------
+
+void USkillComponent::SetWeaponEmpowerment(FName Source, const FWeaponEmpowerment& Empowerment)
+{
+	if (Source.IsNone())
+	{
+		return;
+	}
+	WeaponEmpowerments.Add(Source, Empowerment);
+	EmpowermentOrder.Remove(Source);
+	EmpowermentOrder.Add(Source); // newest last
+}
+
+void USkillComponent::RemoveWeaponEmpowerment(FName Source)
+{
+	WeaponEmpowerments.Remove(Source);
+	EmpowermentOrder.Remove(Source);
+}
+
+FWeaponEmpowerment USkillComponent::GetWeaponEmpowerment() const
+{
+	FWeaponEmpowerment Combined;
+	Combined.ArmorBreakDuration = 0.f;
+
+	for (const FName& Source : EmpowermentOrder)
+	{
+		const FWeaponEmpowerment* Entry = WeaponEmpowerments.Find(Source);
+		if (!Entry)
+		{
+			continue;
+		}
+		Combined.MeleeRangeMultiplier *= FMath::Max(0.1f, Entry->MeleeRangeMultiplier);
+		Combined.RangedDamageMultiplier *= FMath::Max(0.f, Entry->RangedDamageMultiplier);
+		Combined.FireRateMultiplier *= FMath::Max(0.05f, Entry->FireRateMultiplier);
+		if (Entry->RangedProjectileOverride)
+		{
+			Combined.RangedProjectileOverride = Entry->RangedProjectileOverride; // newest wins
+		}
+		if (Entry->bArmorBreakOnHit)
+		{
+			Combined.bArmorBreakOnHit = true;
+			Combined.ArmorBreakDuration = FMath::Max(Combined.ArmorBreakDuration, Entry->ArmorBreakDuration);
+		}
+	}
+	return Combined;
+}
+
+bool USkillComponent::AreWeaponAttacksBlocked() const
+{
+	return StateTags.HasTag(TAG_State_Channeling);
+}
+
+void USkillComponent::NotifyWeaponHit(AActor* Target, float FinalDamage, bool bWasCritical, bool bMelee)
+{
+	if (!Target)
+	{
+		return;
+	}
+	OnWeaponHit.Broadcast(Target, FinalDamage, bWasCritical, bMelee);
+
+	const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Target);
+	if (Health && Health->IsDead())
+	{
+		OnWeaponKill.Broadcast(Target, bMelee);
+	}
+}
+
 void USkillComponent::EnterStealth(float Duration, const TArray<FStatModifier>& StatBonuses)
 {
 	UWorld* World = GetWorld();
@@ -1137,5 +1213,6 @@ bool USkillComponent::HasStateTag(FGameplayTag Tag) const
 
 bool USkillComponent::IsInvincible() const
 {
-	return StateTags.HasTag(TAG_State_Invincible) || StateTags.HasTag(TAG_State_DivineShield);
+	return StateTags.HasTag(TAG_State_Invincible) || StateTags.HasTag(TAG_State_DivineShield)
+		|| StateTags.HasTag(TAG_State_SkillInvulnerable);
 }

@@ -7,6 +7,8 @@
 //
 // Damage uses the WEAPON rules (same as the hitscan): slot Damage x Attack Damage stat, crit from the slot's
 // Crit Rate / Crit damage modifier (Compute Hit Damage). Each enemy is hit at most once per projectile.
+// Every hit is reported back to the weapon (Handle Hit Landed: on-hit empowerment, On Weapon Hit / Kill).
+// Skills can swap which projectile M1 fires (Weapon Empowerment: Enlightenment's chi fist, Sniper's Nest round).
 // Collision sweeps along the path every frame (Projectile Movement), so fast projectiles can't skip
 // through thin enemies.
 //
@@ -41,7 +43,7 @@ public:
 	 * Called by the weapon before the projectile finishes spawning. Stores the slot data; the projectile
 	 * launches in Begin Play. You normally never call this yourself (Spawn Attack Projectile does).
 	 */
-	void InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection);
+	void InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection, bool bInFromMeleeSlot = false);
 
 	// ------------------------------------------------------------------
 	// Tuning (Class Defaults of each projectile Blueprint)
@@ -54,6 +56,10 @@ public:
 	/** On: passes through enemies, hitting each once (sword wave). Off: stops on the first enemy (arrow, bolt). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile")
 	bool bPierceTargets = false;
+
+	/** Pierce: stops after hitting this many enemies (chi fist: 3). 0 = no limit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (EditCondition = "bPierceTargets", ClampMin = "0"))
+	int32 MaxPierceTargets = 0;
 
 	/** Size of the hit sphere. Small for arrows / bolts, big for a wave. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "1.0", Units = "cm"))
@@ -112,6 +118,7 @@ private:
 	TWeakObjectPtr<AWeaponBase> Weapon;
 	FAttackSlot SlotData;
 	FVector Direction = FVector::ForwardVector;
+	bool bFromMeleeSlot = false;
 	bool bInitialized = false;
 	bool bFinished = false;
 

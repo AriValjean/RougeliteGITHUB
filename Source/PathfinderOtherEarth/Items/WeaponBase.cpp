@@ -18,8 +18,16 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Balance/WeaponBalance.h"
+#include "Combat/HealthComponent.h"
+#include "Combat/StatusEffectComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponBase, Log, All);
+
+namespace
+{
+	/** Armor Break source name for on-hit empowerment (refreshes, never stacks). */
+	const FName OnHitArmorBreakSource(TEXT("WeaponOnHit"));
+}
 
 AWeaponBase::AWeaponBase()
 {
@@ -162,12 +170,27 @@ FVector AWeaponBase::GetCrosshairAimPoint(float Range) const
 AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 {
 	UWorld* World = GetWorld();
-	const TSubclassOf<AActor> ProjectileClass = GetProjectileClass(bMelee);
+	TSubclassOf<AActor> ProjectileClass = GetProjectileClass(bMelee);
+	FAttackSlot Slot = bMelee ? MeleeSlotData : RangedSlotData;
+
+	// Skill empowerment (M1 only): a different projectile (chi fist, sniper round) and / or more damage.
+	if (!bMelee)
+	{
+		if (const USkillComponent* Skills = GetOwnerSkills())
+		{
+			const FWeaponEmpowerment Empowerment = Skills->GetWeaponEmpowerment();
+			if (Empowerment.RangedProjectileOverride)
+			{
+				ProjectileClass = Empowerment.RangedProjectileOverride.Get();
+			}
+			Slot.Damage *= Empowerment.RangedDamageMultiplier;
+		}
+	}
+
 	if (!World || !ProjectileClass)
 	{
 		return nullptr;
 	}
-	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
 
 	// Muzzle: the slot mesh's "Muzzle" socket if it has one, else the mesh, else this actor.
 	static const FName MuzzleSocket(TEXT("Muzzle"));
@@ -216,7 +239,7 @@ AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 		{
 			return nullptr;
 		}
-		Projectile->InitFromWeapon(this, Slot, Direction);
+		Projectile->InitFromWeapon(this, Slot, Direction, bMelee);
 		UGameplayStatics::FinishSpawningActor(Projectile, SpawnTransform);
 		return Projectile;
 	}
@@ -445,7 +468,7 @@ void AWeaponBase::NotifySkillsOfAttack(bool bMelee)
 bool AWeaponBase::TryFire()
 {
 	UWorld* World = GetWorld();
-	if (!World)
+	if (!World || AreAttacksBlocked())
 	{
 		return false;
 	}
@@ -473,7 +496,14 @@ void AWeaponBase::PerformFire()
 {
 	const UWorld* World = GetWorld();
 	const double Now = World ? World->GetTimeSeconds() : 0.0;
-	const float ShotsPerSecond = RangedShotsPerSecond * GetAttackSpeedMultiplier();
+
+	// Fire Rate Multiplier from skills (Sniper's Nest 0.5 = half as many shots per second).
+	float FireRateMultiplier = 1.f;
+	if (const USkillComponent* Skills = GetOwnerSkills())
+	{
+		FireRateMultiplier = Skills->GetWeaponEmpowerment().FireRateMultiplier;
+	}
+	const float ShotsPerSecond = RangedShotsPerSecond * GetAttackSpeedMultiplier() * FireRateMultiplier;
 	RangedReadyTime = ShotsPerSecond > 0.f ? Now + 1.0 / ShotsPerSecond : Now;
 
 	if (bOneWeaponInHand)
@@ -512,6 +542,12 @@ void AWeaponBase::BindAnimEvents()
 
 bool AWeaponBase::TrySwing()
 {
+	// A skill is channeling (State.Channeling): no swings.
+	if (AreAttacksBlocked())
+	{
+		return false;
+	}
+
 	// Idle: start the combo.
 	if (!bMeleeBusy)
 	{
@@ -538,6 +574,7 @@ bool AWeaponBase::TrySwing()
 void AWeaponBase::StartSwing(bool bContinueCombo)
 {
 	MeleeComboIndex = bContinueCombo ? (MeleeComboIndex + 1) % MeleeComboCount : 0;
+	MeleeHitActorsThisSwing.Reset(); // every swing can hit each enemy once
 	bSwingQueued = false;
 	bComboWindowOpen = false;
 	bWindowSeenThisSwing = false;
@@ -695,4 +732,162 @@ float AWeaponBase::ComputeHitDamage(float BaseDamage, float SlotCritRate, float 
 			*GetNameSafe(this), BaseDamage, AttackDamageStat, VarianceRoll, ScaledDamage, CritMultiplier, ScaledDamage * CritMultiplier));
 	}
 	return ScaledDamage * CritMultiplier;
+}
+
+// ----------------------------------------------------------------------
+// Hits (shared by the melee trace, hitscan and projectiles)
+// ----------------------------------------------------------------------
+
+USkillComponent* AWeaponBase::GetOwnerSkills() const
+{
+	const AActor* OwnerActor = GetOwner();
+	return OwnerActor ? OwnerActor->FindComponentByClass<USkillComponent>() : nullptr;
+}
+
+bool AWeaponBase::AreAttacksBlocked() const
+{
+	const USkillComponent* Skills = GetOwnerSkills();
+	return Skills && Skills->AreWeaponAttacksBlocked();
+}
+
+float AWeaponBase::GetMeleeRangeMultiplier() const
+{
+	const USkillComponent* Skills = GetOwnerSkills();
+	return Skills ? FMath::Max(0.1f, Skills->GetWeaponEmpowerment().MeleeRangeMultiplier) : 1.f;
+}
+
+bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical)
+{
+	FinalDamage = 0.f;
+	bIsCritical = false;
+
+	UHealthComponent* Health = UHealthComponent::FindHealthComponent(Target);
+	if (!Health || Health->IsDead())
+	{
+		return false;
+	}
+
+	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
+	float BaseDamage = GetSlotDamage(bMelee);
+	if (!bMelee)
+	{
+		if (const USkillComponent* Skills = GetOwnerSkills())
+		{
+			BaseDamage *= Skills->GetWeaponEmpowerment().RangedDamageMultiplier;
+		}
+	}
+
+	FDamageInfo Info;
+	Info.Amount = ComputeHitDamage(BaseDamage, Slot.CritRate, Slot.CritDamageModifier, bIsCritical);
+	Info.bIsCritical = bIsCritical;
+	Info.DamageResponse = EDamageResponse::DefaultReaction;
+	Info.Instigator = GetOwner();
+
+	if (!Health->TakeDamage(Info, FinalDamage))
+	{
+		return false;
+	}
+
+	// The slot's knockback, pushed away from the attacker (elites / bosses resist on their own).
+	if (Slot.Knockback > 0.f && !Health->IsDead())
+	{
+		if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target))
+		{
+			const AActor* OwnerActor = GetOwner();
+			FVector Away = OwnerActor ? (Target->GetActorLocation() - OwnerActor->GetActorLocation()).GetSafeNormal2D() : FVector::ZeroVector;
+			if (Away.IsNearlyZero())
+			{
+				Away = GetActorForwardVector().GetSafeNormal2D();
+			}
+			Status->ApplyKnockback(Target->GetActorLocation() - Away * 100.f, Slot.Knockback, Slot.Knockback * 0.25f);
+		}
+	}
+
+	HandleHitLanded(Target, FinalDamage, bIsCritical, bMelee);
+	return true;
+}
+
+void AWeaponBase::HandleHitLanded(AActor* Target, float FinalDamage, bool bIsCritical, bool bMelee)
+{
+	if (!Target)
+	{
+		return;
+	}
+
+	if (USkillComponent* Skills = GetOwnerSkills())
+	{
+		// On-hit Armor Break from skills (Enlightenment): standard strength, refreshed by every hit.
+		const FWeaponEmpowerment Empowerment = Skills->GetWeaponEmpowerment();
+		if (Empowerment.bArmorBreakOnHit && Empowerment.ArmorBreakDuration > 0.f)
+		{
+			if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target))
+			{
+				Status->ApplyArmorBreak(OnHitArmorBreakSource, Empowerment.ArmorBreakDuration);
+			}
+		}
+
+		// On Weapon Hit, and On Weapon Kill if this hit killed it (Monk dash reset).
+		Skills->NotifyWeaponHit(Target, FinalDamage, bIsCritical, bMelee);
+	}
+
+	OnWeaponHitLanded(Target, FinalDamage, bIsCritical, bMelee);
+}
+
+int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius)
+{
+	UWorld* World = GetWorld();
+	AActor* OwnerActor = GetOwner();
+	const USceneComponent* Blade = MeleeMesh.Get();
+	if (!World || !OwnerActor || !Blade)
+	{
+		return 0;
+	}
+
+	static const FName HiltSocket(TEXT("HiltSocket"));
+	static const FName TipSocket(TEXT("BladeTipSocket"));
+	if (!Blade->DoesSocketExist(HiltSocket) || !Blade->DoesSocketExist(TipSocket))
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: the melee mesh needs HiltSocket and BladeTipSocket for Melee Trace And Damage."), *GetName());
+		return 0;
+	}
+
+	// Reach x Melee Range Multiplier (Enlightenment): the trace extends past the tip along the blade.
+	const FVector Start = Blade->GetSocketLocation(HiltSocket);
+	const FVector Tip = Blade->GetSocketLocation(TipSocket);
+	const FVector End = Start + (Tip - Start) * GetMeleeRangeMultiplier();
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponMeleeTrace), false);
+	Params.AddIgnoredActor(this);
+	Params.AddIgnoredActor(OwnerActor);
+	TArray<AActor*> Attached;
+	OwnerActor->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	TArray<FHitResult> Hits;
+	World->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(FMath::Max(1.f, TraceRadius)), Params);
+
+	int32 NewHits = 0;
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* Target = Hit.GetActor();
+		if (!Target || Target == OwnerActor
+			|| MeleeHitActorsThisSwing.ContainsByPredicate([Target](const TWeakObjectPtr<AActor>& A) { return A.Get() == Target; }))
+		{
+			continue;
+		}
+		if (const APawn* TargetPawn = Cast<APawn>(Target); TargetPawn && TargetPawn->IsPlayerControlled())
+		{
+			continue;
+		}
+		MeleeHitActorsThisSwing.Add(Target);
+
+		float FinalDamage = 0.f;
+		bool bCrit = false;
+		if (ApplyWeaponHit(Target, /*bMelee*/ true, FinalDamage, bCrit))
+		{
+			++NewHits;
+		}
+	}
+	return NewHits;
 }

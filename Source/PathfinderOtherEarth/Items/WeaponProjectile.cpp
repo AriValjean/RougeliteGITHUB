@@ -42,10 +42,11 @@ AWeaponProjectile::AWeaponProjectile()
 	Movement->bAutoActivate = false;          // launched in Begin Play once the weapon has set it up
 }
 
-void AWeaponProjectile::InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection)
+void AWeaponProjectile::InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection, bool bInFromMeleeSlot)
 {
 	Weapon = InWeapon;
 	SlotData = InSlot;
+	bFromMeleeSlot = bInFromMeleeSlot;
 	Direction = InDirection.GetSafeNormal();
 	if (Direction.IsNearlyZero())
 	{
@@ -154,7 +155,9 @@ void AWeaponProjectile::HandleOverlap(UPrimitiveComponent* OverlappedComponent, 
 
 	DamageTarget(OtherActor);
 
-	if (!bPierceTargets)
+	// Not piercing, or pierced as many enemies as it may (Max Pierce Targets): stop here.
+	const bool bPierceUsedUp = bPierceTargets && MaxPierceTargets > 0 && HitActors.Num() >= MaxPierceTargets;
+	if (!bPierceTargets || bPierceUsedUp)
 	{
 		bFinished = true;
 		OnImpact(GetActorLocation(), OtherActor);
@@ -221,8 +224,17 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 	Info.Instigator = GetOwner();
 
 	float FinalDamage = 0.f;
-	Health->TakeDamage(Info, FinalDamage);
+	const bool bDamaged = Health->TakeDamage(Info, FinalDamage);
 	OnHitTarget(Target, FinalDamage, bIsCritical);
+
+	// Shared on-hit rules (Armor Break from Enlightenment, On Weapon Hit / On Weapon Kill).
+	if (bDamaged)
+	{
+		if (AWeaponBase* SourceWeapon = Weapon.Get())
+		{
+			SourceWeapon->HandleHitLanded(Target, FinalDamage, bIsCritical, bFromMeleeSlot);
+		}
+	}
 
 	// Optional knockback along the projectile's travel direction (elites / bosses resist on their own).
 	if (SlotData.Knockback > 0.f)

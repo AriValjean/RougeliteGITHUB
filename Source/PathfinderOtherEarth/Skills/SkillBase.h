@@ -56,6 +56,13 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Skill")
 	void ActivateSkill();
 
+	/**
+	 * Called by the Skill Component on every key press BEFORE the cooldown check. Return true if this press was
+	 * used as a recast (e.g. Death's Embrace teleport): then no charge is spent and the skill isn't cast again.
+	 * Default: false (no recast).
+	 */
+	virtual bool TryRecast() { return false; }
+
 	/** Marks the skill as finished. Safe to call more than once. */
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	void EndSkill();
@@ -74,7 +81,8 @@ public:
 
 	/**
 	 * Skill damage with the owner's stats:
-	 *   BaseDamage x (1 + (Attack Damage - 1) x AttackDamageScaling)
+	 *   BaseDamage x (1 + (Attack Damage - 1) x AttackDamageScaling) x variance roll
+	 *   (Roll Damage Variance, e.g. 0.9 - 1.1, Project Settings > Game > Balance)
 	 *   then a crit roll (Critical Rate chance, Critical Damage multiplier) ONLY if Can Crit is true
 	 *   AND the player has the Skill.CanCrit tag (abilities never crit by default).
 	 * Returns raw damage before the target's Defense / marks.
@@ -86,6 +94,7 @@ public:
 	 * Computes skill damage (see Compute Skill Damage) and sends it to the target's Health Component.
 	 * Returns false if the target can't be damaged (no health component, dead, invincible).
 	 * Final Damage is after the target's marks and Defense.
+	 * If the row has Heal Per Hit, the player heals that share of their max health for every enemy damaged.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Skill|Damage")
 	bool ApplySkillDamage(AActor* Target, float BaseDamage, float AttackDamageScaling, bool bCanCrit,
@@ -105,6 +114,39 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Skill|Aim")
 	FVector GetGroundTargetLocation(float Range) const;
+
+	/**
+	 * Where the equipped weapon's ranged mesh fires from: its "Muzzle" socket, else the mesh itself, else
+	 * the character's chest. Use as the start of tracers / shots fired "from the gun" (Ricochet, Curtain Call).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Skill|Aim")
+	FVector GetRangedMuzzleLocation() const;
+
+	// ------------------------------------------------------------------
+	// Targeting
+	// ------------------------------------------------------------------
+
+	/** A living enemy: has a Health component, isn't dead, isn't the player (or anything player-controlled). */
+	UFUNCTION(BlueprintPure, Category = "Skill|Targeting")
+	bool IsValidEnemy(const AActor* Actor) const;
+
+	/**
+	 * The closest living enemy within Range of Origin that Origin can see (walls block, other characters don't).
+	 * Enemies in Exclude are skipped (e.g. ones a chain already hit). None if there is none.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skill|Targeting", meta = (AutoCreateRefTerm = "Exclude"))
+	AActor* FindNearestVisibleEnemy(FVector Origin, float Range, const TArray<AActor*>& Exclude) const;
+
+	/** True if nothing solid (level geometry) is between From and the target's center. */
+	bool HasLineOfSight(const FVector& From, const AActor* Target) const;
+
+	/**
+	 * Teleports the player right behind Target (on the ground, facing it; the camera turns to face it too).
+	 * Tries behind first, then the sides, then the front; skips spots behind a wall or with no room.
+	 * Returns false if no spot works (the player stays put).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skill|Targeting")
+	bool TeleportBehindTarget(AActor* Target);
 
 	/** Hold To Aim: true while the key is held and the indicator is showing. */
 	UFUNCTION(BlueprintPure, Category = "Skill|Aim")

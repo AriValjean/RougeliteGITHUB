@@ -105,7 +105,7 @@ void USkill_Reckoning::ActivateSkill_Implementation()
 	FDamageInfo MainHit;
 	MainHit.Amount = DetonationDamage;
 	MainHit.bIsCritical = bCrit;
-	MainHit.DamageResponse = EDamageResponse::Stagger;
+	MainHit.DamageResponse = EDamageResponse::DefaultReaction; // no stagger on skills for now (2026-12-04)
 	MainHit.Instigator = Character;
 	float MainFinal = 0.f;
 	TargetHealth->TakeDamage(MainHit, MainFinal);

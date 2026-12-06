@@ -25,15 +25,26 @@ namespace RoomFlow
 
 bool URoomFlowSubsystem::StartRun(FName WorldId, int32 Seed)
 {
+	return StartRunAtStage(1, WorldId, Seed);
+}
+
+bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32 Seed)
+{
 	if (WorldId.IsNone())
 	{
 		WorldId = RoomFlow::Settings()->StartingWorld;
 	}
 
 	UDataTable* WorldsTable = RoomFlow::Worlds();
-	if (!WorldsTable || !WorldsTable->FindRow<FWorldRow>(WorldId, TEXT("StartRun")))
+	const FWorldRow* WorldRow = WorldsTable ? WorldsTable->FindRow<FWorldRow>(WorldId, TEXT("StartRun")) : nullptr;
+	if (!WorldRow)
 	{
 		UE_LOG(LogRoomFlow, Error, TEXT("StartRun: World '%s' not found. Check Project Settings > Room Flow > Worlds Table."), *WorldId.ToString());
+		return false;
+	}
+	if (StageNumber < 1 || StageNumber > WorldRow->Stages.Num())
+	{
+		UE_LOG(LogRoomFlow, Error, TEXT("StartRun: World '%s' has %d stages; stage %d doesn't exist."), *WorldId.ToString(), WorldRow->Stages.Num(), StageNumber);
 		return false;
 	}
 
@@ -42,20 +53,21 @@ bool URoomFlowSubsystem::StartRun(FName WorldId, int32 Seed)
 
 	bRunActive = true;
 	CurrentWorld = WorldId;
-	CurrentStageIndex = 0;
+	CurrentStageIndex = StageNumber - 1;
 	RoomsCompletedThisRun = 0;
 	VisitedRooms.Reset();
 	ResetStageState();
 
+	const FName StageId = GetStageIdAt(CurrentStageIndex);
 	FName StartRoom;
-	if (!PickRoom(GetStageIdAt(0), ERoomType::Start, TSet<FName>(), true, StartRoom))
+	if (!PickRoom(StageId, ERoomType::Start, TSet<FName>(), true, StartRoom))
 	{
-		UE_LOG(LogRoomFlow, Error, TEXT("StartRun: no Start room for stage '%s' in DT_RoomsCPP."), *GetStageIdAt(0).ToString());
+		UE_LOG(LogRoomFlow, Error, TEXT("StartRun: no Start room for stage '%s' in DT_RoomsCPP."), *StageId.ToString());
 		bRunActive = false;
 		return false;
 	}
 
-	UE_LOG(LogRoomFlow, Log, TEXT("Run started: World '%s', seed %d."), *CurrentWorld.ToString(), RunSeed);
+	UE_LOG(LogRoomFlow, Log, TEXT("Run started: World '%s', stage %d ('%s'), seed %d."), *CurrentWorld.ToString(), StageNumber, *StageId.ToString(), RunSeed);
 	return OpenRoom(StartRoom);
 }
 

@@ -84,6 +84,14 @@ void ASkillProjectile::SetHitRadius(float Radius)
 	Collision->SetSphereRadius(FMath::Max(1.f, Radius));
 }
 
+void ASkillProjectile::SetPassThroughWalls(bool bPassThrough)
+{
+	// Walls / floors / props stop the projectile unless it passes through them (Hollow Purple).
+	const ECollisionResponse Response = bPassThrough ? ECR_Ignore : ECR_Block;
+	Collision->SetCollisionResponseToChannel(ECC_WorldStatic, Response);
+	Collision->SetCollisionResponseToChannel(ECC_WorldDynamic, Response);
+}
+
 bool ASkillProjectile::IsValidTarget(const AActor* Actor) const
 {
 	if (!Actor || Actor == GetOwner() || Actor == GetInstigator())

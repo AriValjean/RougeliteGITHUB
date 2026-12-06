@@ -17,6 +17,7 @@
 #include "Items/WeaponProjectile.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Balance/WeaponBalance.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponBase, Log, All);
 
@@ -651,7 +652,10 @@ float AWeaponBase::ComputeHitDamage(float BaseDamage, float SlotCritRate, float 
 	// Attack Damage stat: a multiplier (base 1.0). Same rule as skills, so weapons and skills scale together.
 	float AttackDamageStat = 1.f;
 	Stats->GetStatTotal(ECharacterStatType::AttackDamage, AttackDamageStat);
-	const float ScaledDamage = BaseDamage * AttackDamageStat;
+
+	// Damage variance (Project Settings > Game > Balance): e.g. 0.9 - 1.1, rolled once per hit, before the crit.
+	const float VarianceRoll = UWeaponBalanceLibrary::RollDamageVariance();
+	const float ScaledDamage = BaseDamage * AttackDamageStat * VarianceRoll;
 
 	// Crit chance: class stat + weapon slot bonus (fractions, 0.1 = 10%).
 	float CritRateStat = 0.f;
@@ -659,12 +663,23 @@ float AWeaponBase::ComputeHitDamage(float BaseDamage, float SlotCritRate, float 
 	const float CritChance = FMath::Clamp(CritRateStat + SlotCritRate, 0.f, 1.f);
 	bIsCritical = FMath::FRand() < CritChance;
 
+	// Ambush: the first weapon hit out of stealth (Veil Step) is always a crit. Used up by this hit.
+	USkillComponent* Skills = OwnerActor->FindComponentByClass<USkillComponent>();
+	if (Skills && Skills->ConsumeAmbushCrit())
+	{
+		bIsCritical = true;
+		if (PathfinderDamageDebug::IsEnabled())
+		{
+			PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: AMBUSH (guaranteed crit from stealth)"), *GetNameSafe(this)));
+		}
+	}
+
 	if (!bIsCritical)
 	{
 		if (PathfinderDamageDebug::IsEnabled())
 		{
-			PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f = %.1f (no crit, chance %.0f%%)"),
-				*GetNameSafe(this), BaseDamage, AttackDamageStat, ScaledDamage, CritChance * 100.f));
+			PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f x roll %.2f = %.1f (no crit, chance %.0f%%)"),
+				*GetNameSafe(this), BaseDamage, AttackDamageStat, VarianceRoll, ScaledDamage, CritChance * 100.f));
 		}
 		return ScaledDamage;
 	}
@@ -676,8 +691,8 @@ float AWeaponBase::ComputeHitDamage(float BaseDamage, float SlotCritRate, float 
 
 	if (PathfinderDamageDebug::IsEnabled())
 	{
-		PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f = %.1f, CRIT x%.2f = %.1f"),
-			*GetNameSafe(this), BaseDamage, AttackDamageStat, ScaledDamage, CritMultiplier, ScaledDamage * CritMultiplier));
+		PathfinderDamageDebug::Print(FString::Printf(TEXT("[Weapon] %s: base %.1f x attack %.2f x roll %.2f = %.1f, CRIT x%.2f = %.1f"),
+			*GetNameSafe(this), BaseDamage, AttackDamageStat, VarianceRoll, ScaledDamage, CritMultiplier, ScaledDamage * CritMultiplier));
 	}
 	return ScaledDamage * CritMultiplier;
 }

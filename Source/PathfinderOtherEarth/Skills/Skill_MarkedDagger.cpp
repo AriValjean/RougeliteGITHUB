@@ -127,6 +127,7 @@ void USkill_MarkedDagger::ApplyMark(AActor* Target)
 		World->GetTimerManager().SetTimer(MarkTimer, this, &USkill_MarkedDagger::ClearMark, Duration, false);
 	}
 
+	NativeOnTargetMarked(Target);
 	OnTargetMarked(Target);
 }
 

@@ -4,6 +4,7 @@
 //
 // Flow:
 //   StartRun()          -> opens the first stage's Start room
+//   StartRunAtStage()   -> testing: same, but opens a later stage's Start room
 //   NotifyRoomCleared() -> called by the room when it's cleared; rolls the portal options
 //   GetPortalOptions()  -> what each portal should offer (index 0 = Portal A, 1 = Portal B)
 //   TravelToPortal()    -> called by the portal the player uses; opens the next room
@@ -68,6 +69,11 @@ public:
 	 *  Seed 0 = random seed. Returns false if the tables are missing data (see Output Log, LogRoomFlow). */
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	bool StartRun(FName WorldId = NAME_None, int32 Seed = 0);
+
+	/** Same as StartRun, but opens the Start room of StageNumber (1-based: 3 = the third stage) instead of stage 1.
+	 *  For testing (Run.StartAtStage console command). Use it from camp: the player's run state isn't reset. */
+	UFUNCTION(BlueprintCallable, Category = "Room Flow")
+	bool StartRunAtStage(int32 StageNumber, FName WorldId = NAME_None, int32 Seed = 0);
 
 	/** Called by the room's Room Director on BeginPlay. Starts a debug run if you pressed Play inside a room level,
 	 *  and (development builds) prints the current room, stage and progress on screen and in the Output Log. */

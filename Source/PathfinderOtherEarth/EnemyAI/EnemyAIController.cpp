@@ -1,8 +1,10 @@
 // EnemyAIController.cpp
+// Drop into: Source/PathfinderOtherEarth/EnemyAI/EnemyAIController.cpp
 
 #include "EnemyAI/EnemyAIController.h"
 #include "Components/StateTreeAIComponent.h"
 #include "Combat/StatusEffectComponent.h"
+#include "Skills/SkillComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -53,26 +55,32 @@ void AEnemyAIController::OnUnPossess()
 
 AActor* AEnemyAIController::GetAttackTarget() const
 {
+	AActor* Target = nullptr;
+
 	// Taunt overrides the normal target without touching it, so the old target comes back when taunt ends.
 	if (const UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(GetPawn()))
 	{
-		if (AActor* Taunter = Status->GetTauntTarget())
-		{
-			return Taunter;
-		}
+		Target = Status->GetTauntTarget();
 	}
-	if (AActor* Target = AttackTarget.Get())
+	if (!Target)
 	{
-		return Target;
+		Target = AttackTarget.Get();
 	}
 
 	// No target yet: enemies placed in the level are possessed before the player's pawn exists,
 	// so look the player up again now (also covers the player pawn being replaced).
-	if (bTargetPlayerOnPossess)
+	if (!Target && bTargetPlayerOnPossess)
 	{
-		return UGameplayStatics::GetPlayerCharacter(this, 0);
+		Target = UGameplayStatics::GetPlayerCharacter(this, 0);
 	}
-	return nullptr;
+
+	// Stealth (Veil Step / Execution kills): enemies can't see the player, so they have no target.
+	// The stored target is kept, so they come straight back for the player when stealth ends.
+	if (Target && !USkillComponent::IsActorTargetable(Target))
+	{
+		return nullptr;
+	}
+	return Target;
 }
 
 void AEnemyAIController::SetAttackTarget(AActor* NewTarget)

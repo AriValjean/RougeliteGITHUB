@@ -1,8 +1,10 @@
 // Skill_Dash.cpp
+// Drop into: Source/PathfinderOtherEarth/Skills/Skill_Dash.cpp
 
 #include "Skills/Skill_Dash.h"
 #include "Skills/SkillComponent.h"
 #include "Combat/HealthComponent.h"
+#include "Combat/StatusEffectComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
@@ -164,7 +166,7 @@ void USkill_Dash::SweepForHits()
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
 	LastSweepLocation = Current;
 
-	const float BaseDamage = OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Damage, DashDamage);
+	const float BaseDamage = OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Damage, Definition.Damage);
 
 	for (const FHitResult& Hit : Hits)
 	{
@@ -179,7 +181,8 @@ void USkill_Dash::SweepForHits()
 		{
 			continue;
 		}
-		if (!UHealthComponent::FindHealthComponent(Target))
+		const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Target);
+		if (!Health || Health->IsDead())
 		{
 			continue;
 		}
@@ -188,19 +191,25 @@ void USkill_Dash::SweepForHits()
 
 		float FinalDamage = 0.f;
 		bool bCrit = false;
-		const EDamageResponse Response = Knockback > 0.f ? EDamageResponse::Knockback : EDamageResponse::DefaultReaction;
-		if (!ApplySkillDamage(Target, BaseDamage, /*AttackDamageScaling*/ 1.f, /*bCanCrit*/ true, Response, FinalDamage, bCrit))
+		if (BaseDamage > 0.f)
 		{
-			continue;
+			const EDamageResponse Response = Knockback > 0.f ? EDamageResponse::Knockback : EDamageResponse::DefaultReaction;
+			ApplySkillDamage(Target, BaseDamage, Definition.AttackDamageScaling, Definition.bCanCrit, Response, FinalDamage, bCrit);
 		}
 
-		if (Knockback > 0.f)
+		// Knockback along the dash, through the Status Effect component (elites / bosses resist or stagger).
+		if (Knockback > 0.f && !Health->IsDead())
 		{
-			if (ACharacter* TargetCharacter = Cast<ACharacter>(Target))
+			if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target))
 			{
-				const FVector Launch = CurrentDashDirection * Knockback + FVector(0.f, 0.f, Knockback * 0.25f);
-				TargetCharacter->LaunchCharacter(Launch, true, true);
+				Status->ApplyKnockback(Target->GetActorLocation() - CurrentDashDirection * 100.f, Knockback, Knockback * 0.25f);
 			}
+		}
+
+		// Flourish: every enemy hit cuts the time left on this dash's cooldown (works with extra dash charges).
+		if (Definition.Magnitude > 0.f)
+		{
+			OwningComponent->ReduceCooldown(GetSlot(), Definition.Magnitude);
 		}
 
 		OnDashHit(Target, FinalDamage, bCrit);

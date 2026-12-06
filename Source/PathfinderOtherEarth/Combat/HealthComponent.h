@@ -27,6 +27,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDamagedSignature, const FDamageI
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDeathSignature, AActor*, Killer);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDeathDefiedSignature, int32, ChargesRemaining);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDamageTakenModifiersChanged);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDamageBlockedSignature, const FDamageInfo&, DamageInfo, float, BlockedDamage);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnDealtDamageSignature, AActor*, Target, const FDamageInfo&, DamageInfo, float, FinalDamage);
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
 class PATHFINDEROTHEREARTH_API UHealthComponent : public UActorComponent
@@ -70,6 +72,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	void RecalculateDefensiveStats();
+
+	/**
+	 * Pays health as a COST (Dark Knight skills): ignores Defense, marks and invincibility, never kills (stops at
+	 * 1 HP) and doesn't fire On Damaged (no hit reaction / damage number). Returns the new current health.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Health", meta = (ReturnDisplayName = "New Health"))
+	float SpendHealth(float Amount);
 
 	/** Sets current health directly (run-state load). Call AFTER the stats component is initialized. */
 	UFUNCTION(BlueprintCallable, Category = "Health")
@@ -174,6 +183,20 @@ public:
 	/** A hit landed. Final Damage is after Defense. Damage numbers and hit reactions bind this. */
 	UPROPERTY(BlueprintAssignable, Category = "Health|Events")
 	FOnDamagedSignature OnDamaged;
+
+	/**
+	 * A hit was blocked by invincibility (dash i-frames, Divine Shield, revive window...). Blocked Damage is what
+	 * it WOULD have done after marks and Defense. Divine Shield adds these up for its explosion.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Health|Events")
+	FOnDamageBlockedSignature OnDamageBlocked;
+
+	/**
+	 * Fires on the ATTACKER's health component whenever something it hit took damage (Target = who was hit,
+	 * Final Damage after their Defense). Lifesteal (Last Rites) binds this on the player.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Health|Events")
+	FOnDealtDamageSignature OnDealtDamage;
 
 	/** Health reached 0. Killer is the damage's Instigator (may be None). Fires once. */
 	UPROPERTY(BlueprintAssignable, Category = "Health|Events")

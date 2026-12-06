@@ -1,4 +1,9 @@
 // EnemyStateTreeTasks.cpp
+// Drop into: Source/PathfinderOtherEarth/EnemyAI/EnemyStateTreeTasks.cpp
+//
+// "No target" is normal while the player is stealthed (Veil Step): Get Attack Target returns None, Chase fails
+// into Idle and tries again after Idle's delay. Those cases log at Verbose so they don't flood the Output Log
+// (see them with: Log LogEnemyTasks Verbose).
 
 #include "EnemyAI/EnemyStateTreeTasks.h"
 #include "EnemyAI/EnemyAIController.h"
@@ -42,7 +47,9 @@ EStateTreeRunStatus FEnemyChaseTargetTask::EnterState(FStateTreeExecutionContext
 	}
 	if (!Target)
 	{
-		UE_LOG(LogEnemyTasks, Warning, TEXT("Chase failed: %s has no attack target."), *GetNameSafe(AI->GetPawn()));
+		// Normal while the player is stealthed: stand down (Idle) and look again shortly.
+		AI->ClearFocus(EAIFocusPriority::Gameplay);
+		UE_LOG(LogEnemyTasks, Verbose, TEXT("Chase: %s has no attack target (player stealthed or not spawned yet)."), *GetNameSafe(AI->GetPawn()));
 		return EStateTreeRunStatus::Failed;
 	}
 
@@ -57,10 +64,18 @@ EStateTreeRunStatus FEnemyChaseTargetTask::Tick(FStateTreeExecutionContext& Cont
 	AEnemyAIController* AI = GetEnemyAI(Data.AIController);
 	AEnemyCharacterBase* Enemy = GetEnemy(AI);
 	AActor* Target = AI ? AI->GetAttackTarget() : nullptr;
-	if (!Enemy || Enemy->IsDead() || !Target)
+	if (!Enemy || Enemy->IsDead())
 	{
 		UE_LOG(LogEnemyTasks, Warning, TEXT("Chase stopped on %s: %s."), *GetNameSafe(Enemy),
-			!Enemy ? TEXT("no enemy pawn") : (Enemy->IsDead() ? TEXT("enemy is dead") : TEXT("lost its target")));
+			!Enemy ? TEXT("no enemy pawn") : TEXT("enemy is dead"));
+		return EStateTreeRunStatus::Failed;
+	}
+	if (!Target)
+	{
+		// Lost the target (player went into stealth): stop and stop staring at where they were.
+		AI->StopMovement();
+		AI->ClearFocus(EAIFocusPriority::Gameplay);
+		UE_LOG(LogEnemyTasks, Verbose, TEXT("Chase stopped on %s: lost its target."), *GetNameSafe(Enemy));
 		return EStateTreeRunStatus::Failed;
 	}
 
@@ -105,9 +120,14 @@ EStateTreeRunStatus FEnemyAttackTask::EnterState(FStateTreeExecutionContext& Con
 	AEnemyAIController* AI = GetEnemyAI(Data.AIController);
 	AEnemyCharacterBase* Enemy = GetEnemy(AI);
 	AActor* Target = AI ? AI->GetAttackTarget() : nullptr;
-	if (!Enemy || !Target)
+	if (!Enemy)
 	{
-		UE_LOG(LogEnemyTasks, Warning, TEXT("Attack failed: %s."), !Enemy ? TEXT("no enemy pawn") : TEXT("no target"));
+		UE_LOG(LogEnemyTasks, Warning, TEXT("Attack failed: no enemy pawn."));
+		return EStateTreeRunStatus::Failed;
+	}
+	if (!Target)
+	{
+		UE_LOG(LogEnemyTasks, Verbose, TEXT("Attack skipped on %s: no target (player stealthed)."), *Enemy->GetName());
 		return EStateTreeRunStatus::Failed;
 	}
 
@@ -128,11 +148,21 @@ EStateTreeRunStatus FEnemyAttackTask::EnterState(FStateTreeExecutionContext& Con
 EStateTreeRunStatus FEnemyAttackTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
 {
 	FInstanceDataType& Data = Context.GetInstanceData(*this);
-	const AEnemyCharacterBase* Enemy = GetEnemy(Data.AIController);
+	AEnemyAIController* AI = GetEnemyAI(Data.AIController);
+	AEnemyCharacterBase* Enemy = GetEnemy(AI);
 	if (!Enemy)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
+
+	// Target vanished mid-swing (player went into stealth): cancel the attack, like a stun would.
+	if (Enemy->IsAttacking() && AI && !AI->GetAttackTarget())
+	{
+		Enemy->StopAnimMontage();
+		AI->ClearFocus(EAIFocusPriority::Gameplay);
+		return EStateTreeRunStatus::Succeeded;
+	}
+
 	// Montage ended (normally or interrupted by stun / stagger) -> done.
 	return Enemy->IsAttacking() ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Succeeded;
 }

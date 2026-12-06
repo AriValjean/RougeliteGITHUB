@@ -3,20 +3,30 @@
 //
 // Single source of truth:
 //   - Current class    : read from UWeaponManagerComponent (kit rebuilds on its OnClassChanged)
-//   - CurrentSubclass  : set by the subclass NPCs at the start of stage 3 (SetSubclass). Replaces E_Subclasses.
+//   - CurrentSubclass  : picked at the stage 3 subclass NPC (Choose Subclass / Decline Subclass). Stored in
+//                        UPathfinderRunSubsystem so it survives level loads; cleared whenever no run is active
+//                        (death / run end -> camp). Adds the subclass stat bonus as the "Subclass" source modifier.
 //   - Charges          : every slot has charges (base 1; the Charges skill stat adds more, e.g. a
 //                        second dash). Using a skill spends one; charges refill ONE AT A TIME, each
 //                        taking the full cooldown. Get Cooldown Remaining = time until the next charge.
-//   - State tags       : State.Dashing, State.Invincible ... instead of separate booleans.
+//   - State tags       : State.Dashing, State.Invincible, State.Stealthed ... instead of separate booleans.
+//   - Stealth          : Enter Stealth adds State.Stealthed for a while. Enemies can't target a stealthed player
+//                        (Is Actor Targetable, read by AEnemyAIController). M1 / M2 or a Basic / Ultimate breaks it;
+//                        the first weapon hit while stealthed, or within Ambush Crit Window after breaking it,
+//                        is a guaranteed crit (State.AmbushCrit, consumed by AWeaponBase::ComputeHitDamage).
+//   - Health cost      : a skill row's Health Cost (fraction of current HP) is paid on cast, never below 1 HP.
+//   - Recast           : a skill can take a second press (Try Recast, e.g. Death's Embrace teleport) before
+//                        the normal cooldown check.
 //   - Skill modifiers  : rebuilt from the accessories held (FAccessoryData.SkillModifiers) whenever they change.
 //
 // Kit lookup: DT_ClassKitsCPP row named after the class (Rogue ...). If a subclass is set, its row
 // (Daredevil ...) overrides any slot it fills in. Skills come from DT_SkillsCPP.
+// Subclass info (name, description, icon, stat bonus, parent class): DT_SubclassesCPP, same row names.
 //
 // Cooldown = skill modifiers on the row's Cooldown, then the Cooldown Reduction stat
 // (UStatsManagerComponent) for Basic and Ultimate only, never Dash.
 //
-// BPC_SkillManager is a data-only Blueprint child: set the two tables in Class Defaults.
+// BPC_SkillManager is a data-only Blueprint child: set the three tables in Class Defaults.
 //
 // Drop into: Source/PathfinderOtherEarth/Skills/SkillComponent.h
 
@@ -28,6 +38,7 @@
 #include "NativeGameplayTags.h"
 #include "Engine/TimerHandle.h"
 #include "Items/PathfinderTypes.h"
+#include "Skills/SubclassTypes.h"
 #include "SkillComponent.generated.h"
 
 class USkillBase;
@@ -36,11 +47,20 @@ class UWeaponManagerComponent;
 class UStatsManagerComponent;
 class UAccessoryManagerComponent;
 class UHealthComponent;
+class UPathfinderRunSubsystem;
 
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Dashing);
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Invincible);
 /** While the player has this tag (granted by an accessory), abilities can crit. Without it they never do. */
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Skill_CanCrit);
+/** Enemies can't target the player while this is active (Veil Step, Execution kills). */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Stealthed);
+/** The next weapon hit is a guaranteed crit (just broke stealth by attacking). */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_AmbushCrit);
+/** Divine Shield: invincible (its own tag, so a dash / blink ending can't switch it off early). */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_DivineShield);
+/** Last Rites: health can't drop below 1 (checked by the Health component). */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Undying);
 
 /** Runtime data for one filled slot. */
 USTRUCT()
@@ -83,7 +103,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSkillCooldownStarted, ESkillSlot
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnSkillChargesChanged, ESkillSlot, Slot, int32, Charges, int32, MaxCharges);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillCrit, ESkillSlot, Slot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSubclassChanged, ESubclass, NewSubclass);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSubclassChoiceMade, ESubclass, ChosenSubclass);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponAttack, bool, bMelee);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnStealthChanged, bool, bStealthed);
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
 class PATHFINDEROTHEREARTH_API USkillComponent : public UActorComponent
@@ -134,9 +156,43 @@ public:
 	// Class / subclass
 	// ------------------------------------------------------------------
 
-	/** Subclass NPCs call this. None = back to the base kit. Rebuilds the kit. */
+	/**
+	 * Low-level: sets the subclass, applies its stat bonus and rebuilds the kit. Does NOT touch the run state.
+	 * The subclass NPC uses Choose Subclass / Decline Subclass instead. None = back to the base kit.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Skills")
 	void SetSubclass(ESubclass NewSubclass);
+
+	/**
+	 * Should the stage 3 subclass NPC offer a choice? True when a run is active, nothing was picked or
+	 * declined yet this run, and the current class has subclass rows in DT_SubclassesCPP.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Skills|Subclass")
+	bool CanChooseSubclass() const;
+
+	/** Subclasses of the current class from DT_SubclassesCPP, in table order (usually 2). For the choice screen. */
+	UFUNCTION(BlueprintPure, Category = "Skills|Subclass")
+	TArray<ESubclass> GetSubclassOptions() const;
+
+	/** Name, description, icon and stat bonus of a subclass (DT_SubclassesCPP). False if there is no row. */
+	UFUNCTION(BlueprintPure, Category = "Skills|Subclass")
+	bool GetSubclassData(ESubclass Subclass, FSubclassDefinition& OutData) const;
+
+	/**
+	 * The player picked a subclass at the NPC. Final for the run: saves it to the run state, applies the
+	 * stat bonus and swaps the kit. Returns false (and does nothing) if a choice was already made this run,
+	 * no run is active, or the subclass doesn't belong to the current class.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Subclass")
+	bool ChooseSubclass(ESubclass NewSubclass);
+
+	/** The player chose to stay their base class. Final for the run (the NPC stops offering). */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Subclass")
+	void DeclineSubclass();
+
+	/** Debug / testing: forgets this run's choice and goes back to the base kit, so the NPC offers again. */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Subclass")
+	void ResetSubclassChoice();
 
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	ESubclass GetCurrentSubclass() const { return CurrentSubclass; }
@@ -242,7 +298,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Skills|State")
 	bool HasStateTag(FGameplayTag Tag) const;
 
-	/** Shortcut for damage code: is State.Invincible active? */
+	/** Shortcut for damage code: is State.Invincible or State.DivineShield active? */
 	UFUNCTION(BlueprintPure, Category = "Skills|State")
 	bool IsInvincible() const;
 
@@ -273,6 +329,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnSubclassChanged OnSubclassChanged;
 
+	/** The player picked (subclass) or declined (None) at the NPC. The NPC hides its prompt. */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnSubclassChoiceMade OnSubclassChoiceMade;
+
 	/** Skill modifiers changed (new accessory etc.). Tooltips can refresh. */
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnSkillModifiersChanged OnSkillModifiersChanged;
@@ -284,9 +344,44 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
 	FOnWeaponAttack OnWeaponAttack;
 
-	/** Internal (Weapon Base): relays a weapon attack to On Weapon Attack. */
+	/** Internal (Weapon Base): relays a weapon attack to On Weapon Attack. Attacking also breaks stealth. */
 	UFUNCTION(BlueprintCallable, Category = "Skills")
-	void NotifyWeaponAttack(bool bMelee) { OnWeaponAttack.Broadcast(bMelee); }
+	void NotifyWeaponAttack(bool bMelee);
+
+	// ------------------------------------------------------------------
+	// Stealth
+	// ------------------------------------------------------------------
+
+	/**
+	 * Hides the player from enemies for Duration seconds (State.Stealthed). Stat Bonuses (e.g. Move Speed
+	 * Percent 0.2) apply while it lasts. Entering again while stealthed restarts the timer.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Stealth", meta = (AutoCreateRefTerm = "StatBonuses"))
+	void EnterStealth(float Duration, const TArray<FStatModifier>& StatBonuses);
+
+	/**
+	 * Ends stealth early. Grant Ambush = the next weapon hit within Ambush Crit Window is a guaranteed crit
+	 * (used when the player breaks stealth by attacking or using a skill).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Stealth")
+	void BreakStealth(bool bGrantAmbush);
+
+	UFUNCTION(BlueprintPure, Category = "Skills|Stealth")
+	bool IsStealthed() const;
+
+	/**
+	 * Internal (Weapon Base): true if this weapon hit should be an ambush crit (still stealthed, or just broke
+	 * stealth). Uses it up: only the first hit gets it. Breaks stealth if it was still active.
+	 */
+	bool ConsumeAmbushCrit();
+
+	/** False while the actor is stealthed. Enemy AI only targets actors that pass this. */
+	UFUNCTION(BlueprintPure, Category = "Skills|Stealth")
+	static bool IsActorTargetable(const AActor* Actor);
+
+	/** Stealth started (true) or ended (false). The player Blueprint swaps to the see-through look here. */
+	UPROPERTY(BlueprintAssignable, Category = "Skills|Events")
+	FOnStealthChanged OnStealthChanged;
 
 protected:
 	virtual void BeginPlay() override;
@@ -299,6 +394,14 @@ protected:
 	/** DT_ClassKitsCPP. The picker only shows tables using the C++ ClassKit row struct. */
 	UPROPERTY(EditDefaultsOnly, Category = "Skills|Data", meta = (RequiredAssetDataTags = "RowStructure=/Script/PathfinderOtherEarth.ClassKit"))
 	TObjectPtr<UDataTable> ClassKitTable;
+
+	/** Seconds after breaking stealth during which the first weapon hit is still a guaranteed crit. */
+	UPROPERTY(EditDefaultsOnly, Category = "Skills|Stealth", meta = (ClampMin = "0.0", Units = "s"))
+	float AmbushCritWindow = 1.f;
+
+	/** DT_SubclassesCPP. The picker only shows tables using the C++ SubclassDefinition row struct. */
+	UPROPERTY(EditDefaultsOnly, Category = "Skills|Data", meta = (RequiredAssetDataTags = "RowStructure=/Script/PathfinderOtherEarth.SubclassDefinition"))
+	TObjectPtr<UDataTable> SubclassTable;
 
 private:
 	/** Flat and Percent sums for one slot + stat. */
@@ -346,7 +449,25 @@ private:
 	/** Runs one frame after BeginPlay, once the other managers have restored their saved state. */
 	void InitializeAfterLoad();
 
+	/** Reads the run state: restores this run's subclass, or clears it when no run is active (camp). */
+	void RestoreSubclassFromRunState();
+
+	/** Replaces the "Subclass" source modifiers on the Stats Manager with the current subclass's bonus (or none). */
+	void ApplySubclassStats();
+
+	UPathfinderRunSubsystem* GetRunState() const;
+	bool IsRunActive() const;
+
+	/** "Daredevil" -> ESubclass::Daredevil. None if the name isn't an ESubclass value. */
+	static ESubclass SubclassFromRowName(FName RowName);
+
 	void EndAllSkills();
+
+	/** Stealth timer ran out (no ambush crit). */
+	void HandleStealthExpired();
+	void EndStealthInternal();
+	void ClearAmbushCrit();
+	void ApplyStealthStats(const TArray<FStatModifier>& StatBonuses);
 	void RemoveAllSkills();
 	void BuildSlot(ESkillSlot Slot, FName SkillRow);
 	const FClassKit* FindKitRow(FName RowName) const;
@@ -373,6 +494,8 @@ private:
 	bool bIsTargetingSkill = false;
 	ESkillSlot TargetingSlot = ESkillSlot::Dash;
 	FTimerHandle TapWindowTimer;
+	FTimerHandle StealthTimer;
+	FTimerHandle AmbushTimer;
 
 	TWeakObjectPtr<UWeaponManagerComponent> WeaponManager;
 	TWeakObjectPtr<UStatsManagerComponent> StatsManager;

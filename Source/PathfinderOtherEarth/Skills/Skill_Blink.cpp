@@ -180,6 +180,7 @@ void USkill_Blink::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	NativeOnBlinkArrived(Character->GetActorLocation());
 	OnBlinkArrived(Character->GetActorLocation(), bWasAimed);
 
 	// The teleport is instant; the invincibility timer finishes on its own.

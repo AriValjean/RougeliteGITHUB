@@ -5,6 +5,7 @@
 //
 // While marked, every hit the target takes is STORED (damage before Defense, including the mark bonus).
 // Reckoning (Rogue Ultimate) consumes the mark and detonates a share of that stored damage.
+// Children can react to a new mark (Native On Target Marked), e.g. Death's Embrace opens its recast window.
 //
 // All numbers come from the skill's DT_SkillsCPP row:
 //   Cooldown, Damage (small hit), Attack Damage Scaling, Can Crit (off for this skill),
@@ -40,7 +41,7 @@ public:
 
 	/**
 	 * Removes the mark and hands back who was marked and how much damage was stored.
-	 * Returns false if nothing is marked. Used by Reckoning.
+	 * Returns false if nothing is marked. Used by Reckoning and Execution.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Marked Dagger")
 	bool ConsumeMark(AActor*& OutTarget, float& OutStoredDamage);
@@ -50,6 +51,9 @@ public:
 
 protected:
 	virtual void NativeOnRemoved() override;
+
+	/** C++ hook for children: a new enemy was just marked (runs before On Target Marked). */
+	virtual void NativeOnTargetMarked(AActor* Target) {}
 
 	/** Blueprint hooks for FX / sound. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Marked Dagger")

@@ -201,7 +201,8 @@ public:
 	 * Rolls a crit and returns the damage for one hit.
 	 *   Crit chance     = owner's Critical Rate stat + Slot Crit Rate (clamped 0..1)
 	 *   Crit multiplier = owner's Critical Damage stat (base 1.5) + Slot Crit Damage
-	 *   Final Damage    = Base Damage x Attack Damage stat x (crit ? Crit multiplier : 1)
+	 *   Final Damage    = Base Damage x Attack Damage stat x variance roll x (crit ? Crit multiplier : 1)
+	 *   Variance roll   = Roll Damage Variance (e.g. 0.9 - 1.1, Project Settings > Game > Balance)
 	 * Not pure on purpose: it rolls a random number.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Damage", meta = (ReturnDisplayName = "Final Damage"))

@@ -1,16 +1,18 @@
 // StatusEffectComponent.h
 // Timed status effects and crowd control on a character (enemies). Every effect has a Source name:
-// the same source refreshes its own timer (keeping the stronger value); different sources don't stack,
-// the strongest active one wins.
+// the same source refreshes its own timer; different sources don't stack, the strongest active one wins.
 //
-//   Slow        : moves slower (0.2 = 20% slower)
+// STANDARD STRENGTHS: Slow, Armor Break and Weaken always use the one value from DT_StatusEffectsCPP
+// (Project Settings > Game > Status Effects). Callers only pass a Source and a Duration.
+//
+//   Slow        : moves slower by the standard Slow strength (0.25 = 25% slower)
 //   Stun        : can't move or act. Pauses the AI (behavior tree) and interrupts its current attack montage
 //   Root        : can't move, CAN still attack (AI keeps running)
 //   Stagger     : short flinch: interrupts the current attack and pauses the AI briefly (plays Stagger Montage)
 //   Taunt       : forced to target the taunter (writes it into the Taunt Target Key blackboard key)
-//   Armor Break : Defense lowered by a percent (Health component)
-//   Weaken      : healing received lowered by a percent (Health component)
-//   Knockback   : instant launch away from a point, stunned until it lands
+//   Armor Break : Defense lowered by the standard Armor Break strength (Health component)
+//   Weaken      : healing received lowered by the standard Weaken strength (Health component)
+//   Knockback   : instant launch away from a point, stunned until it lands (force is per skill / weapon)
 //
 // Immunities (tick on the component in BP_EliteEnemyBase / BP_BossEnemyBase): Displacement (knockback,
 // pulls), Stun, Root, Stagger, Taunt. With Stagger When Immune ticked, a blocked knockback / stun
@@ -30,23 +32,12 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Engine/TimerHandle.h"
+#include "Combat/StatusEffectTypes.h"   // EStatusEffect, FStatusEffectDefinition
 #include "StatusEffectComponent.generated.h"
 
 class ACharacter;
 class UCharacterMovementComponent;
 class UAnimMontage;
-
-UENUM(BlueprintType)
-enum class EStatusEffect : uint8
-{
-	Slow,
-	Stun,
-	Root,
-	Stagger,
-	Taunt,
-	ArmorBreak UMETA(DisplayName = "Armor Break"),
-	Weaken
-};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnStatusEffectsChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnStatusEffectEvent, EStatusEffect, Effect, FName, Source);
@@ -64,12 +55,24 @@ public:
 	static UStatusEffectComponent* FindStatusEffects(const AActor* Actor);
 
 	// ------------------------------------------------------------------
+	// Standard values (DT_StatusEffectsCPP)
+	// ------------------------------------------------------------------
+
+	/** The game-wide strength of an effect (Slow 0.25, Armor Break 0.3, Weaken 0.4...). 0 for duration-only effects. */
+	UFUNCTION(BlueprintPure, Category = "Status Effects")
+	static float GetStandardStrength(EStatusEffect Effect);
+
+	/** The effect's row (name, description, icon, strength) for UI. False if the table / row is missing. */
+	UFUNCTION(BlueprintPure, Category = "Status Effects", meta = (ReturnDisplayName = "Found"))
+	static bool GetEffectDefinition(EStatusEffect Effect, FStatusEffectDefinition& Definition);
+
+	// ------------------------------------------------------------------
 	// Applying effects (each returns false if resisted / immune)
 	// ------------------------------------------------------------------
 
-	/** Slows movement by Strength (0.2 = 20% slower) for Duration seconds. */
+	/** Slows movement by the standard Slow strength for Duration seconds. */
 	UFUNCTION(BlueprintCallable, Category = "Status Effects")
-	bool ApplySlow(FName Source, float Strength, float Duration);
+	bool ApplySlow(FName Source, float Duration);
 
 	UFUNCTION(BlueprintCallable, Category = "Status Effects")
 	bool ApplyStun(FName Source, float Duration);
@@ -84,13 +87,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Status Effects")
 	bool ApplyTaunt(FName Source, AActor* Taunter, float Duration);
 
-	/** Defense lowered by Percent (0.3 = 30%) for Duration seconds. */
+	/** Lowers Defense by the standard Armor Break strength for Duration seconds. */
 	UFUNCTION(BlueprintCallable, Category = "Status Effects")
-	bool ApplyArmorBreak(FName Source, float Percent, float Duration);
+	bool ApplyArmorBreak(FName Source, float Duration);
 
-	/** Healing received lowered by Percent (0.4 = 40%) for Duration seconds. */
+	/** Lowers healing received by the standard Weaken strength for Duration seconds. */
 	UFUNCTION(BlueprintCallable, Category = "Status Effects")
-	bool ApplyWeaken(FName Source, float Percent, float Duration);
+	bool ApplyWeaken(FName Source, float Duration);
 
 	/**
 	 * Launches the character away from From Location: Force = horizontal speed (cm/s), Lift = upward speed.

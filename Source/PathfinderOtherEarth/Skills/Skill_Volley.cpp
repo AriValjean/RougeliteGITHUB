@@ -89,11 +89,12 @@ void USkill_Volley::HandleArrowHit(AActor* HitActor)
 			EDamageResponse::DefaultReaction, FinalDamage, bCrit);
 	}
 
-	// Slow (Duration skill modifiers apply).
+	// Slow: standard strength (DT_StatusEffectsCPP); this skill only sets how long (Effect Duration,
+	// Duration skill modifiers apply). Magnitude on the skill row is no longer used.
 	if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(HitActor))
 	{
 		const float SlowDuration = OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Duration, Definition.EffectDuration);
-		Status->ApplySlow(SlowSourceName, Definition.Magnitude, SlowDuration);
+		Status->ApplySlow(SlowSourceName, SlowDuration);
 	}
 
 	OnArrowHit(HitActor, FinalDamage);

@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Combat/StatusEffectComponent.cpp
 
 #include "Combat/StatusEffectComponent.h"
+#include "Combat/StatusEffectSettings.h"
 #include "Combat/HealthComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -27,6 +28,26 @@ UStatusEffectComponent::UStatusEffectComponent()
 UStatusEffectComponent* UStatusEffectComponent::FindStatusEffects(const AActor* Actor)
 {
 	return Actor ? Actor->FindComponentByClass<UStatusEffectComponent>() : nullptr;
+}
+
+// ----------------------------------------------------------------------------
+// Standard values (DT_StatusEffectsCPP, Project Settings > Game > Status Effects)
+// ----------------------------------------------------------------------------
+
+float UStatusEffectComponent::GetStandardStrength(EStatusEffect Effect)
+{
+	return UStatusEffectSettings::GetStandardMagnitude(Effect);
+}
+
+bool UStatusEffectComponent::GetEffectDefinition(EStatusEffect Effect, FStatusEffectDefinition& Definition)
+{
+	if (const FStatusEffectDefinition* Row = UStatusEffectSettings::FindDefinition(Effect))
+	{
+		Definition = *Row;
+		return true;
+	}
+	Definition = FStatusEffectDefinition();
+	return false;
 }
 
 void UStatusEffectComponent::BeginPlay()
@@ -127,8 +148,10 @@ bool UStatusEffectComponent::TryStaggerInstead(EStatusEffect Blocked, FName Sour
 	return false;
 }
 
-bool UStatusEffectComponent::ApplySlow(FName Source, float Strength, float Duration)
+bool UStatusEffectComponent::ApplySlow(FName Source, float Duration)
 {
+	// Standard strength from DT_StatusEffectsCPP (never more than 95% so nothing is frozen by a slow).
+	const float Strength = GetStandardStrength(EStatusEffect::Slow);
 	if (Strength <= 0.f)
 	{
 		return false;
@@ -180,8 +203,9 @@ bool UStatusEffectComponent::ApplyTaunt(FName Source, AActor* Taunter, float Dur
 	return AddEffect(EStatusEffect::Taunt, Source, 1.f, Duration);
 }
 
-bool UStatusEffectComponent::ApplyArmorBreak(FName Source, float Percent, float Duration)
+bool UStatusEffectComponent::ApplyArmorBreak(FName Source, float Duration)
 {
+	const float Percent = GetStandardStrength(EStatusEffect::ArmorBreak);
 	if (Percent <= 0.f)
 	{
 		return false;
@@ -189,8 +213,9 @@ bool UStatusEffectComponent::ApplyArmorBreak(FName Source, float Percent, float 
 	return AddEffect(EStatusEffect::ArmorBreak, Source, FMath::Clamp(Percent, 0.f, 1.f), Duration);
 }
 
-bool UStatusEffectComponent::ApplyWeaken(FName Source, float Percent, float Duration)
+bool UStatusEffectComponent::ApplyWeaken(FName Source, float Duration)
 {
+	const float Percent = GetStandardStrength(EStatusEffect::Weaken);
 	if (Percent <= 0.f)
 	{
 		return false;

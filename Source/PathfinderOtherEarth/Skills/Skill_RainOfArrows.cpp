@@ -67,13 +67,11 @@ void USkill_RainOfArrows::HandleZoneTarget(AActor* Target)
 			EDamageResponse::None, FinalDamage, bCrit);
 	}
 
-	// Slowed while inside: refreshed every tick, wears off ~0.5 s after leaving.
-	if (Definition.Magnitude > 0.f)
+	// Slowed while inside (standard Slow strength, DT_StatusEffectsCPP): refreshed every tick,
+	// wears off ~0.5 s after leaving. Magnitude on the skill row is no longer used.
+	if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target))
 	{
-		if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target))
-		{
-			Status->ApplySlow(SlowSourceName, Definition.Magnitude, CurrentTickInterval + 0.5f);
-		}
+		Status->ApplySlow(SlowSourceName, CurrentTickInterval + 0.5f);
 	}
 }
 

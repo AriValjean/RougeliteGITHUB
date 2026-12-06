@@ -1,13 +1,20 @@
 // Skill_Dash.h
 // Configurable movement dash using a Root Motion Source (fixed distance over fixed time,
-// unaffected by friction). Make one Blueprint child per class and only change the values:
-//   Rogue  Shadowstep : Movement Input, 600 cm, 0.2 s
-//   Ranger Step Back  : Away From Aim, ~450 cm, 0.18 s
-//   Swordsman Charge  : Toward Aim, ~700 cm, 0.25 s, Deals Damage + Pass Through Enemies
-// (The Wizard's blink is a teleport, which will be a separate skill class.)
+// unaffected by friction). Make one Blueprint child per class / subclass and only change the values:
+//   Rogue     Shadowstep : Toward Aim + Side Input Angle 90, 600 cm, 0.2 s
+//   Ranger    Evade      : Away From Aim, ~450 cm, 0.18 s
+//   Daredevil Flourish   : Shadowstep + Deals Damage + Pass Through Enemies
+// (The Wizard's Blink and the Warrior's Charge are separate skill classes.)
 //
-// Damage dashes sweep a sphere along the path every frame and hit each enemy once per dash.
-// Damage = Dash Damage (+ Damage skill modifiers) x Attack Damage stat, with a crit roll.
+// Damage dashes (Deals Damage ticked) sweep a sphere along the path every frame and hit each enemy once per dash.
+// Numbers come from the skill's DT_SkillsCPP row:
+//   Damage                : damage per enemy hit (Damage skill modifiers apply)
+//   Attack Damage Scaling : how much the Attack Damage stat counts (1 = fully)
+//   Can Crit              : allowed to crit (still needs Skill.CanCrit from an accessory)
+//   Magnitude             : seconds cut from this dash's cooldown for every enemy hit (Flourish: 0.5). 0 = none
+// Knockback goes through the target's Status Effect component, so elites / bosses resist it.
+//
+// Drop into: Source/PathfinderOtherEarth/Skills/Skill_Dash.h
 
 #pragma once
 
@@ -89,18 +96,15 @@ protected:
 	// Damage (charge-style dashes)
 	// ------------------------------------------------------------------
 
+	/** Hit enemies along the path. Damage / scaling / crit / cooldown refund come from the DT_SkillsCPP row. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dash|Damage")
 	bool bDealsDamage = false;
-
-	/** Base damage per enemy hit, before the Attack Damage stat and crits. Damage skill modifiers apply. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dash|Damage", meta = (EditCondition = "bDealsDamage", ClampMin = "0.0"))
-	float DashDamage = 20.f;
 
 	/** Width of the hit sweep around the character. Radius skill modifiers apply. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dash|Damage", meta = (EditCondition = "bDealsDamage", ClampMin = "1.0", Units = "cm"))
 	float HitRadius = 100.f;
 
-	/** Launch speed pushed onto hit enemies along the dash direction. 0 = no knockback. */
+	/** Launch speed pushed onto hit enemies along the dash direction (resisted by elites / bosses). 0 = no knockback. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dash|Damage", meta = (EditCondition = "bDealsDamage", ClampMin = "0.0"))
 	float Knockback = 600.f;
 

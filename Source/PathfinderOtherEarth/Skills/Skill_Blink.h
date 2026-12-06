@@ -6,6 +6,7 @@
 // Never goes through walls (stops just short), always lands on walkable floor, never off a ledge into
 // nothing. If there's no room to blink at all (e.g. facing a wall), it fizzles and the cooldown is refunded.
 // Short invincibility on arrival. Can't be used in the air (same rule as every dash).
+// Children can react to a successful landing (Native On Blink Arrived), e.g. Blink Strike's shockwave.
 //
 // DT_SkillsCPP row (Dash_Wizard):
 //   Cooldown        : 4
@@ -45,6 +46,9 @@ public:
 protected:
 	virtual FVector ComputeAimLocation() const override;
 	virtual void NativeOnRemoved() override;
+
+	/** C++ hook for children: the teleport succeeded (runs right before On Blink Arrived). */
+	virtual void NativeOnBlinkArrived(const FVector& ToLocation) {}
 
 	/** Blueprint hook: right before the teleport (vanish FX at the old spot). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Blink")

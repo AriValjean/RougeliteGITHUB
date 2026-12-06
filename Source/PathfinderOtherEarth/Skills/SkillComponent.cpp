@@ -7,12 +7,20 @@
 #include "Stats/StatsManagerComponent.h"
 #include "Accessory/AccessoryManagerComponent.h"
 #include "Combat/HealthComponent.h"
+#include "Core/PathfinderRunSubsystem.h"
+#include "RoomFlow/RoomFlowSubsystem.h"
 #include "Engine/DataTable.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "TimerManager.h"
 
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Dashing, "State.Dashing", "Character is in the middle of a dash.");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Invincible, "State.Invincible", "Character ignores incoming damage.");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_Skill_CanCrit, "Skill.CanCrit", "Abilities can crit (granted by an accessory). Without it, abilities never crit.");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Stealthed, "State.Stealthed", "Enemies can't target this character.");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_AmbushCrit, "State.AmbushCrit", "The next weapon hit is a guaranteed crit (just left stealth).");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_DivineShield, "State.DivineShield", "Divine Shield: ignores all damage (blocked hits are recorded).");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Undying, "State.Undying", "Last Rites: health can't drop below 1.");
 
 namespace
 {
@@ -22,6 +30,12 @@ namespace
 		// Internal enum name, e.g. ECharacterClass::Rogue -> "Rogue", ESubclass::DarkKnight -> "DarkKnight".
 		return FName(*StaticEnum<TEnum>()->GetNameStringByValue(static_cast<int64>(Value)));
 	}
+
+	/** Stats Manager source name for the subclass bonus (one name, so it's replaced, never stacked). */
+	const FName SubclassStatSource(TEXT("Subclass"));
+
+	/** Stats Manager source name for stealth bonuses (removed when stealth ends). */
+	const FName StealthStatSource(TEXT("Stealth"));
 }
 
 USkillComponent::USkillComponent()
@@ -62,6 +76,7 @@ void USkillComponent::BeginPlay()
 
 void USkillComponent::InitializeAfterLoad()
 {
+	RestoreSubclassFromRunState();
 	RecalculateAccessorySkillModifiers();
 	RebuildKit();
 }
@@ -71,6 +86,8 @@ void USkillComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(TapWindowTimer);
+		World->GetTimerManager().ClearTimer(StealthTimer);
+		World->GetTimerManager().ClearTimer(AmbushTimer);
 	}
 	RemoveAllSkills();
 	if (WeaponManager.IsValid())
@@ -106,6 +123,17 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 	{
 		return false;
 	}
+
+	// Second press of a recast skill (e.g. Death's Embrace teleport): no charge spent, no cooldown.
+	if (Equipped->Skill->TryRecast())
+	{
+		if (Slot != ESkillSlot::Dash)
+		{
+			BreakStealth(/*bGrantAmbush*/ true);
+		}
+		return true;
+	}
+
 	if (!HasUsableCharge(*Equipped) || Equipped->Skill->IsActive() || !Equipped->Skill->CanActivate())
 	{
 		return false;
@@ -113,6 +141,18 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 
 	// Keep a local pointer: the skill may change the kit while running.
 	USkillBase* Skill = Equipped->Skill;
+
+	// Using a Basic or Ultimate gives away your position (the dash never does: Veil Step starts stealth).
+	if (Slot != ESkillSlot::Dash)
+	{
+		BreakStealth(/*bGrantAmbush*/ true);
+	}
+
+	// Health cost (Dark Knight): paid on cast, never kills (stops at 1 HP).
+	if (Equipped->Definition.HealthCost > 0.f && OwnerHealth.IsValid())
+	{
+		OwnerHealth->SpendHealth(OwnerHealth->GetCurrentHealth() * FMath::Clamp(Equipped->Definition.HealthCost, 0.f, 1.f));
+	}
 
 	// Spend a charge.
 	Equipped->Charges = FMath::Max(0, Equipped->Charges - 1);
@@ -381,6 +421,8 @@ void USkillComponent::CancelTargeting()
 void USkillComponent::HandleOwnerDeath(AActor* Killer)
 {
 	CancelTargeting();
+	BreakStealth(/*bGrantAmbush*/ false);
+	ClearAmbushCrit();
 
 	// Ends lasting skills too (e.g. the Arcane Familiar disappears).
 	EndAllSkills();
@@ -402,8 +444,199 @@ void USkillComponent::SetSubclass(ESubclass NewSubclass)
 		return;
 	}
 	CurrentSubclass = NewSubclass;
+	ApplySubclassStats();
 	OnSubclassChanged.Broadcast(CurrentSubclass);
 	RebuildKit();
+}
+
+bool USkillComponent::CanChooseSubclass() const
+{
+	const UPathfinderRunSubsystem* RunState = GetRunState();
+	return RunState
+		&& IsRunActive()
+		&& !RunState->bSubclassChoiceMade
+		&& CurrentSubclass == ESubclass::None
+		&& GetSubclassOptions().Num() > 0;
+}
+
+TArray<ESubclass> USkillComponent::GetSubclassOptions() const
+{
+	TArray<ESubclass> Options;
+	if (!SubclassTable)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("SkillComponent: Subclass Table is not set on %s."), *GetNameSafe(this));
+		return Options;
+	}
+
+	const ECharacterClass Class = GetCurrentClass();
+	SubclassTable->ForeachRow<FSubclassDefinition>(TEXT("SkillComponent::GetSubclassOptions"),
+		[&Options, Class](const FName& RowName, const FSubclassDefinition& Row)
+		{
+			if (Row.ParentClass != Class)
+			{
+				return;
+			}
+			const ESubclass Subclass = SubclassFromRowName(RowName);
+			if (Subclass == ESubclass::None)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("SkillComponent: DT_SubclassesCPP row '%s' doesn't match an ESubclass name (e.g. Daredevil, BattleMage)."), *RowName.ToString());
+				return;
+			}
+			Options.Add(Subclass);
+		});
+	return Options;
+}
+
+bool USkillComponent::GetSubclassData(ESubclass Subclass, FSubclassDefinition& OutData) const
+{
+	if (!SubclassTable || Subclass == ESubclass::None)
+	{
+		return false;
+	}
+	const FSubclassDefinition* Row = SubclassTable->FindRow<FSubclassDefinition>(EnumToRowName(Subclass), TEXT("SkillComponent::GetSubclassData"), /*bWarnIfRowMissing*/ false);
+	if (!Row)
+	{
+		return false;
+	}
+	OutData = *Row;
+	return true;
+}
+
+bool USkillComponent::ChooseSubclass(ESubclass NewSubclass)
+{
+	if (!CanChooseSubclass())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChooseSubclass: a subclass can't be chosen right now (already chosen/declined this run, or no run active)."));
+		return false;
+	}
+
+	FSubclassDefinition Data;
+	if (!GetSubclassData(NewSubclass, Data) || Data.ParentClass != GetCurrentClass())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChooseSubclass: '%s' has no DT_SubclassesCPP row or isn't a subclass of the current class."), *EnumToRowName(NewSubclass).ToString());
+		return false;
+	}
+
+	if (UPathfinderRunSubsystem* RunState = GetRunState())
+	{
+		RunState->Subclass = NewSubclass;
+		RunState->bSubclassChoiceMade = true;
+	}
+
+	SetSubclass(NewSubclass);
+	OnSubclassChoiceMade.Broadcast(NewSubclass);
+	return true;
+}
+
+void USkillComponent::DeclineSubclass()
+{
+	UPathfinderRunSubsystem* RunState = GetRunState();
+	if (!RunState || RunState->bSubclassChoiceMade)
+	{
+		return;
+	}
+	RunState->Subclass = ESubclass::None;
+	RunState->bSubclassChoiceMade = true;
+	OnSubclassChoiceMade.Broadcast(ESubclass::None);
+}
+
+void USkillComponent::ResetSubclassChoice()
+{
+	if (UPathfinderRunSubsystem* RunState = GetRunState())
+	{
+		RunState->ResetSubclass();
+	}
+	SetSubclass(ESubclass::None);
+}
+
+void USkillComponent::RestoreSubclassFromRunState()
+{
+	UPathfinderRunSubsystem* RunState = GetRunState();
+	if (!RunState)
+	{
+		return;
+	}
+
+	if (!IsRunActive())
+	{
+		// At camp (death or run end): the subclass only lasts one run.
+		RunState->ResetSubclass();
+		CurrentSubclass = ESubclass::None;
+	}
+	else
+	{
+		// Mid-run level load: bring the picked subclass back (ignored if it doesn't fit the current class).
+		FSubclassDefinition Data;
+		const bool bValid = RunState->Subclass != ESubclass::None
+			&& GetSubclassData(RunState->Subclass, Data)
+			&& Data.ParentClass == GetCurrentClass();
+		CurrentSubclass = bValid ? RunState->Subclass : ESubclass::None;
+	}
+
+	ApplySubclassStats();
+	if (CurrentSubclass != ESubclass::None)
+	{
+		OnSubclassChanged.Broadcast(CurrentSubclass);
+	}
+}
+
+void USkillComponent::ApplySubclassStats()
+{
+	if (!StatsManager.IsValid())
+	{
+		return;
+	}
+	StatsManager->RemoveSourceModifiers(SubclassStatSource);
+
+	FSubclassDefinition Data;
+	if (CurrentSubclass == ESubclass::None || !GetSubclassData(CurrentSubclass, Data))
+	{
+		return;
+	}
+
+	// One value per Stat + Mode (Set Source Modifier replaces), so add up rows that share one.
+	TMap<int32, float> Sums;
+	for (const FStatModifier& Modifier : Data.StatModifiers)
+	{
+		const int32 Key = (static_cast<int32>(Modifier.StatType) << 8) | static_cast<int32>(Modifier.Mode);
+		Sums.FindOrAdd(Key) += Modifier.BaseValue;
+	}
+	for (const TPair<int32, float>& Sum : Sums)
+	{
+		const ECharacterStatType Stat = static_cast<ECharacterStatType>(Sum.Key >> 8);
+		const EModifierMode Mode = static_cast<EModifierMode>(Sum.Key & 0xFF);
+		StatsManager->SetSourceModifier(SubclassStatSource, Stat, Mode, Sum.Value);
+	}
+}
+
+UPathfinderRunSubsystem* USkillComponent::GetRunState() const
+{
+	const UWorld* World = GetWorld();
+	UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	return GameInstance ? GameInstance->GetSubsystem<UPathfinderRunSubsystem>() : nullptr;
+}
+
+bool USkillComponent::IsRunActive() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const URoomFlowSubsystem* RoomFlow = GameInstance ? GameInstance->GetSubsystem<URoomFlowSubsystem>() : nullptr;
+	return RoomFlow && RoomFlow->IsRunActive();
+}
+
+ESubclass USkillComponent::SubclassFromRowName(FName RowName)
+{
+	const UEnum* Enum = StaticEnum<ESubclass>();
+	const FString Wanted = RowName.ToString();
+	// NumEnums() - 1 skips the hidden _MAX entry.
+	for (int32 Index = 0; Index < Enum->NumEnums() - 1; ++Index)
+	{
+		if (Enum->GetNameStringByIndex(Index) == Wanted)
+		{
+			return static_cast<ESubclass>(Enum->GetValueByIndex(Index));
+		}
+	}
+	return ESubclass::None;
 }
 
 ECharacterClass USkillComponent::GetCurrentClass() const
@@ -413,8 +646,9 @@ ECharacterClass USkillComponent::GetCurrentClass() const
 
 void USkillComponent::HandleClassChanged(ECharacterClass NewClass)
 {
-	// A new class starts without a subclass.
+	// A new class starts without a subclass (class changes only happen at camp, where the run state is cleared anyway).
 	CurrentSubclass = ESubclass::None;
+	ApplySubclassStats();
 	OnSubclassChanged.Broadcast(CurrentSubclass);
 	RebuildKit();
 }
@@ -747,6 +981,139 @@ void USkillComponent::RecalculateAccessorySkillModifiers()
 }
 
 // ----------------------------------------------------------------------------
+// Stealth
+// ----------------------------------------------------------------------------
+
+void USkillComponent::NotifyWeaponAttack(bool bMelee)
+{
+	// Attacking from stealth reveals you, and the hit gets the ambush crit.
+	BreakStealth(/*bGrantAmbush*/ true);
+	OnWeaponAttack.Broadcast(bMelee);
+}
+
+void USkillComponent::EnterStealth(float Duration, const TArray<FStatModifier>& StatBonuses)
+{
+	UWorld* World = GetWorld();
+	if (!World || Duration <= 0.f)
+	{
+		return;
+	}
+	const bool bWasStealthed = IsStealthed();
+
+	StateTags.AddTag(TAG_State_Stealthed);
+	ApplyStealthStats(StatBonuses);
+	World->GetTimerManager().SetTimer(StealthTimer, this, &USkillComponent::HandleStealthExpired, Duration, false);
+
+	if (!bWasStealthed)
+	{
+		OnStealthChanged.Broadcast(true);
+	}
+}
+
+void USkillComponent::BreakStealth(bool bGrantAmbush)
+{
+	if (!IsStealthed())
+	{
+		return;
+	}
+	EndStealthInternal();
+
+	UWorld* World = GetWorld();
+	if (bGrantAmbush && World && AmbushCritWindow > 0.f)
+	{
+		StateTags.AddTag(TAG_State_AmbushCrit);
+		World->GetTimerManager().SetTimer(AmbushTimer, this, &USkillComponent::ClearAmbushCrit, AmbushCritWindow, false);
+	}
+}
+
+void USkillComponent::HandleStealthExpired()
+{
+	// Ran out on its own: no ambush crit.
+	EndStealthInternal();
+}
+
+void USkillComponent::EndStealthInternal()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StealthTimer);
+	}
+	const bool bWasStealthed = IsStealthed();
+	StateTags.RemoveTag(TAG_State_Stealthed);
+	if (StatsManager.IsValid())
+	{
+		StatsManager->RemoveSourceModifiers(StealthStatSource);
+	}
+	if (bWasStealthed)
+	{
+		OnStealthChanged.Broadcast(false);
+	}
+}
+
+void USkillComponent::ApplyStealthStats(const TArray<FStatModifier>& StatBonuses)
+{
+	if (!StatsManager.IsValid())
+	{
+		return;
+	}
+	StatsManager->RemoveSourceModifiers(StealthStatSource);
+
+	// One value per Stat + Mode (Set Source Modifier replaces), so add up entries that share one.
+	TMap<int32, float> Sums;
+	for (const FStatModifier& Modifier : StatBonuses)
+	{
+		const int32 Key = (static_cast<int32>(Modifier.StatType) << 8) | static_cast<int32>(Modifier.Mode);
+		Sums.FindOrAdd(Key) += Modifier.BaseValue;
+	}
+	for (const TPair<int32, float>& Sum : Sums)
+	{
+		const ECharacterStatType Stat = static_cast<ECharacterStatType>(Sum.Key >> 8);
+		const EModifierMode Mode = static_cast<EModifierMode>(Sum.Key & 0xFF);
+		StatsManager->SetSourceModifier(StealthStatSource, Stat, Mode, Sum.Value);
+	}
+}
+
+bool USkillComponent::IsStealthed() const
+{
+	return StateTags.HasTag(TAG_State_Stealthed);
+}
+
+bool USkillComponent::ConsumeAmbushCrit()
+{
+	// Hit landed while still stealthed (e.g. a hitscan shot resolves before the attack is announced).
+	if (IsStealthed())
+	{
+		BreakStealth(/*bGrantAmbush*/ false);
+		return true;
+	}
+	if (StateTags.HasTag(TAG_State_AmbushCrit))
+	{
+		ClearAmbushCrit();
+		return true;
+	}
+	return false;
+}
+
+void USkillComponent::ClearAmbushCrit()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AmbushTimer);
+	}
+	StateTags.RemoveTag(TAG_State_AmbushCrit);
+}
+
+bool USkillComponent::IsActorTargetable(const AActor* Actor)
+{
+	if (!Actor)
+	{
+		return false;
+	}
+	const USkillComponent* Skills = Actor->FindComponentByClass<USkillComponent>();
+	return !(Skills && Skills->IsStealthed());
+}
+
+// ----------------------------------------------------------------------------
 // State tags
 // ----------------------------------------------------------------------------
 
@@ -770,5 +1137,5 @@ bool USkillComponent::HasStateTag(FGameplayTag Tag) const
 
 bool USkillComponent::IsInvincible() const
 {
-	return StateTags.HasTag(TAG_State_Invincible);
+	return StateTags.HasTag(TAG_State_Invincible) || StateTags.HasTag(TAG_State_DivineShield);
 }

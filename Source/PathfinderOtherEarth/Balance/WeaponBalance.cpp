@@ -1,4 +1,5 @@
 // WeaponBalance.cpp
+// Drop into: Source/PathfinderOtherEarth/Balance/WeaponBalance.cpp
 
 #include "Balance/WeaponBalance.h"
 
@@ -47,4 +48,23 @@ FWeaponData UWeaponBalanceLibrary::GetBalancedWeaponData(FName WeaponRowName, co
 	FWeaponData Result = WeaponData;
 	ApplyWeaponBalance(WeaponRowName, Result);
 	return Result;
+}
+
+float UWeaponBalanceLibrary::RollDamageVariance()
+{
+	const UPathfinderBalanceSettings* Settings = GetDefault<UPathfinderBalanceSettings>();
+	const float Variance = Settings ? FMath::Clamp(Settings->DamageVariance, 0.f, 0.5f) : 0.f;
+	if (Variance <= 0.f)
+	{
+		return 1.f;
+	}
+
+	// Average of several rolls in -1..1: still covers the whole range, but lands near 0 (the middle) more often.
+	const int32 Rolls = FMath::Clamp(Settings->DamageVarianceRolls, 1, 5);
+	float Sum = 0.f;
+	for (int32 i = 0; i < Rolls; ++i)
+	{
+		Sum += FMath::FRandRange(-1.f, 1.f);
+	}
+	return 1.f + Variance * (Sum / Rolls);
 }

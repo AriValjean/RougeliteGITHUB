@@ -13,7 +13,10 @@
 #include "Stats/StatsManagerComponent.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/DamageDebug.h"
+#include "Balance/WeaponBalance.h"
+#include "Items/WeaponBase.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 
 void USkillBase::InitSkill(USkillComponent* InComponent, FName InSkillRow, ESkillSlot InSlot, const FSkillDefinition& InDefinition)
 {
@@ -122,7 +125,10 @@ float USkillBase::ComputeSkillDamage(float BaseDamage, float AttackDamageScaling
 
 	// Attack Damage is a multiplier (base 1.0). Scaling 0.25 = only a quarter of any bonus counts.
 	const float AttackFactor = FMath::Max(0.f, 1.f + (AttackDamage - 1.f) * AttackDamageScaling);
-	const float Scaled = BaseDamage * AttackFactor;
+
+	// Damage variance (Project Settings > Game > Balance): same roll as weapons, once per hit, before the crit.
+	const float VarianceRoll = UWeaponBalanceLibrary::RollDamageVariance();
+	const float Scaled = BaseDamage * AttackFactor * VarianceRoll;
 
 	// Same crit rules as AWeaponBase::ComputeHitDamage: chance clamped 0..1, rolled once,
 	// multiplier = Critical Damage stat (base 1.5). Skills have no slot crit bonus.
@@ -162,8 +168,8 @@ float USkillBase::ComputeSkillDamage(float BaseDamage, float AttackDamageScaling
 			CritPart = FString::Printf(TEXT(", CRIT x%.2f (stat x%.2f) = %.1f"), CritDamage, StatCritDamage, Final);
 		}
 		PathfinderDamageDebug::Print(FString::Printf(
-			TEXT("[Skill] %s: base %.1f x attack %.2f (stat %.2f, scaling %.2f) = %.1f%s"),
-			*SkillName, BaseDamage, AttackFactor, AttackDamage, AttackDamageScaling, Scaled, *CritPart));
+			TEXT("[Skill] %s: base %.1f x attack %.2f (stat %.2f, scaling %.2f) x roll %.2f = %.1f%s"),
+			*SkillName, BaseDamage, AttackFactor, AttackDamage, AttackDamageScaling, VarianceRoll, Scaled, *CritPart));
 	}
 
 	return FMath::Max(0.f, Final);
@@ -187,7 +193,17 @@ bool USkillBase::ApplySkillDamage(AActor* Target, float BaseDamage, float Attack
 	Info.DamageResponse = Response;
 	Info.Instigator = GetOwningCharacter();
 
-	return Health->TakeDamage(Info, FinalDamage);
+	const bool bDamaged = Health->TakeDamage(Info, FinalDamage);
+
+	// Heal Per Hit (row): heal the player for a share of their max health for every enemy damaged.
+	if (bDamaged && Definition.HealPerHit > 0.f)
+	{
+		if (UHealthComponent* OwnerHealth = UHealthComponent::FindHealthComponent(GetOwningCharacter()))
+		{
+			OwnerHealth->Heal(OwnerHealth->GetMaxHealth() * Definition.HealPerHit);
+		}
+	}
+	return bDamaged;
 }
 
 // ----------------------------------------------------------------------------
@@ -257,6 +273,154 @@ FVector USkillBase::GetGroundTargetLocation(float Range) const
 
 	// No ground found: use the player's feet height.
 	return FVector(Probe.X, Probe.Y, CharacterLocation.Z - Character->GetSimpleCollisionHalfHeight());
+}
+
+FVector USkillBase::GetRangedMuzzleLocation() const
+{
+	const ACharacter* Character = GetOwningCharacter();
+	if (!Character)
+	{
+		return FVector::ZeroVector;
+	}
+
+	static const FName MuzzleSocket(TEXT("Muzzle"));
+	if (const AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(Character))
+	{
+		if (const USceneComponent* RangedMesh = Weapon->GetRangedMesh())
+		{
+			return RangedMesh->DoesSocketExist(MuzzleSocket)
+				? RangedMesh->GetSocketLocation(MuzzleSocket)
+				: RangedMesh->GetComponentLocation();
+		}
+	}
+	return Character->GetActorLocation() + FVector(0.f, 0.f, 50.f);
+}
+
+// ----------------------------------------------------------------------------
+// Targeting
+// ----------------------------------------------------------------------------
+
+bool USkillBase::IsValidEnemy(const AActor* Actor) const
+{
+	if (!Actor || Actor == GetOwningCharacter())
+	{
+		return false;
+	}
+	if (const APawn* Pawn = Cast<APawn>(Actor); Pawn && Pawn->IsPlayerControlled())
+	{
+		return false;
+	}
+	const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Actor);
+	return Health && !Health->IsDead();
+}
+
+bool USkillBase::HasLineOfSight(const FVector& From, const AActor* Target) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || !Target)
+	{
+		return false;
+	}
+	// Level geometry only (same rules as the ground / wall traces): enemies never block the view.
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillLineOfSight), false);
+	FCollisionResponseParams Responses;
+	const ECollisionChannel Channel = GetWorldTraceSettings(Params, Responses);
+	Params.AddIgnoredActor(Target);
+	return !World->LineTraceSingleByChannel(Hit, From, Target->GetActorLocation(), Channel, Params, Responses);
+}
+
+bool USkillBase::TeleportBehindTarget(AActor* Target)
+{
+	ACharacter* Character = GetOwningCharacter();
+	UWorld* World = GetWorld();
+	if (!Character || !Target || !World)
+	{
+		return false;
+	}
+
+	const FVector TargetLocation = Target->GetActorLocation();
+	float TargetRadius = 0.f;
+	float TargetHalfHeight = 0.f;
+	Target->GetSimpleCollisionCylinder(TargetRadius, TargetHalfHeight);
+	const float MyRadius = Character->GetSimpleCollisionRadius();
+	const float MyHalfHeight = Character->GetSimpleCollisionHalfHeight();
+
+	// "Behind" = opposite the way the enemy faces (fallback: the far side from the player).
+	FVector Back = -Target->GetActorForwardVector().GetSafeNormal2D();
+	if (Back.IsNearlyZero())
+	{
+		Back = (TargetLocation - Character->GetActorLocation()).GetSafeNormal2D();
+	}
+	const float Distance = TargetRadius + MyRadius + 30.f;
+	const float FeetZ = TargetLocation.Z - TargetHalfHeight + MyHalfHeight + 2.f;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillTeleportBehind), false);
+	FCollisionResponseParams Responses;
+	const ECollisionChannel Channel = GetWorldTraceSettings(Params, Responses);
+	Params.AddIgnoredActor(Target);
+
+	for (const float Angle : { 0.f, 45.f, -45.f, 90.f, -90.f, 180.f })
+	{
+		FVector Spot = TargetLocation + Back.RotateAngleAxis(Angle, FVector::UpVector) * Distance;
+		Spot.Z = FeetZ;
+
+		// Never through a wall: the spot must be reachable from the enemy in a straight line.
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, TargetLocation, Spot, Channel, Params, Responses))
+		{
+			continue;
+		}
+
+		const FRotator Facing(0.f, (TargetLocation - Spot).Rotation().Yaw, 0.f);
+		if (Character->TeleportTo(Spot, Facing)) // checks there is room for the capsule
+		{
+			if (AController* Controller = Character->GetController())
+			{
+				Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Facing.Yaw, 0.f));
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+AActor* USkillBase::FindNearestVisibleEnemy(FVector Origin, float Range, const TArray<AActor*>& Exclude) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || Range <= 0.f)
+	{
+		return nullptr;
+	}
+
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillFindNearestEnemy), false);
+	IgnoreOwnerAndGear(Params);
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Range), Params);
+
+	// Closest first, then the first one that can actually be seen.
+	TArray<TPair<float, AActor*>> Candidates;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Actor = Overlap.GetActor();
+		if (!IsValidEnemy(Actor) || Exclude.Contains(Actor)
+			|| Candidates.ContainsByPredicate([Actor](const TPair<float, AActor*>& C) { return C.Value == Actor; }))
+		{
+			continue;
+		}
+		Candidates.Emplace(FVector::DistSquared(Origin, Actor->GetActorLocation()), Actor);
+	}
+	Candidates.Sort([](const TPair<float, AActor*>& A, const TPair<float, AActor*>& B) { return A.Key < B.Key; });
+
+	for (const TPair<float, AActor*>& Candidate : Candidates)
+	{
+		if (HasLineOfSight(Origin, Candidate.Value))
+		{
+			return Candidate.Value;
+		}
+	}
+	return nullptr;
 }
 
 FVector USkillBase::ComputeAimLocation() const

@@ -348,7 +348,7 @@ struct FSkillDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Tuning")
 	bool bCanCrit = true;
 
-	/** Skill-specific value. Marked Dagger: 0.2 = marked enemy takes +20% damage. Reckoning: 0.5 = detonates 50% of stored damage. Volley: 0.2 = 20% slow. Rain of Arrows: 0.15 = 15% slow inside. */
+	/** Skill-specific value (see each skill's header). Marked Dagger: 0.2 = marked enemy takes +20% damage. Reckoning: 0.5 = detonates 50% of stored damage. (Volley / Rain of Arrows slows now use the standard Slow from DT_StatusEffectsCPP.) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Tuning")
 	float Magnitude = 0.f;
 
@@ -386,6 +386,20 @@ struct FSkillDefinition : public FTableRowBase
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Aim")
 	bool bHoldToAim = false;
+
+	/**
+	 * Fraction of CURRENT health paid when the skill is cast (0.05 = 5%). Never kills: it stops at 1 HP.
+	 * Paid by the Skill Component before the skill runs (Dark Knight: Blood Rush, Blood Cleave).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Cost", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float HealthCost = 0.f;
+
+	/**
+	 * Fraction of MAX health healed for every enemy this skill damages (0.05 = 5%). Applied in Apply Skill Damage,
+	 * so it works for any skill that deals damage through it. Weaken (healing reduction) lowers it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Tuning", meta = (ClampMin = "0.0"))
+	float HealPerHit = 0.f;
 };
 
 /**

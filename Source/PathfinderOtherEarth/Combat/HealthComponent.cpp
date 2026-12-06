@@ -22,6 +22,13 @@ namespace
 		const USkillComponent* Skills = Owner ? Owner->FindComponentByClass<USkillComponent>() : nullptr;
 		return Skills && Skills->IsInvincible();
 	}
+
+	/** True while the owner's skill component has State.Undying (Last Rites): health can't go below 1. */
+	bool IsSkillUndying(const AActor* Owner)
+	{
+		const USkillComponent* Skills = Owner ? Owner->FindComponentByClass<USkillComponent>() : nullptr;
+		return Skills && Skills->HasStateTag(TAG_State_Undying);
+	}
 }
 
 UHealthComponent::UHealthComponent()
@@ -151,6 +158,26 @@ void UHealthComponent::RestoreCurrentHealth(float NewCurrentHealth)
 	BroadcastHealthChanged();
 }
 
+float UHealthComponent::SpendHealth(float Amount)
+{
+	if (bIsDead || Amount <= 0.f || !bHealthInitialized)
+	{
+		return CurrentHealth;
+	}
+	// A cost never kills: stop at 1 HP (or keep what's left if already below 1).
+	const float Floor = FMath::Min(1.f, CurrentHealth);
+	CurrentHealth = FMath::Max(CurrentHealth - Amount, Floor);
+
+	if (PathfinderDamageDebug::IsEnabled())
+	{
+		PathfinderDamageDebug::Print(FString::Printf(TEXT("[Cost] %s paid %.1f health (now %.1f)"),
+			*GetNameSafe(GetOwner()), Amount, CurrentHealth), FColor::Red);
+	}
+
+	BroadcastHealthChanged();
+	return CurrentHealth;
+}
+
 void UHealthComponent::SetInvincible(bool bNewInvincible)
 {
 	bIsInvincible = bNewInvincible;
@@ -164,8 +191,7 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 {
 	FinalDamage = 0.f;
 
-	// Skill i-frames (dash) live on the skill component as State.Invincible.
-	if (bIsDead || IsInvincible() || IsSkillInvincible(GetOwner()) || DamageInfo.Amount <= 0.f)
+	if (bIsDead || DamageInfo.Amount <= 0.f)
 	{
 		return false;
 	}
@@ -177,7 +203,17 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	// Armor Break lowers Defense first (Get Effective Defense).
 	const float SafeDefense = FMath::Max(GetEffectiveDefense(), 0.f);
 	const float DefenseFactor = 100.f / (SafeDefense + 100.f);
-	FinalDamage = DamageInfo.Amount * TakenMultiplier * DefenseFactor;
+	const float WouldBeDamage = DamageInfo.Amount * TakenMultiplier * DefenseFactor;
+
+	// Invincible (manual / revive window, or skill i-frames: State.Invincible, Divine Shield): no damage,
+	// but report what the hit would have done (Divine Shield stores it).
+	if (IsInvincible() || IsSkillInvincible(GetOwner()))
+	{
+		OnDamageBlocked.Broadcast(DamageInfo, WouldBeDamage);
+		return false;
+	}
+
+	FinalDamage = WouldBeDamage;
 
 	if (PathfinderDamageDebug::IsEnabled())
 	{
@@ -191,7 +227,22 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	// Never below 0, so health bars and run-state saves don't see negative health.
 	CurrentHealth = FMath::Max(CurrentHealth - FinalDamage, 0.f);
 
+	// Last Rites: can't drop below 1 HP while it lasts.
+	if (CurrentHealth <= 0.f && IsSkillUndying(GetOwner()))
+	{
+		CurrentHealth = FMath::Min(1.f, MaxHealth);
+	}
+
 	OnDamaged.Broadcast(DamageInfo, FinalDamage);
+
+	// Tell the attacker it dealt damage (lifesteal).
+	if (FinalDamage > 0.f && DamageInfo.Instigator)
+	{
+		if (UHealthComponent* Attacker = FindHealthComponent(DamageInfo.Instigator); Attacker && Attacker != this)
+		{
+			Attacker->OnDealtDamage.Broadcast(GetOwner(), DamageInfo, FinalDamage);
+		}
+	}
 
 	// Lethal hit: try Death Defiance before dying.
 	if (CurrentHealth <= 0.f && TryDeathDefiance())

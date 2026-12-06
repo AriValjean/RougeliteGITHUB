@@ -2,7 +2,8 @@
 // Reusable flying projectile for skills (thrown daggers, bolts, magic missiles...).
 // No gravity by default, flies straight, hits the first ENEMY it overlaps (anything with a
 // Health Component that the player doesn't control), stops on walls, and despawns after its range.
-// Pierce Targets: keeps flying through enemies and hits each one once (Arcane Bolt).
+// Pierce Targets: keeps flying through enemies and hits each one once (Arcane Bolt, Hollow Purple).
+// Set Pass Through Walls: walls and floors don't stop it either (Hollow Purple).
 // The skill that spawned it listens to On Projectile Hit Target and decides what the hit does.
 //
 // Make a Blueprint child per look (e.g. BP_SkillProjectile_Dagger) and set the Mesh there.
@@ -40,6 +41,10 @@ public:
 	/** Size of the hit sphere (default 12 cm). Call before Launch. */
 	UFUNCTION(BlueprintCallable, Category = "Projectile")
 	void SetHitRadius(float Radius);
+
+	/** True = walls, floors and props don't stop it (only enemies are hit). Call before Launch. */
+	UFUNCTION(BlueprintCallable, Category = "Projectile")
+	void SetPassThroughWalls(bool bPassThrough);
 
 	/** Fired when the projectile hits an enemy. Normal: once, right before it is destroyed. Pierce: once per enemy. */
 	UPROPERTY(BlueprintAssignable, Category = "Projectile")

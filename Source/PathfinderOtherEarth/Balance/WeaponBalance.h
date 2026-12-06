@@ -8,7 +8,12 @@
 // in its FWeaponData with the balance row. A weapon with no balance row keeps the numbers in DT_WeaponDataCPP,
 // so new weapons work before they are balanced.
 //
-// Set the table in Project Settings -> Game -> Balance.
+// DAMAGE VARIANCE: every weapon hit and skill hit is multiplied by Roll Damage Variance (e.g. 0.9 - 1.1 with
+// +-10%). Several rolls are averaged so most hits land near the middle. The range is symmetric, so the AVERAGE
+// damage (and the balance sheet's DPS math) doesn't change. Applied once per hit, before the crit multiplier
+// and the target's Defense (AWeaponBase::ComputeHitDamage, USkillBase::ComputeSkillDamage).
+//
+// Set the table and the variance in Project Settings -> Game -> Balance.
 //
 // Drop into: Source/PathfinderOtherEarth/Balance/WeaponBalance.h
 
@@ -66,6 +71,22 @@ public:
 	/** DT_WeaponBalanceCPP (row type Weapon Balance Row). Empty = every weapon uses DT_WeaponDataCPP's numbers. */
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons", meta = (RequiredAssetDataTags = "RowStructure=/Script/PathfinderOtherEarth.WeaponBalanceRow"))
 	TSoftObjectPtr<UDataTable> WeaponBalanceTable;
+
+	/**
+	 * Every weapon and skill hit deals between (1 - this) and (1 + this) of its damage.
+	 * 0.1 = +-10% (90% - 110%). 0 = fixed damage, no variance.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Damage", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float DamageVariance = 0.1f;
+
+	/**
+	 * How many random rolls are averaged for each hit.
+	 *   1 = every value in the range is equally likely
+	 *   2 = most hits land near the middle, extremes are rare (recommended)
+	 *   3+ = even tighter around the middle
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Damage", meta = (ClampMin = "1", ClampMax = "5"))
+	int32 DamageVarianceRolls = 2;
 };
 
 UCLASS()
@@ -84,4 +105,12 @@ public:
 
 	/** C++ version: changes Data in place. Returns true if a balance row was applied. */
 	static bool ApplyWeaponBalance(FName WeaponRowName, FWeaponData& Data);
+
+	/**
+	 * A random damage multiplier around 1 (0.9 - 1.1 with +-10% variance), weighted toward the middle.
+	 * Weapon and skill damage already use it; call it yourself only for new damage sources that don't go
+	 * through Compute Hit Damage / Compute Skill Damage. Not pure on purpose: it rolls a random number.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Balance|Damage", meta = (ReturnDisplayName = "Multiplier"))
+	static float RollDamageVariance();
 };

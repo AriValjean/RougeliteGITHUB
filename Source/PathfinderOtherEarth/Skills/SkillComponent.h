@@ -299,9 +299,17 @@ public:
 	/** Internal (Skill Base): a skill hit just crit. Broadcasts On Skill Crit. */
 	void NotifySkillCrit(ESkillSlot Slot) { OnSkillCrit.Broadcast(Slot); }
 
-	/** Refills every charge right away (a skill that fizzled refunds itself; later: reset-cooldown accessories). */
+	/** Refills EVERY charge right away (reset-cooldown effects, e.g. a future accessory). Not for refunding a failed cast: use Refund Charge. */
 	UFUNCTION(BlueprintCallable, Category = "Skills")
 	void ResetCooldown(ESkillSlot Slot);
+
+	/**
+	 * Gives back the ONE charge a cast spent (the cast fizzled or was cancelled, e.g. Blink with no room,
+	 * Hollow Purple cancelled). Other charges and the refill in progress are left alone; if this fills the
+	 * slot, the refill stops. Also clears the Charge Recast Delay so the skill can be retried right away.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Skills|Charges")
+	void RefundCharge(ESkillSlot Slot);
 
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	bool IsAnySkillActive() const;

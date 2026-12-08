@@ -189,12 +189,18 @@ void USkill_Blink::ActivateSkill_Implementation()
 
 void USkill_Blink::Fizzle()
 {
-	if (OwningComponent)
-	{
-		OwningComponent->ResetCooldown(GetSlot());
-	}
+	// Hold a local pointer: EndSkill runs the ended bookkeeping (Charge Recast Delay) on the component.
+	USkillComponent* Component = OwningComponent;
 	OnBlinkFailed();
 	EndSkill();
+
+	// Give back only the charge this blink spent (ResetCooldown refilled EVERY charge, so with
+	// 2 dash charges a fizzle was a free full refill). Done after EndSkill so the recast delay it
+	// sets is cleared again: a failed blink can be retried right away.
+	if (Component)
+	{
+		Component->RefundCharge(GetSlot());
+	}
 }
 
 void USkill_Blink::EndInvincibility()

@@ -856,6 +856,7 @@ void USkillComponent::ReduceCooldown(ESkillSlot Slot, float Seconds)
 void USkillComponent::ResetCooldown(ESkillSlot Slot)
 {
 	// Every charge back, nothing refilling: Get Cooldown Remaining returns 0 from now on.
+	// (To give back only the charge a failed cast spent, use RefundCharge.)
 	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
 	if (!Equipped)
 	{
@@ -868,6 +869,32 @@ void USkillComponent::ResetCooldown(ESkillSlot Slot)
 	Equipped->RechargeEndTime = 0.0;
 	Equipped->RecastReadyTime = 0.0;
 	Equipped->Charges = Equipped->MaxCharges;
+	BroadcastCharges(Slot, *Equipped);
+}
+
+void USkillComponent::RefundCharge(ESkillSlot Slot)
+{
+	// Only the charge this cast spent comes back (ResetCooldown would refill every charge: a free refill exploit).
+	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
+	if (!Equipped)
+	{
+		return;
+	}
+	Equipped->Charges = FMath::Min(Equipped->Charges + 1, Equipped->MaxCharges);
+
+	// Failed casts don't make you wait out the Charge Recast Delay.
+	Equipped->RecastReadyTime = 0.0;
+
+	// Full again: nothing left to refill, so stop the timer (Get Cooldown Remaining returns 0).
+	// Not full: the refill already in progress keeps going untouched.
+	if (Equipped->Charges >= Equipped->MaxCharges && Equipped->RechargeEndTime > 0.0)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(Equipped->RechargeTimer);
+		}
+		Equipped->RechargeEndTime = 0.0;
+	}
 	BroadcastCharges(Slot, *Equipped);
 }
 

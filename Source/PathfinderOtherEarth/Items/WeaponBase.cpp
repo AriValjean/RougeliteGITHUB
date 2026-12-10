@@ -59,6 +59,12 @@ AWeaponBase* AWeaponBase::FindWeaponOn(const AActor* Character)
 	return nullptr;
 }
 
+void AWeaponBase::BeginPlay()
+{
+	Super::BeginPlay();
+	LinkClassAnimLayers();
+}
+
 void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (UAnimInstance* Anim = BoundAnimInstance.Get())
@@ -68,8 +74,157 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FireBufferTimer);
+		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
+	}
+
+	// Take this class's idle / run layers back out (unless the next weapon already brought the same ones).
+	if (LinkedAnimLayerClass && !IsLayerClassUsedByOtherWeapon())
+	{
+		if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+		{
+			if (USkeletalMeshComponent* Mesh = Character->GetMesh())
+			{
+				Mesh->UnlinkAnimClassLayers(LinkedAnimLayerClass);
+			}
+		}
 	}
 	Super::EndPlay(EndPlayReason);
+}
+
+// ----------------------------------------------------------------------
+// Class animation layers + auto-holster
+// ----------------------------------------------------------------------
+
+void AWeaponBase::LinkClassAnimLayers()
+{
+	if (!LinkedAnimLayerClass)
+	{
+		return;
+	}
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	if (!Mesh)
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: no owning character mesh, can't link %s."), *GetName(), *GetNameSafe(LinkedAnimLayerClass));
+		return;
+	}
+	Mesh->LinkAnimClassLayers(LinkedAnimLayerClass);
+}
+
+bool AWeaponBase::IsLayerClassUsedByOtherWeapon() const
+{
+	const AActor* OwnerActor = GetOwner();
+	if (!OwnerActor)
+	{
+		return false;
+	}
+	TArray<AActor*> Candidates;
+	OwnerActor->GetAttachedActors(Candidates, true, true);
+	for (AActor* Child : OwnerActor->Children)
+	{
+		Candidates.AddUnique(Child);
+	}
+	for (const AActor* Actor : Candidates)
+	{
+		const AWeaponBase* Other = Cast<AWeaponBase>(Actor);
+		if (Other && Other != this && !Other->IsActorBeingDestroyed() && Other->LinkedAnimLayerClass == LinkedAnimLayerClass)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AWeaponBase::RestartAutoHolsterTimer()
+{
+	CancelAutoHolster();
+	UWorld* World = GetWorld();
+	if (World && AutoHolsterDelay > 0.f)
+	{
+		World->GetTimerManager().SetTimer(AutoHolsterTimer, this, &AWeaponBase::TryAutoHolster, AutoHolsterDelay, false);
+	}
+}
+
+void AWeaponBase::CancelAutoHolster()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
+	}
+	if (bHolsterPending)
+	{
+		bHolsterPending = false;
+		// Stop the put-away if it is still playing (an attack usually replaces it anyway).
+		UAnimInstance* Anim = GetOwnerAnimInstance();
+		if (Anim && HolsterMontage && Anim->Montage_IsPlaying(HolsterMontage))
+		{
+			Anim->Montage_Stop(0.1f, HolsterMontage);
+		}
+	}
+}
+
+void AWeaponBase::PutAwayWeapon()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AutoHolsterTimer); // no second put-away later
+	}
+	TryAutoHolster();
+}
+
+void AWeaponBase::TryAutoHolster()
+{
+	if (!bIsDrawn || bHolsterPending)
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	UAnimInstance* Anim = GetOwnerAnimInstance();
+
+	// Never cut into another montage (attack, dodge, skill): try again shortly.
+	if (bMeleeBusy || (Anim && Anim->IsAnyMontagePlaying()))
+	{
+		if (World)
+		{
+			World->GetTimerManager().SetTimer(AutoHolsterTimer, this, &AWeaponBase::TryAutoHolster, 0.5f, false);
+		}
+		return;
+	}
+
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	if (!HolsterMontage || !Character || !Anim || Character->PlayAnimMontage(HolsterMontage) <= 0.f)
+	{
+		Holster(); // no put-away animation: holster instantly
+		return;
+	}
+
+	bHolsterPending = true;
+	FOnMontageBlendingOutStarted BlendingOut;
+	BlendingOut.BindUObject(this, &AWeaponBase::OnHolsterMontageBlendingOut);
+	Anim->Montage_SetBlendingOutDelegate(BlendingOut, HolsterMontage);
+}
+
+void AWeaponBase::NotifyHolsterPoint()
+{
+	if (bHolsterPending)
+	{
+		bHolsterPending = false;
+		Holster();
+	}
+}
+
+void AWeaponBase::OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
+{
+	if (Montage != HolsterMontage || !bHolsterPending)
+	{
+		return;
+	}
+	bHolsterPending = false;
+	// Finished without a Holster Weapon notify: put the weapon away now. Interrupted (attack): keep it drawn.
+	if (!bInterrupted)
+	{
+		Holster();
+	}
 }
 
 // ----------------------------------------------------------------------
@@ -83,9 +238,12 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	RangedShotsPerSecond = FMath::Max(0.f, InRangedSlot.AttackSpeed);
 	MeleeSpeedMultiplier = InMeleeSlot.AttackSpeed > 0.f ? InMeleeSlot.AttackSpeed : 1.f;
 	MeleeComboCount = FMath::Max(1, InMeleeSlot.ComboCount);
+	RangedComboCount = FMath::Max(1, InRangedSlot.ComboCount);
 	RangedDamage = InRangedSlot.Damage;
 	MeleeDamage = InMeleeSlot.Damage;
 	MeleeComboIndex = 0;
+	RangedComboIndex = 0;
+	LastRangedFireTime = -1.0;
 
 	RangedDrawSocket = InRangedSlot.DrawSocket;
 	RangedHolsterSocket = InRangedSlot.HolsterSocket;
@@ -111,6 +269,11 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 		UE_LOG(LogWeaponBase, Warning, TEXT("%s: melee Combo Count is %d but the melee slot has %d Attack Montages. Make them match."),
 			*GetName(), MeleeComboCount, MeleeMontages.Num());
 	}
+	if (RangedMontages.Num() > 1 && RangedMontages.Num() != RangedComboCount)
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: ranged Combo Count is %d but the ranged slot has %d Attack Montages. Make them match."),
+			*GetName(), RangedComboCount, RangedMontages.Num());
+	}
 }
 
 UAnimMontage* AWeaponBase::GetAttackMontage(bool bMelee) const
@@ -122,7 +285,7 @@ UAnimMontage* AWeaponBase::GetAttackMontage(bool bMelee) const
 			*GetName(), bMelee ? TEXT("melee") : TEXT("ranged"), bMelee ? TEXT("Melee") : TEXT("Ranged"));
 		return nullptr;
 	}
-	const int32 Index = bMelee ? FMath::Clamp(MeleeComboIndex, 0, Montages.Num() - 1) : 0;
+	const int32 Index = FMath::Clamp(bMelee ? MeleeComboIndex : RangedComboIndex, 0, Montages.Num() - 1);
 	return Montages[Index];
 }
 
@@ -504,7 +667,16 @@ void AWeaponBase::PerformFire()
 		FireRateMultiplier = Skills->GetWeaponEmpowerment().FireRateMultiplier;
 	}
 	const float ShotsPerSecond = RangedShotsPerSecond * GetAttackSpeedMultiplier() * FireRateMultiplier;
-	RangedReadyTime = ShotsPerSecond > 0.f ? Now + 1.0 / ShotsPerSecond : Now;
+	const double ShotInterval = ShotsPerSecond > 0.f ? 1.0 / ShotsPerSecond : 0.0;
+	RangedReadyTime = Now + ShotInterval;
+
+	// Ranged combo (visual cycle): next shot's montage if the player kept firing, otherwise back to shot 1.
+	const bool bKeptFiring = RangedComboCount > 1 && LastRangedFireTime >= 0.0
+		&& (Now - LastRangedFireTime) <= ShotInterval + RangedComboResetTime;
+	RangedComboIndex = bKeptFiring ? (RangedComboIndex + 1) % RangedComboCount : 0;
+	LastRangedFireTime = Now;
+
+	RestartAutoHolsterTimer(); // back in combat: put-away happens Auto Holster Delay after the last attack
 
 	if (bOneWeaponInHand)
 	{
@@ -580,6 +752,7 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 	bWindowSeenThisSwing = false;
 	bMeleeBusy = true;
 	BindAnimEvents();
+	RestartAutoHolsterTimer();
 
 	if (bOneWeaponInHand)
 	{

@@ -35,6 +35,21 @@
 //
 // RANGED (left click) = fire rate: the Ranged slot's Attack Speed = shots per second (x the Attack Speed
 //   stat). Clicks slightly early are buffered. 0 = no limit. Input goes through Try Fire.
+//   Ranged combo (visual cycle): each shot plays the ranged slot's next Attack Montage (shot 1 -> 2 -> 3 -> 1),
+//   Combo Count = how many. Damage and fire rate don't change per shot. The cycle resets to shot 1 when the
+//   player stops firing for longer than one shot interval + Ranged Combo Reset Time. Fire picks its montage
+//   with Get Attack Montage (false) or Get Ranged Combo Index. The shot itself still fires instantly.
+//   Bow montages should use the upper-body slot so the legs keep walking / running.
+//
+// CLASS ANIMATION LAYERS: Linked Anim Layer Class (Class Defaults, e.g. ABP_Ranger_Layers) is linked into the
+//   owner's anim BP when this weapon spawns and unlinked when it is destroyed, so each class weapon brings its own
+//   idle / run (ALI_ClassLocomotion). Empty = the main anim BP's default layers.
+//
+// AUTO-HOLSTER (combat -> relaxed): Auto Holster Delay seconds after the last attack, Holster Montage plays (put it on
+//   the UpperBody slot so it works while running) and the weapons go to their holster sockets at the montage's
+//   "Holster Weapon" notify (AnimNotify_HolsterWeapon), or when it finishes if it has none. Attacking cancels it.
+//   It waits while any other montage plays (attacks, dodges, skills). No Holster Montage = holster instantly.
+//   Auto Holster Delay 0 = never auto-holster. Put Away Weapon does the same on demand (sprint start).
 //
 // HITS: every weapon hit should go through Apply Weapon Hit (melee trace, hitscan) or the Weapon Projectile
 //   (projectiles), so the shared rules run in one place: damage + crit, slot knockback, the skill component's
@@ -58,6 +73,7 @@ class ACharacter;
 class UAnimInstance;
 class UStaticMesh;
 class USkillComponent;
+class UAnimMontage;
 
 UCLASS(Abstract, Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
@@ -97,7 +113,7 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
 	void Holster();
 
-	/** Primary attack (left click): the Ranged slot. Input calls Try Fire, not this. */
+	/** Primary attack (left click): the Ranged slot. Input calls Try Fire, not this. Play the montage for Get Ranged Combo Index. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
 	void Fire();
 
@@ -158,6 +174,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	int32 GetMeleeComboIndex() const { return MeleeComboIndex; }
 
+	/** Which shot of the ranged cycle is playing: 0 = first. Get Attack Montage (false) already uses it. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	int32 GetRangedComboIndex() const { return RangedComboIndex; }
+
 	/** True while a melee swing montage is playing. */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	bool IsMeleeBusy() const { return bMeleeBusy; }
@@ -176,7 +196,7 @@ public:
 
 	/**
 	 * The attack montage to play right now, already loaded on equip by Set Attack Slots.
-	 *   Ranged: the ranged slot's first Attack Montage.
+	 *   Ranged: the ranged slot's Attack Montage for the current shot of the cycle (Get Ranged Combo Index).
 	 *   Melee:  the melee slot's Attack Montage for the current combo swing (Get Melee Combo Index).
 	 * Plug straight into Play Anim Montage. Returns None (and logs a warning) if the row has no montage.
 	 */
@@ -198,6 +218,26 @@ public:
 	/** World point under the crosshair (camera trace up to Range, ignoring the player and their weapons). */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	FVector GetCrosshairAimPoint(float Range = 10000.f) const;
+
+	/** Links Linked Anim Layer Class into the owner's anim BP again (e.g. after the owner's anim BP was replaced). */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
+	void LinkClassAnimLayers();
+
+	/** Internal (AnimNotify_HolsterWeapon): the put-away montage reached the frame where the weapon goes on the back. */
+	void NotifyHolsterPoint();
+
+	/**
+	 * Puts the weapon away WITH the Holster Montage (e.g. when sprinting starts), exactly like the auto-holster:
+	 * the montage plays on the UpperBody slot and the weapon snaps to its holster sockets at the Holster Weapon notify.
+	 * Does nothing if the weapon is already away or a put-away is already playing. If an attack / dodge / skill
+	 * montage is playing it waits for it to finish first. No Holster Montage = holsters instantly.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
+	void PutAwayWeapon();
+
+	/** Starts the auto-holster countdown again (attacks call this). */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
+	void RestartAutoHolsterTimer();
 
 	/** Internal (Combo Window notify state). */
 	void OpenComboWindow();
@@ -250,6 +290,7 @@ public:
 	void OnWeaponHitLanded(AActor* HitActor, float FinalDamage, bool bWasCritical, bool bMeleeHit);
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Default: each slot mesh snaps to its slot's Draw Socket. */
@@ -267,9 +308,31 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Visuals")
 	bool bOneWeaponInHand = false;
 
+	/**
+	 * This class's idle / run layers (a child of ABP_ClassLayersBase, e.g. ABP_Ranger_Layers), linked into the
+	 * owner's anim BP while this weapon is equipped. None = the main anim BP's default layers.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation")
+	TSubclassOf<UAnimInstance> LinkedAnimLayerClass;
+
+	/** Put-away animation played on auto-holster (UpperBody slot). Add a "Holster Weapon" notify where the weapon reaches the back. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation")
+	TObjectPtr<UAnimMontage> HolsterMontage;
+
+	/** Seconds after the last attack before the weapon is put away. 0 = never. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation", meta = (ClampMin = "0.0", Units = "s"))
+	float AutoHolsterDelay = 4.f;
+
 	/** Ranged: a click this many seconds before the next shot is allowed still counts. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
 	float FireInputBuffer = 0.15f;
+
+	/**
+	 * Ranged combo: the shot cycle resets to shot 1 when the player stops firing for longer than one shot
+	 * interval + this many seconds (so slow weapons don't reset on every shot).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
+	float RangedComboResetTime = 1.f;
 
 	/** Melee: buffer clicks made during a swing so they chain when the combo window opens. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack")
@@ -337,6 +400,11 @@ private:
 	double RangedReadyTime = 0.0;
 	FTimerHandle FireBufferTimer;
 
+	/** Ranged shot cycle (visual combo). Last Ranged Fire Time < 0 = no shot fired yet. */
+	int32 RangedComboCount = 1;
+	int32 RangedComboIndex = 0;
+	double LastRangedFireTime = -1.0;
+
 	// Melee
 	void StartSwing(bool bContinueCombo);
 	void StartQueuedSwingNextTick(bool bContinueCombo);
@@ -361,6 +429,16 @@ private:
 	float MeleeDamage = 0.f;
 
 	void NotifySkillsOfAttack(bool bMelee);
+
+	// Auto-holster
+	void TryAutoHolster();
+	void CancelAutoHolster();
+	void OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
+	FTimerHandle AutoHolsterTimer;
+	bool bHolsterPending = false;
+
+	/** True if another weapon on the owner uses the same layer class (so this one must not unlink it). */
+	bool IsLayerClassUsedByOtherWeapon() const;
 
 	/** The owner's skill component (None for weapons without one). */
 	USkillComponent* GetOwnerSkills() const;

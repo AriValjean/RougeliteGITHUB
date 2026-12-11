@@ -1,6 +1,9 @@
 // AnimNotifyState_CancelWindow.cpp
+// Drop into: Source/PathfinderOtherEarth/Skills/AnimNotifyState_CancelWindow.cpp
 
 #include "AnimNotifyState_CancelWindow.h"
+
+#include "Combat/InputBufferComponent.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -17,6 +20,29 @@ UAnimNotifyState_CancelWindow::UAnimNotifyState_CancelWindow()
 FString UAnimNotifyState_CancelWindow::GetNotifyName_Implementation() const
 {
 	return TEXT("Cancel Window");
+}
+
+void UAnimNotifyState_CancelWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
+	float TotalDuration, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
+
+	// Tell the Input Buffer which actions may cut this montage short (the editor preview has none).
+	if (UInputBufferComponent* Buffer = UInputBufferComponent::FindInputBuffer(MeshComp ? MeshComp->GetOwner() : nullptr))
+	{
+		Buffer->OpenCancelWindow(Cast<UAnimMontage>(Animation), bAllowAttacks, bAllowDash);
+	}
+}
+
+void UAnimNotifyState_CancelWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
+	const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyEnd(MeshComp, Animation, EventReference);
+
+	if (UInputBufferComponent* Buffer = UInputBufferComponent::FindInputBuffer(MeshComp ? MeshComp->GetOwner() : nullptr))
+	{
+		Buffer->CloseCancelWindow(Cast<UAnimMontage>(Animation));
+	}
 }
 
 void UAnimNotifyState_CancelWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,

@@ -24,6 +24,10 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "NiagaraComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/OverlapResult.h"
+#include "DrawDebugHelpers.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponBase, Log, All);
 
@@ -80,6 +84,12 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		World->GetTimerManager().ClearTimer(FireBufferTimer);
 		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
 	}
+	if (UWorld* LungeWorld = GetWorld())
+	{
+		LungeWorld->GetTimerManager().ClearTimer(LungeOrientTimer);
+		LungeWorld->GetTimerManager().ClearTimer(LungeTickTimer);
+	}
+	RestoreOrientAfterLunge();
 	EndWeaponTrail();
 
 	// Take this class's idle / run layers back out (unless the next weapon already brought the same ones).
@@ -773,6 +783,9 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 
 	// The Blueprint plays the montage inside Swing. The previous swing's montage blending out because of
 	// it is expected, so ignore that event while starting.
+	// Soft lock: face the best enemy in front and lunge toward it before the swing plays.
+	ApplyMeleeMagnetism();
+
 	bStartingSwing = true;
 	Swing();
 	bStartingSwing = false;
@@ -1038,6 +1051,225 @@ void AWeaponBase::HandleHitLanded(AActor* Target, float FinalDamage, bool bIsCri
 	}
 
 	OnWeaponHitLanded(Target, FinalDamage, bIsCritical, bMelee);
+}
+
+// ----------------------------------------------------------------------
+// Melee magnetism (soft lock)
+// ----------------------------------------------------------------------
+
+AActor* AWeaponBase::FindMeleeMagnetismTarget() const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UWorld* World = GetWorld();
+	if (!Character || !World || MagnetismRange <= 0.f)
+	{
+		return nullptr;
+	}
+
+	// The cone points where the player steers; standing still, where the camera looks (the crosshair).
+	FVector AimDir = Character->GetLastMovementInputVector().GetSafeNormal2D();
+	if (AimDir.IsNearlyZero())
+	{
+		FVector ViewLocation;
+		FRotator ViewRotation;
+		Character->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+		if (const APlayerController* PC = Cast<APlayerController>(Character->GetController()))
+		{
+			PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+		}
+		AimDir = ViewRotation.Vector().GetSafeNormal2D();
+	}
+	if (AimDir.IsNearlyZero())
+	{
+		AimDir = Character->GetActorForwardVector().GetSafeNormal2D();
+	}
+
+	const FVector Origin = Character->GetActorLocation();
+	FCollisionObjectQueryParams Pawns(ECC_Pawn);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MeleeMagnetism), false);
+	Params.AddIgnoredActor(Character);
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, Pawns, FCollisionShape::MakeSphere(MagnetismRange), Params);
+
+	const float CosCone = FMath::Cos(FMath::DegreesToRadians(MagnetismConeAngle));
+	AActor* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	TSet<AActor*> Checked;
+
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Candidate = Overlap.GetActor();
+		if (!Candidate || Checked.Contains(Candidate))
+		{
+			continue;
+		}
+		Checked.Add(Candidate);
+
+		// Living enemies only (never the player or allies controlled by a player).
+		if (const APawn* Pawn = Cast<APawn>(Candidate); Pawn && Pawn->IsPlayerControlled())
+		{
+			continue;
+		}
+		const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Candidate);
+		if (!Health || Health->IsDead())
+		{
+			continue;
+		}
+
+		const FVector ToTarget = (Candidate->GetActorLocation() - Origin);
+		const float Distance = ToTarget.Size2D();
+		const FVector Dir = ToTarget.GetSafeNormal2D();
+		const float Dot = Dir.IsNearlyZero() ? 1.f : FVector::DotProduct(AimDir, Dir);
+		if (Distance > MagnetismRange || Dot < CosCone)
+		{
+			continue;
+		}
+
+		// Not through walls.
+		FHitResult WallHit;
+		FCollisionQueryParams LosParams(SCENE_QUERY_STAT(MeleeMagnetismLOS), false);
+		LosParams.AddIgnoredActor(Character);
+		LosParams.AddIgnoredActor(Candidate);
+		if (World->LineTraceSingleByObjectType(WallHit, Origin, Candidate->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic), LosParams))
+		{
+			continue;
+		}
+
+		// Closer and more centered wins (angle counts as much as distance).
+		const float AngleFraction = (1.f - Dot) / FMath::Max(1.f - CosCone, KINDA_SMALL_NUMBER);
+		const float Score = Distance / MagnetismRange + AngleFraction;
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Best = Candidate;
+		}
+	}
+	return Best;
+}
+
+void AWeaponBase::ApplyMeleeMagnetism()
+{
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (!Character || !Movement)
+	{
+		return;
+	}
+	AActor* Target = bEnableMeleeMagnetism ? FindMeleeMagnetismTarget() : nullptr;
+	if (!Target)
+	{
+		// Nothing to lock onto: swing where the camera looks (replaces the Set Actor Rotation the input graph did).
+		if (bFaceCameraWithoutTarget)
+		{
+			Character->SetActorRotation(FRotator(0.f, Character->GetControlRotation().Yaw, 0.f));
+		}
+		return;
+	}
+
+	const FVector Origin = Character->GetActorLocation();
+	const FVector ToTarget = Target->GetActorLocation() - Origin;
+	const FVector Dir = ToTarget.GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		return;
+	}
+
+	// Face the target right away.
+	Character->SetActorRotation(FRotator(0.f, Dir.Rotation().Yaw, 0.f));
+
+	// Don't let Orient Rotation To Movement turn us away again during the lunge.
+	if (Movement->bOrientRotationToMovement && !bLungeDisabledOrient)
+	{
+		Movement->bOrientRotationToMovement = false;
+		bLungeDisabledOrient = true;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(LungeOrientTimer, this, &AWeaponBase::RestoreOrientAfterLunge,
+			FMath::Max(LungeDuration, 0.05f) + 0.15f, false);
+	}
+
+	// Lunge: stop Lunge Stop Gap short of the target's collision edge, never farther than Max Lunge Distance.
+	float MyRadius = 0.f;
+	float MyHalfHeight = 0.f;
+	Character->GetSimpleCollisionCylinder(MyRadius, MyHalfHeight);
+	float TargetRadius = 0.f;
+	float TargetHalfHeight = 0.f;
+	Target->GetSimpleCollisionCylinder(TargetRadius, TargetHalfHeight);
+
+	const float StopDistance = MyRadius + TargetRadius + LungeStopGap;
+	const float LungeLength = FMath::Min(ToTarget.Size2D() - StopDistance, MaxLungeDistance);
+
+	if (bDebugMeleeMagnetism)
+	{
+		DrawDebugSphere(GetWorld(), Target->GetActorLocation(), TargetRadius + 10.f, 12, FColor::Yellow, false, 2.f);
+		DrawDebugLine(GetWorld(), Origin, Origin + Dir * FMath::Max(LungeLength, 0.f), FColor::Cyan, false, 2.f, 0, 3.f);
+	}
+
+	if (LungeLength <= 5.f || Movement->IsFalling())
+	{
+		return; // already close enough (or in the air): just turn
+	}
+
+	// Move along the path ourselves (eased, capsule sweep each frame): stops at walls and at the enemy, and works
+	// whatever the attack montage does with root motion or movement.
+	if (UWorld* World = GetWorld())
+	{
+		StopLunge();
+		Movement->StopMovementImmediately(); // no leftover run speed carrying us past the target
+		LungeStart = Origin;
+		LungeEnd = Origin + Dir * LungeLength;
+		LungeStartTime = World->GetTimeSeconds();
+		World->GetTimerManager().SetTimer(LungeTickTimer, this, &AWeaponBase::TickLunge, 0.008f, true);
+	}
+}
+
+void AWeaponBase::TickLunge()
+{
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	const UWorld* World = GetWorld();
+	if (!Character || !World || LungeDuration <= 0.f)
+	{
+		StopLunge();
+		return;
+	}
+
+	const float Alpha = FMath::Clamp(static_cast<float>((World->GetTimeSeconds() - LungeStartTime) / LungeDuration), 0.f, 1.f);
+	const float Eased = 1.f - FMath::Square(1.f - Alpha); // fast start, soft stop
+	FVector Desired = FMath::Lerp(LungeStart, LungeEnd, Eased);
+	Desired.Z = Character->GetActorLocation().Z; // keep the current height (floor / slopes)
+
+	FHitResult Hit;
+	Character->SetActorLocation(Desired, /*bSweep*/ true, &Hit);
+	if (Hit.bBlockingHit || Alpha >= 1.f)
+	{
+		StopLunge();
+	}
+}
+
+void AWeaponBase::StopLunge()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LungeTickTimer);
+	}
+}
+
+void AWeaponBase::RestoreOrientAfterLunge()
+{
+	if (!bLungeDisabledOrient)
+	{
+		return;
+	}
+	bLungeDisabledOrient = false;
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->bOrientRotationToMovement = true;
+		}
+	}
 }
 
 FVector AWeaponBase::GetMuzzleLocation() const

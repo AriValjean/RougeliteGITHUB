@@ -187,6 +187,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	bool IsMeleeBusy() const { return bMeleeBusy; }
 
+	/** True while the current swing's Combo Window is open (the next swing or a ranged shot may start now). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	bool IsComboWindowOpen() const { return bComboWindowOpen; }
+
 	/** The slot's base Damage from the data table (before stats and crits). */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	float GetSlotDamage(bool bMelee) const { return bMelee ? MeleeDamage : RangedDamage; }
@@ -373,6 +377,49 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Feel", meta = (ClampMin = "0.0", ClampMax = "0.5", Units = "s"))
 	float DefaultMeleeHitstop = 0.06f;
 
+	// ------------------------------------------------------------------
+	// Melee magnetism (soft lock): each swing turns toward the best enemy in front and lunges a little toward it,
+	// so melee doesn't whiff (Hades, Morbid Metal). Set per class on each class weapon Blueprint.
+	// ------------------------------------------------------------------
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism")
+	bool bEnableMeleeMagnetism = true;
+
+	/** How far away an enemy can be and still be picked (from the player's center). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism", meta = (ClampMin = "0.0", Units = "cm"))
+	float MagnetismRange = 450.f;
+
+	/**
+	 * Half-angle of the cone enemies must be in. The cone points where the player is steering (movement input),
+	 * or where the camera looks when standing still, so the player chooses the target.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism", meta = (ClampMin = "5.0", ClampMax = "180.0", Units = "deg"))
+	float MagnetismConeAngle = 70.f;
+
+	/** Longest lunge toward the target per swing (0 = only turn to face it). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism", meta = (ClampMin = "0.0", Units = "cm"))
+	float MaxLungeDistance = 250.f;
+
+	/** Gap left between the player and the target after the lunge (between their collision edges). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism", meta = (ClampMin = "0.0", Units = "cm"))
+	float LungeStopGap = 40.f;
+
+	/** How long the lunge takes. Short = snappy. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism", meta = (ClampMin = "0.02", ClampMax = "0.5", Units = "s"))
+	float LungeDuration = 0.12f;
+
+	/** No target found (or magnetism off): the swing turns to face where the camera looks. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism")
+	bool bFaceCameraWithoutTarget = true;
+
+	/** Draws the picked target and the lunge for a few seconds (tuning only). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism")
+	bool bDebugMeleeMagnetism = false;
+
+	/** The enemy the next swing would lock onto right now (None if nothing fits). Handy for a target marker later. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Melee Magnetism")
+	AActor* FindMeleeMagnetismTarget() const;
+
 	/** Ranged: a click this many seconds before the next shot is allowed still counts. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
 	float FireInputBuffer = 0.15f;
@@ -495,6 +542,21 @@ private:
 	void CancelAutoHolster();
 	void OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 	FTimerHandle AutoHolsterTimer;
+
+	/** Turns the owner toward the best target and lunges at it (start of each swing). */
+	void ApplyMeleeMagnetism();
+	void RestoreOrientAfterLunge();
+	FTimerHandle LungeOrientTimer;
+	bool bLungeDisabledOrient = false;
+
+	/** The lunge moves the owner directly along a path (capsule sweep each frame), so montage root motion or
+	 *  locked movement during attacks can't cancel it the way they cancel a root motion source. */
+	void TickLunge();
+	void StopLunge();
+	FTimerHandle LungeTickTimer;
+	FVector LungeStart = FVector::ZeroVector;
+	FVector LungeEnd = FVector::ZeroVector;
+	double LungeStartTime = 0.0;
 	bool bHolsterPending = false;
 
 	/** True if another weapon on the owner uses the same layer class (so this one must not unlink it). */

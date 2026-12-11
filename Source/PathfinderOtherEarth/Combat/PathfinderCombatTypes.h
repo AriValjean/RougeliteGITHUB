@@ -11,7 +11,12 @@
 
 class AActor;
 
-/** How the target should react to a hit. Not acted on yet; kept for future hit reactions. */
+/**
+ * How the target should react to a hit (read by the Hit Reaction component on enemies).
+ *   Stagger  : breaks the target's poise right away (guaranteed stagger, unless it's immune to stagger)
+ *   anything else: the normal rules (poise damage, then a flinch if poise holds)
+ * Stun and Knockback are applied through the Status Effect component, not through this value.
+ */
 UENUM(BlueprintType)
 enum class EDamageResponse : uint8
 {
@@ -39,9 +44,28 @@ struct PATHFINDEROTHEREARTH_API FDamageInfo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage", meta = (DisplayName = "Is Critical"))
 	bool bIsCritical = false;
 
-	/** Hit reaction to play on the target (future use). */
+	/** Hit reaction rule for the target (Stagger = guaranteed stagger). See EDamageResponse. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
 	EDamageResponse DamageResponse = EDamageResponse::None;
+
+	/**
+	 * Poise damage this hit deals (weapons fill it from the attack slot's Stagger Power).
+	 * 0 = the target's Default Poise Damage (Hit Reaction component), so skills still build stagger.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage", meta = (ClampMin = "0.0"))
+	float PoiseDamage = 0.f;
+
+	/** Hitstop seconds for this hit (weapons fill it from the attack slot). 0 = no freeze. Read by the target's Hit Feedback component. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage", meta = (ClampMin = "0.0", Units = "s"))
+	float HitstopDuration = 0.f;
+
+	/** Also freeze the attacker (melee hits). Off = only the target freezes (ranged). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	bool bHitstopInstigator = false;
+
+	/** A melee weapon hit (camera shake on hits only fires for melee; ranged shakes only on crits and kills). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	bool bIsMelee = false;
 
 	/** Who dealt the damage (the player character or the enemy). Passed on to On Death as the killer. */
 	UPROPERTY(BlueprintReadWrite, Category = "Damage")

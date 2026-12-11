@@ -92,9 +92,68 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
 	float Knockback = 0.f;
 
+	/**
+	 * Poise damage per hit (enemy Hit Reaction component). When an enemy's poise runs out it staggers.
+	 * Heavy weapons high (greatsword ~40), fast light ones low (bow ~8). 0 = the enemy's Default Poise Damage.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Stagger Power", ClampMin = "0.0"))
+	float StaggerPower = 0.f;
+
+	/**
+	 * Hitstop: seconds the hit freezes the action (needs a Hit Feedback component on the target).
+	 * Melee freezes the attacker and the target; ranged freezes only the target.
+	 * 0 = melee uses the weapon's Default Melee Hitstop (0.06), ranged has none. Heavy hits ~0.1, light ~0.04,
+	 * a ranged "tick" ~0.02. Crits and kills freeze a little longer (target's Hit Feedback settings).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Hitstop", ClampMin = "0.0", ClampMax = "0.5", Units = "s"))
+	float Hitstop = 0.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Attack Sound"))
 	TSoftObjectPtr<USoundBase> AttackSound;
 
+	/**
+	 * Plays on the enemy when this attack hits it (melee swing, hitscan and projectiles). Loaded on equip.
+	 * Best practice: a MetaSound or Sound Cue with a few random variations and slight random pitch, plus a
+	 * Sound Concurrency limit so many hits in one frame (piercing waves) don't stack into one loud blast.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Impact Sound"))
+	TSoftObjectPtr<USoundBase> ImpactSound;
+
+	/** Plays instead of Impact Sound on a critical hit. Empty = Impact Sound. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Critical Impact Sound"))
+	TSoftObjectPtr<USoundBase> CriticalImpactSound;
+
+	/**
+	 * Niagara effect spawned on the enemy where this attack hits (sparks, slash, burst). Loaded on equip,
+	 * spawned from Niagara's component pool, so frequent hits stay cheap. Faces back toward the attacker.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Impact FX"))
+	TSoftObjectPtr<UNiagaraSystem> ImpactFX;
+
+	/** Spawned instead of Impact FX on a critical hit. Empty = Impact FX. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Critical Impact FX"))
+	TSoftObjectPtr<UNiagaraSystem> CriticalImpactFX;
+
+	/** Size of the impact effect (1 = as authored). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Impact FX Scale", ClampMin = "0.05", ClampMax = "10.0"))
+	float ImpactFXScale = 1.f;
+
+	/**
+	 * Trail. Melee: a ribbon on the blade while a "Weapon Trail" notify is active in the swing montage
+	 * (attached to the melee mesh's TrailSocket, or BladeTipSocket). Projectile: follows the projectile in flight
+	 * and fades out where it lands.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Trail FX"))
+	TSoftObjectPtr<UNiagaraSystem> TrailFX;
+
+	/**
+	 * Hitscan only: a beam / streak from the muzzle to where the shot landed, every shot. Spawned at the muzzle
+	 * facing the end point; the Niagara user parameter "BeamEnd" (Vector) is set to the end point for beam effects.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Tracer FX"))
+	TSoftObjectPtr<UNiagaraSystem> TracerFX;
+
+	/** Muzzle flash, spawned at the ranged mesh's "Muzzle" socket (plus Muzzle Offset) every shot. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Muzzle FX"))
 	TSoftObjectPtr<UNiagaraSystem> MuzzleFX;
 

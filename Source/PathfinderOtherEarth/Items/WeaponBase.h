@@ -55,6 +55,9 @@
 //   (projectiles), so the shared rules run in one place: damage + crit, slot knockback, the skill component's
 //   Weapon Empowerment (Armor Break on hit), and On Weapon Hit / On Weapon Kill for skills and accessories.
 //   Melee Trace And Damage = the whole swing trace in C++ (HiltSocket -> BladeTipSocket, Melee Range Multiplier).
+//   Hitscan Trace And Damage = the whole hitscan shot in C++ (camera trace, Apply Weapon Hit, Tracer FX).
+//   Each hit also carries the slot's Stagger Power (poise damage for the enemy's Hit Reaction component) and
+//   plays the slot's Impact Sound / Impact FX (critical versions on crits) at the enemy. Set them per slot in DT_WeaponDataCPP.
 //
 // SKILLS: while the player has State.Channeling (Open Season volley, Enlightenment stance) Try Fire / Try Swing
 //   refuse. Weapon Empowerment (Enlightenment, Sniper's Nest) can swap the M1 projectile, scale M1 damage and
@@ -68,6 +71,8 @@
 #include "GameFramework/Actor.h"
 #include "Items/PathfinderTypes.h"
 #include "WeaponBase.generated.h"
+
+class UNiagaraComponent;
 
 class ACharacter;
 class UAnimInstance;
@@ -275,6 +280,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Enemies Hit"))
 	int32 MeleeTraceAndDamage(float TraceRadius = 20.f);
 
+	/**
+	 * The hitscan shot in C++ (e.g. the Rogue's pistol): line trace from the camera through the crosshair out to the
+	 * ranged slot's Trace Range, stopping at the first wall or pawn; Apply Weapon Hit on what it hit (damage, crit,
+	 * impact sound / FX, poise, on-hit effects); Tracer FX from the gun's muzzle to where the shot landed.
+	 * Call it once per shot from the Blueprint (Ranged Linetrace and damage). Returns the actor damaged, or None.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Hit Actor"))
+	AActor* HitscanTraceAndDamage();
+
 	/** Melee reach multiplier from skills right now (Enlightenment 1.5). 1 = normal. */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	float GetMeleeRangeMultiplier() const;
@@ -284,6 +298,38 @@ public:
 	 * (Armor Break), tells the skill component (On Weapon Hit / On Weapon Kill), then fires On Weapon Hit Landed.
 	 */
 	void HandleHitLanded(AActor* Target, float FinalDamage, bool bIsCritical, bool bMelee);
+
+	/**
+	 * Internal (Apply Weapon Hit, Weapon Projectile): plays a slot's Impact Sound at Location, or its Critical
+	 * Impact Sound on a crit (falls back to Impact Sound when that's empty). Static so a projectile still plays
+	 * it if its weapon was destroyed mid-flight. Uses the sounds the weapon preloaded on equip (never loads).
+	 */
+	static void PlayImpactSound(const UObject* WorldContextObject, const FAttackSlot& Slot, bool bIsCritical, const FVector& Location);
+
+	/**
+	 * Internal (Apply Weapon Hit, Weapon Projectile): spawns a slot's Impact FX (Critical Impact FX on a crit,
+	 * falls back to Impact FX) at Location, facing Facing Direction (toward the attacker). Pooled; never loads.
+	 */
+	static void PlayImpactFX(const UObject* WorldContextObject, const FAttackSlot& Slot, bool bIsCritical, const FVector& Location, const FVector& FacingDirection);
+
+	// ------------------------------------------------------------------
+	// Weapon FX: trails, tracers, muzzle flash (effects come from the attack slot's Feedback fields)
+	// ------------------------------------------------------------------
+
+	/** Starts the melee slot's Trail FX on the blade. Called by the "Weapon Trail" notify in swing montages. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
+	void BeginWeaponTrail();
+
+	/** Lets the current blade trail fade out. Called when the notify ends or the swing is cut off. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
+	void EndWeaponTrail();
+
+	/**
+	 * Hitscan: plays the ranged slot's Tracer FX from Start (the muzzle) to End (the hit point, or the end of
+	 * the trace on a miss). Call it from the Blueprint hitscan trace (Ranged Linetrace), once per shot.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
+	void PlayTracerFX(FVector Start, FVector End);
 
 	/** Blueprint hook: a weapon hit landed (hit FX, hit-stop, sound). Melee Hit = right click slot. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Damage")
@@ -322,6 +368,10 @@ protected:
 	/** Seconds after the last attack before the weapon is put away. 0 = never. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation", meta = (ClampMin = "0.0", Units = "s"))
 	float AutoHolsterDelay = 4.f;
+
+	/** Hitstop for melee hits whose slot leaves Hitstop at 0. Ranged hits only get hitstop when their slot sets it. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Feel", meta = (ClampMin = "0.0", ClampMax = "0.5", Units = "s"))
+	float DefaultMeleeHitstop = 0.06f;
 
 	/** Ranged: a click this many seconds before the next shot is allowed still counts. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
@@ -372,6 +422,16 @@ protected:
 
 	UPROPERTY(Transient)
 	FAttackSlot MeleeSlotData;
+
+	/** The ranged mesh's "Muzzle" socket (or the mesh / this actor when it has none). */
+	FVector GetMuzzleLocation() const;
+
+	/** Muzzle flash for the ranged slot (every shot, from Perform Fire). */
+	void PlayMuzzleFX();
+
+	/** The blade trail playing right now (None when no trail is on). */
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ActiveTrail;
 
 	/** Each slot's Attack Montage array, loaded on equip (same order as the data table). */
 	UPROPERTY(Transient)

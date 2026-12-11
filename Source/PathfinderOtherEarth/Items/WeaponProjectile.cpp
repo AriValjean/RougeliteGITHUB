@@ -10,6 +10,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponProjectile, Log, All);
 
@@ -118,6 +121,29 @@ void AWeaponProjectile::BeginPlay()
 	Movement->MaxSpeed = SafeSpeed;
 	Movement->Velocity = Direction * SafeSpeed;
 	Movement->Activate(true);
+
+	// Trail: spawned in the world (not as our component) and attached to us, so when we're destroyed it can
+	// detach and fade out where we landed instead of vanishing. Not pooled: it outlives this actor.
+	if (UNiagaraSystem* TrailSystem = SlotData.TrailFX.Get())
+	{
+		TrailComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, TrailSystem, GetActorLocation(), GetActorRotation(),
+			FVector(1.f), /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None);
+		if (TrailComponent)
+		{
+			TrailComponent->AttachToComponent(GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
+		}
+	}
+}
+
+void AWeaponProjectile::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UNiagaraComponent* Trail = TrailComponent.Get())
+	{
+		Trail->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		Trail->Deactivate(); // fades out, then destroys itself (auto destroy)
+	}
+	TrailComponent = nullptr;
+	Super::EndPlay(EndPlayReason);
 }
 
 void AWeaponProjectile::LifeSpanExpired()
@@ -221,11 +247,21 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 	FDamageInfo Info;
 	Info.Amount = Amount;
 	Info.bIsCritical = bIsCritical;
+	Info.PoiseDamage = SlotData.StaggerPower;
+	Info.HitstopDuration = SlotData.Hitstop;   // ranged: only the target freezes, and only if the slot sets it
+	Info.bHitstopInstigator = false;
 	Info.Instigator = GetOwner();
 
 	float FinalDamage = 0.f;
 	const bool bDamaged = Health->TakeDamage(Info, FinalDamage);
 	OnHitTarget(Target, FinalDamage, bIsCritical);
+
+	// The slot's hit sound + effect, where the projectile struck (effect faces back along its flight).
+	if (bDamaged)
+	{
+		AWeaponBase::PlayImpactSound(this, SlotData, bIsCritical, GetActorLocation());
+		AWeaponBase::PlayImpactFX(this, SlotData, bIsCritical, GetActorLocation(), -GetVelocity().GetSafeNormal());
+	}
 
 	// Shared on-hit rules (Armor Break from Enlightenment, On Weapon Hit / On Weapon Kill).
 	if (bDamaged)

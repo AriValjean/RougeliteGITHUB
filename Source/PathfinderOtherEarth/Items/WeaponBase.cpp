@@ -20,6 +20,10 @@
 #include "Balance/WeaponBalance.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/StatusEffectComponent.h"
+#include "Sound/SoundBase.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "NiagaraComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponBase, Log, All);
 
@@ -76,6 +80,7 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		World->GetTimerManager().ClearTimer(FireBufferTimer);
 		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
 	}
+	EndWeaponTrail();
 
 	// Take this class's idle / run layers back out (unless the next weapon already brought the same ones).
 	if (LinkedAnimLayerClass && !IsLayerClassUsedByOtherWeapon())
@@ -454,6 +459,12 @@ void AWeaponBase::PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<U
 		}
 	}
 	LoadPath(Slot.AttackSound.ToSoftObjectPath());
+	LoadPath(Slot.ImpactSound.ToSoftObjectPath());
+	LoadPath(Slot.CriticalImpactSound.ToSoftObjectPath());
+	LoadPath(Slot.ImpactFX.ToSoftObjectPath());
+	LoadPath(Slot.CriticalImpactFX.ToSoftObjectPath());
+	LoadPath(Slot.TrailFX.ToSoftObjectPath());
+	LoadPath(Slot.TracerFX.ToSoftObjectPath());
 	LoadPath(Slot.MuzzleFX.ToSoftObjectPath());
 }
 
@@ -682,6 +693,7 @@ void AWeaponBase::PerformFire()
 	{
 		DrawSlot(false); // ranged weapon to the hand, melee weapon to its holster
 	}
+	PlayMuzzleFX();
 	Fire();
 	NotifySkillsOfAttack(false);
 }
@@ -819,6 +831,8 @@ void AWeaponBase::HandleMontageBlendingOut(UAnimMontage* Montage, bool bInterrup
 		return;
 	}
 
+	EndWeaponTrail(); // safety: the swing ended / was cut off before its Weapon Trail notify closed
+
 	const bool bWasQueued = bSwingQueued;
 	const bool bHadWindow = bWindowSeenThisSwing;
 	bMeleeBusy = false;
@@ -954,12 +968,32 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	Info.Amount = ComputeHitDamage(BaseDamage, Slot.CritRate, Slot.CritDamageModifier, bIsCritical);
 	Info.bIsCritical = bIsCritical;
 	Info.DamageResponse = EDamageResponse::DefaultReaction;
+	Info.PoiseDamage = Slot.StaggerPower;
+	// Hitstop: melee freezes both sides (default when the slot leaves it at 0), ranged only the target.
+	Info.HitstopDuration = Slot.Hitstop > 0.f ? Slot.Hitstop : (bMelee ? DefaultMeleeHitstop : 0.f);
+	Info.bHitstopInstigator = bMelee;
+	Info.bIsMelee = bMelee;
 	Info.Instigator = GetOwner();
 
 	if (!Health->TakeDamage(Info, FinalDamage))
 	{
 		return false;
 	}
+
+	// The slot's hit sound + effect, on the side of the enemy facing the attacker
+	// (melee and hitscan don't carry the exact trace point here, so use the edge of its collision).
+	FVector ImpactLocation = Target->GetActorLocation();
+	FVector ToAttacker = FVector::ZeroVector;
+	if (const AActor* Attacker = GetOwner())
+	{
+		ToAttacker = (Attacker->GetActorLocation() - ImpactLocation).GetSafeNormal2D();
+		float Radius = 0.f;
+		float HalfHeight = 0.f;
+		Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
+		ImpactLocation += ToAttacker * Radius * 0.8f;
+	}
+	PlayImpactSound(this, Slot, bIsCritical, ImpactLocation);
+	PlayImpactFX(this, Slot, bIsCritical, ImpactLocation, ToAttacker);
 
 	// The slot's knockback, pushed away from the attacker (elites / bosses resist on their own).
 	if (Slot.Knockback > 0.f && !Health->IsDead())
@@ -1004,6 +1038,165 @@ void AWeaponBase::HandleHitLanded(AActor* Target, float FinalDamage, bool bIsCri
 	}
 
 	OnWeaponHitLanded(Target, FinalDamage, bIsCritical, bMelee);
+}
+
+FVector AWeaponBase::GetMuzzleLocation() const
+{
+	static const FName MuzzleSocket(TEXT("Muzzle"));
+	if (const USceneComponent* Gun = RangedMesh.Get())
+	{
+		return Gun->DoesSocketExist(MuzzleSocket) ? Gun->GetSocketLocation(MuzzleSocket) : Gun->GetComponentLocation();
+	}
+	return GetActorLocation();
+}
+
+AActor* AWeaponBase::HitscanTraceAndDamage()
+{
+	UWorld* World = GetWorld();
+	AActor* OwnerActor = GetOwner();
+	if (!World || !OwnerActor)
+	{
+		return nullptr;
+	}
+
+	// From the camera through the crosshair (the owner's eyes for non-players), out to the slot's Trace Range.
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	OwnerActor->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+	if (const APawn* Pawn = Cast<APawn>(OwnerActor))
+	{
+		if (const APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+		{
+			PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+		}
+	}
+	const float Range = RangedSlotData.TraceRange > 0.f ? RangedSlotData.TraceRange : 10000.f;
+	const FVector TraceEnd = ViewLocation + ViewRotation.Vector() * Range;
+
+	// Stops at the first wall, prop or pawn, so shots no longer pass through walls.
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	Objects.AddObjectTypesToQuery(ECC_Pawn);
+
+	// Never the shooter or anything attached to them (this weapon included).
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponHitscan), false);
+	Params.AddIgnoredActor(OwnerActor);
+	TArray<AActor*> Attached;
+	OwnerActor->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	FHitResult Hit;
+	const bool bHit = World->LineTraceSingleByObjectType(Hit, ViewLocation, TraceEnd, Objects, Params);
+
+	// The tracer leaves from the gun and ends where the shot landed (or flies out to full range on a miss).
+	PlayTracerFX(GetMuzzleLocation(), bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
+
+	AActor* HitActor = bHit ? Hit.GetActor() : nullptr;
+	if (!HitActor)
+	{
+		return nullptr;
+	}
+
+	// The shared hit path: damage, crit, knockback, impact sound / FX, poise, on-hit effects.
+	float FinalDamage = 0.f;
+	bool bIsCritical = false;
+	return ApplyWeaponHit(HitActor, /*bMelee*/ false, FinalDamage, bIsCritical) ? HitActor : nullptr;
+}
+
+void AWeaponBase::PlayMuzzleFX()
+{
+	UNiagaraSystem* System = RangedSlotData.MuzzleFX.Get();
+	USceneComponent* Gun = RangedMesh.Get();
+	if (!System || !Gun)
+	{
+		return;
+	}
+	static const FName MuzzleSocket(TEXT("Muzzle"));
+	const FName Socket = Gun->DoesSocketExist(MuzzleSocket) ? MuzzleSocket : NAME_None;
+	// Attached, so the flash stays on the gun while it moves; pooled because it plays every shot.
+	UNiagaraFunctionLibrary::SpawnSystemAttached(System, Gun, Socket, RangedSlotData.MuzzleOffset, FRotator::ZeroRotator,
+		EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease);
+}
+
+void AWeaponBase::BeginWeaponTrail()
+{
+	EndWeaponTrail();
+
+	UNiagaraSystem* System = MeleeSlotData.TrailFX.Get();
+	USceneComponent* Blade = MeleeMesh.Get();
+	if (!System || !Blade)
+	{
+		return;
+	}
+	static const FName TrailSocket(TEXT("TrailSocket"));
+	static const FName TipSocket(TEXT("BladeTipSocket"));
+	const FName Socket = Blade->DoesSocketExist(TrailSocket) ? TrailSocket
+		: (Blade->DoesSocketExist(TipSocket) ? TipSocket : NAME_None);
+
+	// Not pooled: we keep a pointer to it until the swing ends, and a pooled component could be handed to
+	// someone else if it finished on its own first.
+	ActiveTrail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Blade, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
+		EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None);
+}
+
+void AWeaponBase::EndWeaponTrail()
+{
+	if (UNiagaraComponent* Trail = ActiveTrail.Get())
+	{
+		// Deactivate (not destroy) so the ribbon already drawn fades out; it destroys itself when done.
+		Trail->Deactivate();
+	}
+	ActiveTrail = nullptr;
+}
+
+void AWeaponBase::PlayTracerFX(FVector Start, FVector End)
+{
+	UNiagaraSystem* System = RangedSlotData.TracerFX.Get();
+	if (!System)
+	{
+		return;
+	}
+	const FVector Delta = End - Start;
+	const FRotator Rotation = Delta.IsNearlyZero() ? GetActorRotation() : Delta.Rotation();
+	if (UNiagaraComponent* Tracer = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, Start, Rotation, FVector(1.f),
+		/*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease))
+	{
+		Tracer->SetVariableVec3(TEXT("BeamEnd"), End); // beam effects read User.BeamEnd; streak effects just use the rotation
+	}
+}
+
+void AWeaponBase::PlayImpactFX(const UObject* WorldContextObject, const FAttackSlot& Slot, bool bIsCritical, const FVector& Location, const FVector& FacingDirection)
+{
+	// Get(), not LoadSynchronous(): preloaded on equip, so a hit never causes a loading hitch.
+	UNiagaraSystem* System = bIsCritical ? Slot.CriticalImpactFX.Get() : nullptr;
+	if (!System)
+	{
+		System = Slot.ImpactFX.Get();
+	}
+	if (!System || !WorldContextObject)
+	{
+		return;
+	}
+
+	const FRotator Rotation = FacingDirection.IsNearlyZero() ? FRotator::ZeroRotator : FacingDirection.Rotation();
+	// AutoRelease = taken from Niagara's component pool and handed back when it finishes (cheap for frequent hits).
+	UNiagaraFunctionLibrary::SpawnSystemAtLocation(WorldContextObject, System, Location, Rotation,
+		FVector(Slot.ImpactFXScale), /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease);
+}
+
+void AWeaponBase::PlayImpactSound(const UObject* WorldContextObject, const FAttackSlot& Slot, bool bIsCritical, const FVector& Location)
+{
+	// Get(), not LoadSynchronous(): the weapon preloads these on equip, so a hit never causes a loading hitch.
+	USoundBase* Sound = bIsCritical ? Slot.CriticalImpactSound.Get() : nullptr;
+	if (!Sound)
+	{
+		Sound = Slot.ImpactSound.Get();
+	}
+	if (Sound && WorldContextObject)
+	{
+		UGameplayStatics::PlaySoundAtLocation(WorldContextObject, Sound, Location);
+	}
 }
 
 int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius)

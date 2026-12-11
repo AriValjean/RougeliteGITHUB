@@ -13,7 +13,9 @@
 // through thin enemies.
 //
 // Row (DT_WeaponDataCPP, Ranged Slot): Damage, Crit Rate, Crit damage modifier, Trace Range (max travel
-// distance, 0 = Default Range below), Knockback (0 = none), Projectile Class.
+// distance, 0 = Default Range below), Knockback (0 = none), Projectile Class, Stagger Power (poise damage),
+// Impact Sound / Critical Impact Sound and Impact FX / Critical Impact FX (played where it hits an enemy,
+// so don't also play them in On Hit Target), Trail FX (follows the projectile, fades where it lands).
 // Blueprint child (e.g. BP_WeaponProjectile_Arrow): Speed, Pierce Targets, Hit Radius, Default Range,
 // Knockback Lift, the Mesh component's look, and the On Hit Target / On Impact / On Expired FX events.
 //
@@ -25,6 +27,8 @@
 #include "GameFramework/Actor.h"
 #include "Items/PathfinderTypes.h"
 #include "WeaponProjectile.generated.h"
+
+class UNiagaraComponent;
 
 class AWeaponBase;
 class USphereComponent;
@@ -93,6 +97,7 @@ protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void LifeSpanExpired() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon Projectile")
 	TObjectPtr<USphereComponent> Collision;
@@ -124,4 +129,8 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> HitActors;
+
+	/** The slot's Trail FX following this projectile. Owned by the world, not this actor, so it can fade after we're gone. */
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> TrailComponent;
 };

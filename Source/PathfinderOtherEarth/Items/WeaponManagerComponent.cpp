@@ -9,6 +9,7 @@
 #include "Core/PathfinderGameMode.h"
 #include "Core/PathfinderRunSubsystem.h"
 #include "Meta/PathfinderMetaSubsystem.h"
+#include "RoomFlow/RoomFlowSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "WeaponBase.h"
 #include "Balance/WeaponBalance.h"
@@ -102,6 +103,13 @@ bool UWeaponManagerComponent::CanEquipWeapon(FName WeaponRow, EEquipBlockReason&
 		return false;
 	}
 
+	// The subclass weapon stays in hand for the rest of the run.
+	if (HasSubclassWeapon())
+	{
+		Reason = EEquipBlockReason::NotAllowedHere;
+		return false;
+	}
+
 	if (!LevelAllowsLoadoutChanges())
 	{
 		Reason = EEquipBlockReason::NotAllowedHere;
@@ -161,6 +169,11 @@ bool UWeaponManagerComponent::EquipWeapon(FName WeaponRow)
 		return false; // GetWeaponData logged why
 	}
 
+	return SpawnAndEquip(WeaponRow, Data, /*bRememberAsLast*/ true);
+}
+
+bool UWeaponManagerComponent::SpawnAndEquip(FName WeaponRow, const FWeaponData& Data, bool bRememberAsLast)
+{
 	if (!Data.WeaponActorClass)
 	{
 		UE_LOG(LogWeaponManager, Warning, TEXT("EquipWeapon: row '%s' has no WeaponActorClass."), *WeaponRow.ToString());
@@ -196,15 +209,45 @@ bool UWeaponManagerComponent::EquipWeapon(FName WeaponRow)
 	// --- Record & broadcast -----------------------------------------------
 	EquippedWeapon = NewWeapon;
 	EquippedWeaponRow = WeaponRow;
-	LastWeaponPerClass.Add(Data.OwnerClass, WeaponRow);
+	if (bRememberAsLast)
+	{
+		LastWeaponPerClass.Add(Data.OwnerClass, WeaponRow);
+	}
 
 	OnEquippedWeaponChanged.Broadcast(WeaponRow);
-	PushToRunState(); // last weapon per class changed
+	if (bRememberAsLast)
+	{
+		PushToRunState(); // last weapon per class changed
+	}
 	return true;
 }
 
 bool UWeaponManagerComponent::EquipWeaponForClass(ECharacterClass CharacterClass)
 {
+	// Subclass weapon lent for this run (stage 3 pick). Not owned on purpose, so it skips EquipWeapon's ownership check.
+	if (!SubclassWeaponRow.IsNone())
+	{
+		if (SubclassWeaponRow == EquippedWeaponRow && IsValid(EquippedWeapon))
+		{
+			return true;
+		}
+
+		FWeaponData SubclassData;
+		if (GetWeaponData(SubclassWeaponRow, SubclassData) && SubclassData.OwnerClass == CharacterClass
+			&& SpawnAndEquip(SubclassWeaponRow, SubclassData, /*bRememberAsLast*/ false))
+		{
+			return true;
+		}
+
+		// Wrong class (class changed) or a bad row: drop it and fall back to the class weapon.
+		UE_LOG(LogWeaponManager, Warning, TEXT("Subclass weapon '%s' can't be equipped for this class; using the class weapon."), *SubclassWeaponRow.ToString());
+		SubclassWeaponRow = NAME_None;
+		if (UPathfinderRunSubsystem* RunState = GetRunSubsystem(this))
+		{
+			RunState->SubclassWeaponRow = NAME_None;
+		}
+	}
+
 	// Last weapon this class used.
 	const FName LastWeapon = GetLastWeaponForClass(CharacterClass);
 	if (!LastWeapon.IsNone())
@@ -231,6 +274,57 @@ bool UWeaponManagerComponent::EquipWeaponForClass(ECharacterClass CharacterClass
 		AddOwnedWeapon(Starter);
 	}
 	return EquipWeapon(Starter);
+}
+
+// ----------------------------------------------------------------------
+// Subclass weapon (run-only)
+// ----------------------------------------------------------------------
+
+bool UWeaponManagerComponent::SetSubclassWeapon(FName WeaponRow)
+{
+	// Same weapon already out: nothing to do (e.g. SkillComponent restoring after a level load).
+	if (WeaponRow == SubclassWeaponRow && (WeaponRow.IsNone() || (WeaponRow == EquippedWeaponRow && IsValid(EquippedWeapon))))
+	{
+		return true;
+	}
+
+	if (!WeaponRow.IsNone())
+	{
+		FWeaponData Data;
+		if (!GetWeaponData(WeaponRow, Data))
+		{
+			return false; // GetWeaponData logged why
+		}
+		if (Data.OwnerClass != CurrentClass)
+		{
+			UE_LOG(LogWeaponManager, Warning, TEXT("SetSubclassWeapon: '%s' has Owner Class %s, but the player is %s. Set Owner Class to the parent class."),
+				*WeaponRow.ToString(),
+				*StaticEnum<ECharacterClass>()->GetNameStringByValue(static_cast<int64>(Data.OwnerClass)),
+				*StaticEnum<ECharacterClass>()->GetNameStringByValue(static_cast<int64>(CurrentClass)));
+			return false;
+		}
+		if (Data.OwnerSubclass == ESubclass::None)
+		{
+			UE_LOG(LogWeaponManager, Warning, TEXT("SetSubclassWeapon: '%s' has no Owner Subclass set (it works, but tick it so the Weapons tab / crafting can tell it apart)."), *WeaponRow.ToString());
+		}
+	}
+
+	SubclassWeaponRow = WeaponRow;
+	if (UPathfinderRunSubsystem* RunState = GetRunSubsystem(this))
+	{
+		RunState->SubclassWeaponRow = WeaponRow; // survives room-to-room level loads, cleared with the subclass
+	}
+
+	// Subclass weapon if set, otherwise back to the class's own weapon.
+	return EquipWeaponForClass(CurrentClass);
+}
+
+bool UWeaponManagerComponent::IsRunActive() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const URoomFlowSubsystem* RoomFlow = GameInstance ? GameInstance->GetSubsystem<URoomFlowSubsystem>() : nullptr;
+	return RoomFlow && RoomFlow->IsRunActive();
 }
 
 FName UWeaponManagerComponent::GetStarterWeaponForClass(ECharacterClass CharacterClass) const
@@ -439,6 +533,10 @@ void UWeaponManagerComponent::BeginPlay()
 	if (UPathfinderRunSubsystem* RunState = GetRunSubsystem(this))
 	{
 		LoadSaveData(RunState->WeaponSave);
+
+		// Mid-run level load: the character's first equip (Set Class in BeginPlay) goes straight to the subclass
+		// weapon, so there is no class-weapon pop. At camp there is no run, so the class weapon comes back.
+		SubclassWeaponRow = IsRunActive() ? RunState->SubclassWeaponRow : NAME_None;
 	}
 
 	// New game too (Class Defaults can still name old rows), then make sure every class owns its starter.
@@ -469,6 +567,7 @@ void UWeaponManagerComponent::HandleSaveReset()
 	const UWeaponManagerComponent* Defaults = GetClass()->GetDefaultObject<UWeaponManagerComponent>();
 	OwnedWeapons = Defaults->OwnedWeapons;
 	LastWeaponPerClass.Reset();
+	SubclassWeaponRow = NAME_None;
 	CurrentClass = Defaults->CurrentClass;
 	PurgeMissingWeaponRows(WeaponDataTable, OwnedWeapons, LastWeaponPerClass);
 	GrantAllStarterWeapons(this);

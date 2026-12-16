@@ -40,6 +40,10 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "Run State|Subclass")
     bool bSubclassChoiceMade = false;
 
+    /** This run's subclass weapon row (None = class weapon). Run-only like Subclass. Written by UWeaponManagerComponent. */
+    UPROPERTY(BlueprintReadOnly, Category = "Run State|Subclass")
+    FName SubclassWeaponRow;
+
     /** Clears the stored weapon data so the next level uses Class Defaults (e.g. starting a brand-new game). */
     UFUNCTION(BlueprintCallable, Category = "Run State")
     void ResetWeaponSave() { WeaponSave = FWeaponManagerSaveData(); }
@@ -50,6 +54,7 @@ public:
     {
        Subclass = ESubclass::None;
        bSubclassChoiceMade = false;
+       SubclassWeaponRow = NAME_None;
     }
 
     /** Clears stored weapons, inventory and the subclass choice (used by Meta.ResetSave / a new game). */

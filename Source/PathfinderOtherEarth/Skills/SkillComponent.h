@@ -203,7 +203,8 @@ public:
 	// ------------------------------------------------------------------
 
 	/**
-	 * Low-level: sets the subclass, applies its stat bonus and rebuilds the kit. Does NOT touch the run state.
+	 * Low-level: sets the subclass, applies its stat bonus, swaps to its weapon (DT_SubclassesCPP Weapon Row)
+	 * and rebuilds the kit. Does NOT touch the run state.
 	 * The subclass NPC uses Choose Subclass / Decline Subclass instead. None = back to the base kit.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Skills")
@@ -541,6 +542,9 @@ private:
 
 	/** Replaces the "Subclass" source modifiers on the Stats Manager with the current subclass's bonus (or none). */
 	void ApplySubclassStats();
+
+	/** Tells the Weapon Manager which weapon the current subclass uses (DT_SubclassesCPP Weapon Row; None = class weapon). */
+	void ApplySubclassWeapon();
 
 	UPathfinderRunSubsystem* GetRunState() const;
 	bool IsRunActive() const;

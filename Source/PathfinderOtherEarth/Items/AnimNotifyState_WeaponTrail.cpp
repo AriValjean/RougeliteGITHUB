@@ -26,7 +26,7 @@ void UAnimNotifyState_WeaponTrail::NotifyBegin(USkeletalMeshComponent* MeshComp,
 	// The editor preview has no weapon attached, so this simply does nothing there.
 	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
-		Weapon->BeginWeaponTrail();
+		Weapon->BeginWeaponTrail(Hand);
 	}
 }
 

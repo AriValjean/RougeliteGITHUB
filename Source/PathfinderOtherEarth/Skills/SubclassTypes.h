@@ -8,6 +8,10 @@
 // for any slot that isn't built yet). This table holds what the stage 3 choice screen shows and the
 // subclass stat bonus. The subclass passive will be added here later.
 //
+// Weapon Row: the weapon the player switches to when picking this subclass (a DT_WeaponDataCPP row with
+// Owner Class = the parent class and Owner Subclass = this subclass). Lent for the run only: it is not
+// added to the owned weapons, and the base class weapon comes back when the run ends. Empty = keep the class weapon.
+//
 // Drop into: Source/PathfinderOtherEarth/Skills/SubclassTypes.h
 
 #pragma once
@@ -46,4 +50,8 @@ struct PATHFINDEROTHEREARTH_API FSubclassDefinition : public FTableRowBase
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Subclass|Stats")
 	TArray<FStatModifier> StatModifiers;
+
+	/** DT_WeaponDataCPP row equipped while this subclass is active (e.g. Wpn_Deadeye_Common_...). None = keep the class weapon. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Subclass|Weapon", meta = (DisplayName = "Weapon Row"))
+	FName WeaponRow;
 };

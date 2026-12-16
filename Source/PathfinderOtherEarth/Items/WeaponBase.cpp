@@ -71,6 +71,16 @@ void AWeaponBase::BeginPlay()
 {
 	Super::BeginPlay();
 	LinkClassAnimLayers();
+
+	// Strike target marker (player weapons only; the check itself skips non-Strike slots).
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (OwnerPawn && OwnerPawn->IsPlayerControlled())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimer(StrikeTargetTimer, this, &AWeaponBase::UpdateStrikeTarget, StrikeTargetUpdateInterval, true);
+		}
+	}
 }
 
 void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -83,7 +93,13 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		World->GetTimerManager().ClearTimer(FireBufferTimer);
 		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
+		World->GetTimerManager().ClearTimer(StrikeTargetTimer);
 	}
+	if (IsValid(StrikeMarker))
+	{
+		StrikeMarker->Destroy();
+	}
+	StrikeMarker = nullptr;
 	if (UWorld* LungeWorld = GetWorld())
 	{
 		LungeWorld->GetTimerManager().ClearTimer(LungeOrientTimer);
@@ -264,6 +280,10 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	RangedHolsterSocket = InRangedSlot.HolsterSocket;
 	MeleeDrawSocket = InMeleeSlot.DrawSocket;
 	MeleeHolsterSocket = InMeleeSlot.HolsterSocket;
+	RangedOffHandDrawSocket = InRangedSlot.OffHandDrawSocket;
+	RangedOffHandHolsterSocket = InRangedSlot.OffHandHolsterSocket;
+	MeleeOffHandDrawSocket = InMeleeSlot.OffHandDrawSocket;
+	MeleeOffHandHolsterSocket = InMeleeSlot.OffHandHolsterSocket;
 
 	// Soft references -> loaded assets, once per equip (not per attack). Empty soft refs are skipped.
 	RangedProjectileClass = InRangedSlot.ProjectileClass.LoadSynchronous();
@@ -370,14 +390,8 @@ AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 		return nullptr;
 	}
 
-	// Muzzle: the slot mesh's "Muzzle" socket if it has one, else the mesh, else this actor.
-	static const FName MuzzleSocket(TEXT("Muzzle"));
-	const USceneComponent* SlotMesh = bMelee ? MeleeMesh.Get() : RangedMesh.Get();
-	FVector Muzzle = GetActorLocation();
-	if (SlotMesh)
-	{
-		Muzzle = SlotMesh->DoesSocketExist(MuzzleSocket) ? SlotMesh->GetSocketLocation(MuzzleSocket) : SlotMesh->GetComponentLocation();
-	}
+	// Muzzle: the slot mesh's "Muzzle" socket, else the mesh, else (no mesh: thrown knife) the slot's hand.
+	const FVector Muzzle = GetSlotMuzzleLocation(bMelee);
 
 	// Aim at whatever is under the crosshair, so shots land where the player points even though they
 	// leave from the weapon. If the aim point is behind / on top of the muzzle, fly along the camera instead.
@@ -490,6 +504,14 @@ void AWeaponBase::SetWeaponMeshes(USceneComponent* InRangedMesh, USceneComponent
 	Holster(); // start on the holster sockets (Blueprint overrides still run)
 }
 
+void AWeaponBase::SetOffHandMeshes(USceneComponent* InRangedOffHandMesh, USceneComponent* InMeleeOffHandMesh)
+{
+	RangedOffHandMesh = InRangedOffHandMesh;
+	MeleeOffHandMesh = InMeleeOffHandMesh;
+	ApplyRowMeshes(); // same row mesh in both hands
+	Holster();
+}
+
 void AWeaponBase::ApplyRowMeshes()
 {
 	auto ApplyOne = [this](USceneComponent* Component, UStaticMesh* Mesh, const TCHAR* SlotName)
@@ -521,6 +543,9 @@ void AWeaponBase::ApplyRowMeshes()
 	}
 	ApplyOne(RangedMesh, RangedRowMesh, TEXT("ranged"));
 	ApplyOne(MeleeMesh, MeleeRowMesh, TEXT("melee"));
+	// Dual wield: the slot's row mesh goes in the off hand too.
+	ApplyOne(RangedOffHandMesh, RangedRowMesh, TEXT("ranged off-hand"));
+	ApplyOne(MeleeOffHandMesh, MeleeRowMesh, TEXT("melee off-hand"));
 }
 
 void AWeaponBase::Draw_Implementation()
@@ -567,6 +592,14 @@ void AWeaponBase::DrawSlot(bool bMelee)
 	if (!OtherHolster.IsNone())
 	{
 		AttachOne(bMelee ? RangedMesh.Get() : MeleeMesh.Get(), OtherHolster);
+	}
+
+	// Dual wield: the used slot's off-hand weapon comes out too; the other slot's goes to its off-hand holster.
+	AttachOne(bMelee ? MeleeOffHandMesh.Get() : RangedOffHandMesh.Get(), bMelee ? MeleeOffHandDrawSocket : RangedOffHandDrawSocket);
+	const FName OtherOffHandHolster = bMelee ? RangedOffHandHolsterSocket : MeleeOffHandHolsterSocket;
+	if (!OtherOffHandHolster.IsNone())
+	{
+		AttachOne(bMelee ? RangedOffHandMesh.Get() : MeleeOffHandMesh.Get(), OtherOffHandHolster);
 	}
 }
 
@@ -616,6 +649,12 @@ void AWeaponBase::AttachMeshesToSockets(bool bToHands)
 	}
 	AttachOne(RangedMesh, RangedSocket);
 	AttachOne(MeleeMesh, MeleeSocket);
+
+	// Dual wield off-hand meshes, same rule: no off-hand holster socket = stays in the off hand.
+	const FName RangedOffSocket = bToHands || RangedOffHandHolsterSocket.IsNone() ? RangedOffHandDrawSocket : RangedOffHandHolsterSocket;
+	const FName MeleeOffSocket = bToHands || MeleeOffHandHolsterSocket.IsNone() ? MeleeOffHandDrawSocket : MeleeOffHandHolsterSocket;
+	AttachOne(RangedOffHandMesh, RangedOffSocket);
+	AttachOne(MeleeOffHandMesh, MeleeOffSocket);
 }
 
 float AWeaponBase::GetAttackSpeedMultiplier() const
@@ -1050,6 +1089,16 @@ void AWeaponBase::HandleHitLanded(AActor* Target, float FinalDamage, bool bIsCri
 		Skills->NotifyWeaponHit(Target, FinalDamage, bIsCritical, bMelee);
 	}
 
+	// Barrier Per Hit (Paladin's Radiant Strike): a temporary shield for the attacker, per enemy hit.
+	const FAttackSlot& HitSlot = bMelee ? MeleeSlotData : RangedSlotData;
+	if (HitSlot.BarrierPerHit > 0.f)
+	{
+		if (UHealthComponent* OwnerHealth = UHealthComponent::FindHealthComponent(GetOwner()))
+		{
+			OwnerHealth->AddBarrier(OwnerHealth->GetMaxHealth() * HitSlot.BarrierPerHit);
+		}
+	}
+
 	OnWeaponHitLanded(Target, FinalDamage, bIsCritical, bMelee);
 }
 
@@ -1274,10 +1323,25 @@ void AWeaponBase::RestoreOrientAfterLunge()
 
 FVector AWeaponBase::GetMuzzleLocation() const
 {
+	return GetSlotMuzzleLocation(/*bMelee*/ false);
+}
+
+FVector AWeaponBase::GetSlotMuzzleLocation(bool bMelee) const
+{
 	static const FName MuzzleSocket(TEXT("Muzzle"));
-	if (const USceneComponent* Gun = RangedMesh.Get())
+	if (const USceneComponent* SlotMesh = bMelee ? MeleeMesh.Get() : RangedMesh.Get())
 	{
-		return Gun->DoesSocketExist(MuzzleSocket) ? Gun->GetSocketLocation(MuzzleSocket) : Gun->GetComponentLocation();
+		return SlotMesh->DoesSocketExist(MuzzleSocket) ? SlotMesh->GetSocketLocation(MuzzleSocket) : SlotMesh->GetComponentLocation();
+	}
+
+	// No mesh for this slot (e.g. the Assassin's thrown knife only exists as the projectile): leave from the hand.
+	const FName HandSocket = bMelee ? MeleeDrawSocket : RangedDrawSocket;
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		if (const USkeletalMeshComponent* Body = Character->GetMesh(); Body && !HandSocket.IsNone() && Body->DoesSocketExist(HandSocket))
+		{
+			return Body->GetSocketLocation(HandSocket);
+		}
 	}
 	return GetActorLocation();
 }
@@ -1351,35 +1415,83 @@ void AWeaponBase::PlayMuzzleFX()
 		EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease);
 }
 
-void AWeaponBase::BeginWeaponTrail()
+void AWeaponBase::BeginWeaponTrail(EWeaponHand Hand)
 {
 	EndWeaponTrail();
 
 	UNiagaraSystem* System = MeleeSlotData.TrailFX.Get();
-	USceneComponent* Blade = MeleeMesh.Get();
-	if (!System || !Blade)
+	if (!System)
 	{
 		return;
 	}
-	static const FName TrailSocket(TEXT("TrailSocket"));
-	static const FName TipSocket(TEXT("BladeTipSocket"));
-	const FName Socket = Blade->DoesSocketExist(TrailSocket) ? TrailSocket
-		: (Blade->DoesSocketExist(TipSocket) ? TipSocket : NAME_None);
 
-	// Not pooled: we keep a pointer to it until the swing ends, and a pooled component could be handed to
-	// someone else if it finished on its own first.
-	ActiveTrail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Blade, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
-		EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None);
+	auto StartTrailOn = [this, System](USceneComponent* Blade)
+	{
+		if (!Blade)
+		{
+			return;
+		}
+		static const FName TrailSocket(TEXT("TrailSocket"));
+		static const FName TipSocket(TEXT("BladeTipSocket"));
+		const FName Socket = Blade->DoesSocketExist(TrailSocket) ? TrailSocket
+			: (Blade->DoesSocketExist(TipSocket) ? TipSocket : NAME_None);
+
+		// Not pooled: we keep a pointer to it until the swing ends, and a pooled component could be handed to
+		// someone else if it finished on its own first.
+		if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Blade, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
+			EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
+		{
+			ActiveTrails.Add(Trail);
+		}
+	};
+
+	// Fists: trail on the knuckles (fist End socket) of the character's skeleton.
+	if (bUnarmedMelee)
+	{
+		USkeletalMeshComponent* Body = GetOwnerBody();
+		auto StartTrailOnFist = [this, System, Body](FName Socket)
+		{
+			if (Body && Body->DoesSocketExist(Socket))
+			{
+				if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Body, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
+					EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
+				{
+					ActiveTrails.Add(Trail);
+				}
+			}
+		};
+		if (Hand != EWeaponHand::OffHand)
+		{
+			StartTrailOnFist(RightFistEndSocket);
+		}
+		if (Hand != EWeaponHand::MainHand)
+		{
+			StartTrailOnFist(LeftFistEndSocket);
+		}
+		return;
+	}
+
+	if (Hand != EWeaponHand::OffHand)
+	{
+		StartTrailOn(MeleeMesh.Get());
+	}
+	if (Hand != EWeaponHand::MainHand)
+	{
+		StartTrailOn(MeleeOffHandMesh.Get());
+	}
 }
 
 void AWeaponBase::EndWeaponTrail()
 {
-	if (UNiagaraComponent* Trail = ActiveTrail.Get())
+	for (const TObjectPtr<UNiagaraComponent>& Trail : ActiveTrails)
 	{
-		// Deactivate (not destroy) so the ribbon already drawn fades out; it destroys itself when done.
-		Trail->Deactivate();
+		if (Trail)
+		{
+			// Deactivate (not destroy) so the ribbon already drawn fades out; it destroys itself when done.
+			Trail->Deactivate();
+		}
 	}
-	ActiveTrail = nullptr;
+	ActiveTrails.Reset();
 }
 
 void AWeaponBase::PlayTracerFX(FVector Start, FVector End)
@@ -1431,11 +1543,364 @@ void AWeaponBase::PlayImpactSound(const UObject* WorldContextObject, const FAtta
 	}
 }
 
-int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius)
+AActor* AWeaponBase::FindStrikeTarget(float Range) const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UWorld* World = GetWorld();
+	if (!Character || !World)
+	{
+		return nullptr;
+	}
+
+	FVector ViewLocation = Character->GetActorLocation();
+	FRotator ViewRotation = Character->GetControlRotation();
+	if (const APlayerController* PC = Cast<APlayerController>(Character->GetController()))
+	{
+		PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	}
+	const FVector ViewDirection = ViewRotation.Vector();
+	const FVector Origin = Character->GetActorLocation();
+	const float MinDot = FMath::Cos(FMath::DegreesToRadians(StrikeLockAngle));
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponStrikeTarget), false);
+	Params.AddIgnoredActor(this);
+	Params.AddIgnoredActor(Character);
+	TArray<AActor*> Attached;
+	Character->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Range), Params);
+
+	AActor* Best = nullptr;
+	float BestDot = MinDot;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Actor = Overlap.GetActor();
+		if (!Actor || Actor == Character)
+		{
+			continue;
+		}
+		if (const APawn* Pawn = Cast<APawn>(Actor); Pawn && Pawn->IsPlayerControlled())
+		{
+			continue;
+		}
+		const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Actor);
+		if (!Health || Health->IsDead())
+		{
+			continue;
+		}
+		const float Dot = FVector::DotProduct(ViewDirection, (Actor->GetActorLocation() - ViewLocation).GetSafeNormal());
+		if (Dot < BestDot)
+		{
+			continue;
+		}
+		// Must be visible from the Paladin (no striking enemies behind walls).
+		FHitResult Block;
+		FCollisionQueryParams SightParams(Params);
+		SightParams.AddIgnoredActor(Actor);
+		if (World->LineTraceSingleByChannel(Block, Origin, Actor->GetActorLocation(), ECC_Visibility, SightParams))
+		{
+			continue;
+		}
+		BestDot = Dot;
+		Best = Actor;
+	}
+	return Best;
+}
+
+void AWeaponBase::PerformStrike(bool bMelee)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
+	const float Range = Slot.TraceRange > 0.f ? Slot.TraceRange : DefaultStrikeRange;
+	const float Radius = FMath::Max(Slot.BurstRadius, 1.f);
+
+	// Locked enemy: strike under its feet. No enemy: the ground under the crosshair (so M1 always does something).
+	// Re-check now (the marker updates on a timer), so the strike always hits the freshest lockable enemy.
+	AActor* Target = FindStrikeTarget(Range);
+	SetStrikeTarget(Target);
+	FVector Location = Target ? Target->GetActorLocation() : GetCrosshairAimPoint(Range);
+	FHitResult Ground;
+	FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(WeaponStrikeGround), false);
+	GroundParams.AddIgnoredActor(this);
+	GroundParams.AddIgnoredActor(GetOwner());
+	if (Target)
+	{
+		GroundParams.AddIgnoredActor(Target);
+	}
+	if (World->LineTraceSingleByChannel(Ground, Location + FVector(0.f, 0.f, 50.f), Location - FVector(0.f, 0.f, 1000.f), ECC_Visibility, GroundParams))
+	{
+		Location = Ground.ImpactPoint;
+	}
+
+	OnStrikeTelegraph(Location, Radius, StrikeDelay, Target);
+
+	if (StrikeDelay <= 0.f)
+	{
+		ResolveStrike(Location, bMelee);
+		return;
+	}
+	// Its own timer per strike, so fast fire rates can have several in the air.
+	FTimerHandle StrikeTimer;
+	World->GetTimerManager().SetTimer(StrikeTimer, FTimerDelegate::CreateUObject(this, &AWeaponBase::ResolveStrike, Location, bMelee),
+		StrikeDelay, false);
+}
+
+void AWeaponBase::UpdateStrikeTarget()
+{
+	// Only for weapons whose M1 is a Strike (Paladin), and optionally only while drawn.
+	const bool bActive = RangedSlotData.Delivery == EAttackDelivery::Strike && (!bStrikeMarkerOnlyWhenDrawn || bIsDrawn);
+	if (!bActive)
+	{
+		SetStrikeTarget(nullptr);
+		return;
+	}
+	const float Range = RangedSlotData.TraceRange > 0.f ? RangedSlotData.TraceRange : DefaultStrikeRange;
+	SetStrikeTarget(FindStrikeTarget(Range));
+}
+
+void AWeaponBase::SetStrikeTarget(AActor* NewTarget)
+{
+	AActor* OldTarget = CurrentStrikeTarget.Get();
+	if (NewTarget == OldTarget)
+	{
+		return;
+	}
+	CurrentStrikeTarget = NewTarget;
+
+	// Marker actor: spawned once, then moved between targets.
+	if (StrikeTargetMarkerClass)
+	{
+		if (!IsValid(StrikeMarker) && NewTarget)
+		{
+			if (UWorld* World = GetWorld())
+			{
+				FActorSpawnParameters Params;
+				Params.Owner = this;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				StrikeMarker = World->SpawnActor<AActor>(StrikeTargetMarkerClass, NewTarget->GetActorTransform(), Params);
+				if (StrikeMarker)
+				{
+					StrikeMarker->SetActorEnableCollision(false);
+				}
+			}
+		}
+		if (IsValid(StrikeMarker))
+		{
+			if (NewTarget)
+			{
+				// Body center (actor root = capsule center), or the feet for a ground ring, plus the offset.
+				FVector Spot = NewTarget->GetActorLocation();
+				if (bStrikeMarkerAtFeet)
+				{
+					if (const ACharacter* TargetCharacter = Cast<ACharacter>(NewTarget))
+					{
+						if (const UCapsuleComponent* Capsule = TargetCharacter->GetCapsuleComponent())
+						{
+							Spot.Z -= Capsule->GetScaledCapsuleHalfHeight();
+						}
+					}
+				}
+				StrikeMarker->AttachToActor(NewTarget, FAttachmentTransformRules::KeepWorldTransform);
+				StrikeMarker->SetActorLocationAndRotation(Spot + StrikeMarkerOffset, FRotator::ZeroRotator);
+				StrikeMarker->SetActorHiddenInGame(false);
+			}
+			else
+			{
+				StrikeMarker->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+				StrikeMarker->SetActorHiddenInGame(true);
+			}
+		}
+	}
+
+	OnStrikeTargetChanged(NewTarget, OldTarget);
+}
+
+void AWeaponBase::ResolveStrike(FVector Location, bool bMelee)
 {
 	UWorld* World = GetWorld();
 	AActor* OwnerActor = GetOwner();
-	const USceneComponent* Blade = MeleeMesh.Get();
+	if (!World || !OwnerActor)
+	{
+		return;
+	}
+	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
+	const float Radius = FMath::Max(Slot.BurstRadius, 1.f);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponStrike), false);
+	Params.AddIgnoredActor(this);
+	Params.AddIgnoredActor(OwnerActor);
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Location, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Radius), Params);
+
+	TSet<AActor*> Done;
+	int32 Hits = 0;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Target = Overlap.GetActor();
+		if (!Target || Target == OwnerActor || Done.Contains(Target))
+		{
+			continue;
+		}
+		Done.Add(Target);
+		if (const APawn* TargetPawn = Cast<APawn>(Target); TargetPawn && TargetPawn->IsPlayerControlled())
+		{
+			continue;
+		}
+		float FinalDamage = 0.f;
+		bool bCrit = false;
+		if (ApplyWeaponHit(Target, bMelee, FinalDamage, bCrit))
+		{
+			++Hits;
+		}
+	}
+
+	if (bDebugAreaBurst)
+	{
+		DrawDebugCircle(World, Location + FVector(0.f, 0.f, 5.f), Radius, 32, FColor::Yellow, false, 1.5f, 0, 3.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+		DrawDebugLine(World, Location + FVector(0.f, 0.f, 1500.f), Location, FColor::Yellow, false, 0.5f, 0, 4.f);
+	}
+
+	OnStrike(Location, Radius, Hits);
+}
+
+int32 AWeaponBase::PerformAreaBurst(bool bMelee)
+{
+	UWorld* World = GetWorld();
+	AActor* OwnerActor = GetOwner();
+	if (!World || !OwnerActor)
+	{
+		return 0;
+	}
+
+	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
+	const float Radius = Slot.BurstRadius * (bMelee ? GetMeleeRangeMultiplier() : 1.f);
+	if (Radius <= 0.f)
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: Weapon Burst fired but the %s slot's Burst Radius is 0."), *GetName(), bMelee ? TEXT("Melee") : TEXT("Ranged"));
+		return 0;
+	}
+
+	// Cone in front of the character (melee magnetism has already turned it toward the target).
+	const FVector Origin = OwnerActor->GetActorLocation();
+	const FVector Forward = OwnerActor->GetActorForwardVector().GetSafeNormal2D();
+	const bool bFullCircle = Slot.BurstAngle <= 0.f || Slot.BurstAngle >= 360.f;
+	const float MinDot = bFullCircle ? -1.f : FMath::Cos(FMath::DegreesToRadians(Slot.BurstAngle * 0.5f));
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponAreaBurst), false);
+	Params.AddIgnoredActor(this);
+	Params.AddIgnoredActor(OwnerActor);
+	TArray<AActor*> Attached;
+	OwnerActor->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Radius), Params);
+
+	TSet<AActor*> Done;
+	int32 Hits = 0;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Target = Overlap.GetActor();
+		if (!Target || Target == OwnerActor || Done.Contains(Target))
+		{
+			continue;
+		}
+		Done.Add(Target);
+		if (const APawn* TargetPawn = Cast<APawn>(Target); TargetPawn && TargetPawn->IsPlayerControlled())
+		{
+			continue;
+		}
+
+		// Inside the cone (flat, so height differences don't matter).
+		const FVector ToTarget = (Target->GetActorLocation() - Origin).GetSafeNormal2D();
+		if (!bFullCircle && !ToTarget.IsNearlyZero() && FVector::DotProduct(Forward, ToTarget) < MinDot)
+		{
+			continue;
+		}
+
+		// No hitting through walls.
+		FHitResult Block;
+		FCollisionQueryParams SightParams(SCENE_QUERY_STAT(WeaponAreaBurstSight), false);
+		SightParams.AddIgnoredActor(this);
+		SightParams.AddIgnoredActor(OwnerActor);
+		SightParams.AddIgnoredActors(Attached);
+		SightParams.AddIgnoredActor(Target);
+		if (World->LineTraceSingleByChannel(Block, Origin, Target->GetActorLocation(), ECC_Visibility, SightParams))
+		{
+			continue;
+		}
+
+		float FinalDamage = 0.f;
+		bool bCrit = false;
+		if (ApplyWeaponHit(Target, bMelee, FinalDamage, bCrit))
+		{
+			++Hits;
+		}
+	}
+
+	if (bDebugAreaBurst)
+	{
+		if (bFullCircle)
+		{
+			DrawDebugCircle(World, Origin, Radius, 32, FColor::Purple, false, 2.f, 0, 3.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+		}
+		else
+		{
+			const float HalfAngle = FMath::DegreesToRadians(Slot.BurstAngle * 0.5f);
+			DrawDebugCone(World, Origin, Forward, Radius, HalfAngle, 0.f, 16, FColor::Purple, false, 2.f, 0, 2.f);
+		}
+	}
+
+	OnAreaBurst(Origin, Forward, Radius, bFullCircle ? 360.f : Slot.BurstAngle, bMelee, Hits);
+	return Hits;
+}
+
+int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius, EWeaponHand Hand)
+{
+	int32 NewHits = 0;
+
+	// Fists: trace along the character's own bones (Main Hand = right fist, Off Hand = left fist).
+	if (bUnarmedMelee)
+	{
+		if (Hand != EWeaponHand::OffHand)
+		{
+			NewHits += TraceFistAndDamage(/*bLeft*/ false, TraceRadius);
+		}
+		if (Hand != EWeaponHand::MainHand)
+		{
+			NewHits += TraceFistAndDamage(/*bLeft*/ true, TraceRadius);
+		}
+		return NewHits;
+	}
+	if (Hand != EWeaponHand::OffHand)
+	{
+		NewHits += TraceBladeAndDamage(MeleeMesh.Get(), TraceRadius);
+	}
+	if (Hand != EWeaponHand::MainHand)
+	{
+		if (!MeleeOffHandMesh)
+		{
+			UE_LOG(LogWeaponBase, Warning, TEXT("%s: a hit window asks for the Off Hand, but this weapon has no melee off-hand mesh (Set Off Hand Meshes)."), *GetName());
+		}
+		NewHits += TraceBladeAndDamage(MeleeOffHandMesh.Get(), TraceRadius);
+	}
+	return NewHits;
+}
+
+int32 AWeaponBase::TraceBladeAndDamage(const USceneComponent* Blade, float TraceRadius)
+{
+	UWorld* World = GetWorld();
+	AActor* OwnerActor = GetOwner();
 	if (!World || !OwnerActor || !Blade)
 	{
 		return 0;
@@ -1453,6 +1918,47 @@ int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius)
 	const FVector Start = Blade->GetSocketLocation(HiltSocket);
 	const FVector Tip = Blade->GetSocketLocation(TipSocket);
 	const FVector End = Start + (Tip - Start) * GetMeleeRangeMultiplier();
+	return TraceSegmentAndDamage(Start, End, TraceRadius);
+}
+
+USkeletalMeshComponent* AWeaponBase::GetOwnerBody() const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	return Character ? Character->GetMesh() : nullptr;
+}
+
+int32 AWeaponBase::TraceFistAndDamage(bool bLeft, float TraceRadius)
+{
+	const USkeletalMeshComponent* Body = GetOwnerBody();
+	if (!Body)
+	{
+		return 0;
+	}
+	const FName StartSocket = bLeft ? LeftFistStartSocket : RightFistStartSocket;
+	const FName EndSocket = bLeft ? LeftFistEndSocket : RightFistEndSocket;
+	if (!Body->DoesSocketExist(StartSocket) || !Body->DoesSocketExist(EndSocket))
+	{
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: Unarmed Melee fist sockets '%s' / '%s' don't exist on %s (Class Defaults -> Weapon|Unarmed)."),
+			*GetName(), *StartSocket.ToString(), *EndSocket.ToString(), *GetNameSafe(Body->GetSkeletalMeshAsset()));
+		return 0;
+	}
+
+	// A fist is a short line, so reach (Enlightenment) grows the sphere as well as the line.
+	const float Reach = GetMeleeRangeMultiplier();
+	const FVector Start = Body->GetSocketLocation(StartSocket);
+	const FVector Knuckles = Body->GetSocketLocation(EndSocket);
+	const FVector End = Start + (Knuckles - Start) * Reach;
+	return TraceSegmentAndDamage(Start, End, TraceRadius * Reach);
+}
+
+int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& End, float TraceRadius)
+{
+	UWorld* World = GetWorld();
+	AActor* OwnerActor = GetOwner();
+	if (!World || !OwnerActor)
+	{
+		return 0;
+	}
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponMeleeTrace), false);
 	Params.AddIgnoredActor(this);

@@ -7,6 +7,9 @@
 //   - CurrentClass        : the player's class (class NPC calls SetClass)
 //   - EquippedWeapon/Row  : the weapon actor currently in the character's hands
 //   - LastWeaponPerClass  : remembered so changing class re-equips that class's last weapon
+//   - SubclassWeaponRow   : the subclass weapon lent for this run (stage 3 subclass pick). While set, it replaces
+//                           the class weapon. Never owned, never remembered as the class's last weapon, never
+//                           written to disk: the class weapon comes back when the run ends.
 //
 // Persistence: the character is recreated on every level load, so this component copies its state into
 // UPathfinderRunSubsystem whenever it changes (and in EndPlay), and copies it back in BeginPlay.
@@ -100,9 +103,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapons")
 	bool EquipWeapon(FName WeaponRow);
 
-	/** Equips the last weapon used with this class, or its Starter Weapon Row from DT_ClassDefinitions. */
+	/**
+	 * Equips the weapon this class should hold: the subclass weapon if one is active, otherwise the last weapon
+	 * used with this class, otherwise its Starter Weapon Row from DT_ClassDefinitions.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapons")
 	bool EquipWeaponForClass(ECharacterClass CharacterClass);
+
+	// ------------------------------------------------------------------
+	// Subclass weapon (run-only)
+	// ------------------------------------------------------------------
+
+	/**
+	 * Swaps to a subclass weapon for the rest of the run (USkillComponent calls this when a subclass is picked,
+	 * restored after a level load, or cleared). None = put it away and equip the class weapon again.
+	 * The row's Owner Class must be the current class. Returns false if the row can't be used.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapons|Subclass")
+	bool SetSubclassWeapon(FName WeaponRow);
+
+	/** The subclass weapon row lent for this run, or None. */
+	UFUNCTION(BlueprintPure, Category = "Weapons|Subclass")
+	FName GetSubclassWeaponRow() const { return SubclassWeaponRow; }
+
+	/** True while a subclass weapon replaces the class weapon. */
+	UFUNCTION(BlueprintPure, Category = "Weapons|Subclass")
+	bool HasSubclassWeapon() const { return !SubclassWeaponRow.IsNone(); }
 
 	// ------------------------------------------------------------------
 	// Collection
@@ -238,6 +264,15 @@ private:
 	/** Destroys the current weapon actor (after telling it On Unequipped). */
 	void DestroyEquippedWeapon();
 
+	/**
+	 * Shared spawn path for EquipWeapon and the subclass weapon: swaps the weapon actor and broadcasts.
+	 * bRememberAsLast = store it as its class's last weapon (false for the lent subclass weapon).
+	 */
+	bool SpawnAndEquip(FName WeaponRow, const FWeaponData& Data, bool bRememberAsLast);
+
+	/** True if a run is active (subclass weapons only exist during a run). */
+	bool IsRunActive() const;
+
 	/** Copies state into the Run subsystem and asks the Meta subsystem to write the save file. */
 	void PushToRunState();
 
@@ -253,4 +288,8 @@ private:
 
 	UPROPERTY()
 	TMap<ECharacterClass, FName> LastWeaponPerClass;
+
+	/** Subclass weapon lent for this run (None = class weapon). Mirrored in UPathfinderRunSubsystem, never saved to disk. */
+	UPROPERTY(Transient)
+	FName SubclassWeaponRow;
 };

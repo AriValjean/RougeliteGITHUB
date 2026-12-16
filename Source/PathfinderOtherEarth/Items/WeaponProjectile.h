@@ -18,6 +18,9 @@
 // so don't also play them in On Hit Target), Trail FX (follows the projectile, fades where it lands).
 // Blueprint child (e.g. BP_WeaponProjectile_Arrow): Speed, Pierce Targets, Hit Radius, Default Range,
 // Knockback Lift, the Mesh component's look, and the On Hit Target / On Impact / On Expired FX events.
+// PULL (Dark Knight's Reaping Chain): tick Pull Target. The enemy hit is dragged to a spot Pull Stop Distance in
+// front of the character over Pull Duration, then staggered briefly. Elites / bosses (Immune To Displacement)
+// are only staggered. The row's Knockback is ignored while Pull Target is on. On Pull Target fires for the chain FX.
 //
 // Drop into: Source/PathfinderOtherEarth/Items/WeaponProjectile.h
 
@@ -77,6 +80,25 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "0.0"))
 	float KnockbackLift = 150.f;
 
+	/** Pull the enemy hit to the front of the character (Reaping Chain). Use with Pierce Targets off. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull")
+	bool bPullTarget = false;
+
+	/** Where pulled enemies end up: this far in front of the character's center (scythe range). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "50.0", Units = "cm"))
+	float PullStopDistance = 150.f;
+
+	/** How long the drag takes. Short = snappy. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "0.05", ClampMax = "1.0", Units = "s"))
+	float PullDuration = 0.25f;
+
+	/**
+	 * Stagger after the pull lands, so the enemy can't hit back instantly. Elites / bosses that can't be pulled get
+	 * this stagger instead. 0 = none.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
+	float PullStaggerDuration = 0.4f;
+
 	// ------------------------------------------------------------------
 	// Blueprint hooks (FX / sounds)
 	// ------------------------------------------------------------------
@@ -88,6 +110,13 @@ public:
 	/** Stopped: hit an enemy (non-pierce) or a wall. Hit Actor is None for walls. Spawn impact FX here. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
 	void OnImpact(FVector ImpactLocation, AActor* HitActor);
+
+	/**
+	 * Pull Target: the chain caught an enemy. bPulled = it's being dragged to Destination (false = immune, staggered
+	 * only, or already close). Draw the chain from the character to the enemy here.
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
+	void OnPullTarget(AActor* PulledActor, FVector Destination, bool bPulled);
 
 	/** Reached its max distance without stopping (e.g. fade the sword wave out). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
@@ -119,6 +148,9 @@ private:
 
 	bool IsValidTarget(const AActor* Actor) const;
 	void DamageTarget(AActor* Target);
+
+	/** Pull Target: drags Target in front of the owner (or staggers it if it can't be moved). */
+	void PullTarget(AActor* Target);
 
 	TWeakObjectPtr<AWeaponBase> Weapon;
 	FAttackSlot SlotData;

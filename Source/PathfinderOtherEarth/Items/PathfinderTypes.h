@@ -42,6 +42,10 @@ enum class ECharacterClass : uint8
  * How an attack slot delivers its hit. New values go at the END (saved rows store the number).
  *   Projectile : spawns the slot's Projectile Class (a Weapon Projectile child) from the Muzzle socket
  *   Hitscan    : instant line trace from the crosshair (Ranged Linetrace and damage), e.g. the Rogue's pistol
+ *   AreaBurst  : instant cone / circle in front of the character (Burst Radius, Burst Angle), fired by a
+ *                "Weapon Burst" notify in the attack montage, e.g. the Battle Mage's melee spell
+ *   Strike     : lightning from the sky on the enemy nearest the crosshair (Trace Range = how far), after a short
+ *                warning (Strike Delay on the weapon), hitting every enemy within Burst Radius. e.g. the Paladin's M1
  */
 UENUM(BlueprintType)
 enum class EAttackDelivery : uint8
@@ -49,7 +53,35 @@ enum class EAttackDelivery : uint8
 	Projectile  UMETA(DisplayName = "Projectile"),
 	WeaponSweep UMETA(DisplayName = "WeaponSweep"),
 	AreaBurst   UMETA(DisplayName = "AreaBurst"),
-	Hitscan     UMETA(DisplayName = "Hitscan")
+	Hitscan     UMETA(DisplayName = "Hitscan"),
+	Strike      UMETA(DisplayName = "Strike")
+};
+
+/** Subclass picked at the start of stage 3. Temporary: lasts one run. Replaces the Blueprint enum E_Subclasses. */
+UENUM(BlueprintType)
+enum class ESubclass : uint8
+{
+	None        UMETA(DisplayName = "None"),
+	Daredevil   UMETA(DisplayName = "Daredevil"),
+	Assassin    UMETA(DisplayName = "Assassin"),
+	Crossbowman UMETA(DisplayName = "Crossbowman"),
+	Deadeye     UMETA(DisplayName = "Deadeye"),
+	BattleMage  UMETA(DisplayName = "Battle Mage"),
+	Monk        UMETA(DisplayName = "Monk"),
+	Paladin     UMETA(DisplayName = "Paladin"),
+	DarkKnight  UMETA(DisplayName = "Dark Knight")
+};
+
+/**
+ * Which hand's mesh an attack uses (dual wield). Main Hand = the slot's mesh from Set Weapon Meshes,
+ * Off Hand = the slot's mesh from Set Off Hand Meshes. Used by the hit detection / Weapon Trail notifies.
+ */
+UENUM(BlueprintType)
+enum class EWeaponHand : uint8
+{
+	MainHand  UMETA(DisplayName = "Main Hand"),
+	OffHand   UMETA(DisplayName = "Off Hand"),
+	BothHands UMETA(DisplayName = "Both Hands")
 };
 
 // ---------------------------------------------------------------------------
@@ -82,10 +114,12 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Projectile Class"))
 	TSoftClassPtr<AActor> ProjectileClass;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Burst Radius"))
+	/** AreaBurst: how far the burst reaches from the character's center. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Burst Radius", Units = "cm"))
 	float BurstRadius = 0.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Burst Angle"))
+	/** AreaBurst: full width of the cone in front of the character (90 = 45 each side). 0 or 360 = a full circle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Burst Angle", Units = "deg", ClampMin = "0.0", ClampMax = "360.0"))
 	float BurstAngle = 0.f;
 
 	/** Projectile hits: knockback force (0 = none). Elites / bosses resist via their Status Effect component. */
@@ -166,6 +200,13 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Weapon Mesh"))
 	TSoftObjectPtr<UStaticMesh> WeaponMesh;
 
+	/**
+	 * Barrier gained per enemy this slot hits, as a fraction of the attacker's Max Health (0.03 = 3%).
+	 * Barrier is a temporary shield that soaks damage before health (cap and fade on the Health component). 0 = none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Barrier Per Hit", ClampMin = "0.0", ClampMax = "1.0"))
+	float BarrierPerHit = 0.f;
+
 	/** Added to the character's Crit Rate stat (fraction, 0.1 = 10%). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crit", meta = (DisplayName = "Crit Rate"))
 	float CritRate = 0.f;
@@ -179,6 +220,18 @@ struct FAttackSlot
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Holster Socket"))
 	FName HolsterSocket;
+
+	/**
+	 * Dual wield (dual daggers, dual pistols): hand socket for this slot's OFF-HAND mesh (the weapon Blueprint
+	 * passes it to Set Off Hand Meshes). None = this slot has no off-hand weapon.
+	 * The slot's Weapon Mesh (if set) goes on both hands.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Off Hand Draw Socket"))
+	FName OffHandDrawSocket;
+
+	/** Where the off-hand mesh goes when holstered. None = it stays on the Off Hand Draw Socket. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Off Hand Holster Socket"))
+	FName OffHandHolsterSocket;
 
 	/** Ranged slots only: crosshair image shown while this weapon is equipped. Empty = Default Crosshair Texture (BPC_WeaponManager). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|UI", meta = (DisplayName = "Crosshair Texture"))
@@ -220,6 +273,14 @@ struct FWeaponData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon", meta = (DisplayName = "Owner Class"))
 	ECharacterClass OwnerClass = ECharacterClass::None;
+
+	/**
+	 * Subclass weapons only (e.g. the Deadeye's gun): which subclass this weapon belongs to.
+	 * None = a base class weapon. Owner Class must still be the parent class (Deadeye -> Ranger).
+	 * Subclass weapons are lent for the run by the subclass (DT_SubclassesCPP Weapon Row); they are never owned.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon", meta = (DisplayName = "Owner Subclass"))
+	ESubclass OwnerSubclass = ESubclass::None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon", meta = (DisplayName = "Display Name"))
 	FText DisplayName;
@@ -282,20 +343,6 @@ struct FClassDefinition : public FTableRowBase
 // Skills / class kit
 // ---------------------------------------------------------------------------
 
-/** Subclass picked at the start of stage 3. Temporary: lasts one run. Replaces the Blueprint enum E_Subclasses. */
-UENUM(BlueprintType)
-enum class ESubclass : uint8
-{
-	None        UMETA(DisplayName = "None"),
-	Daredevil   UMETA(DisplayName = "Daredevil"),
-	Assassin    UMETA(DisplayName = "Assassin"),
-	Crossbowman UMETA(DisplayName = "Crossbowman"),
-	Deadeye     UMETA(DisplayName = "Deadeye"),
-	BattleMage  UMETA(DisplayName = "Battle Mage"),
-	Monk        UMETA(DisplayName = "Monk"),
-	Paladin     UMETA(DisplayName = "Paladin"),
-	DarkKnight  UMETA(DisplayName = "Dark Knight")
-};
 
 /** The three class-owned skill slots. M1 / M2 belong to the weapon, not the kit. */
 UENUM(BlueprintType)

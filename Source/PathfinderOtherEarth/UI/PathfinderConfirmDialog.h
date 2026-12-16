@@ -24,7 +24,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Pathfinder|UI")
 	void SetupDialog(const FText& Title, const FText& Message, const FText& ConfirmLabel, const FText& CancelLabel);
 
-	/** Fires once, when the player picks Confirm (true) or Cancel / Back (false). The dialog then closes itself. */
+	/**
+	 * Fires once, when the player picks Confirm (true) or Cancel / Back (false). The dialog then closes itself.
+	 * Listeners are cleared when the dialog opens and after it answers (the widget instance is reused), so bind
+	 * again every time you open one.
+	 */
 	UPROPERTY(BlueprintAssignable, Category = "Pathfinder|UI")
 	FOnConfirmDialogResult OnDialogResult;
 

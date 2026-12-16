@@ -30,6 +30,23 @@
 //   mesh components (the same component twice for one-weapon classes like the Wizard's staff). The default
 //   Draw / Holster then snap them to those sockets; tune placement on the sockets in the Skeleton.
 //   A class Blueprint can still override Draw / Holster (the Rogue does).
+//   DUAL WIELD: call Set Off Hand Meshes too (e.g. Assassin: melee off-hand = LeftDagger). Each slot's
+//   Off Hand Draw Socket / Off Hand Holster Socket (DT) place it; it draws and holsters with its slot.
+//   The "Hit Detection" and "Weapon Trail" notifies pick Main Hand / Off Hand / Both Hands per swing.
+//   AREA BURST (Battle Mage melee spell): Delivery = AreaBurst. A "Weapon Burst" notify in the attack montage calls
+//   Perform Area Burst: every enemy within the slot's Burst Radius and Burst Angle in front of the character (and in
+//   line of sight) takes one Apply Weapon Hit. On Area Burst fires for the cone VFX.
+//   STRIKE (Paladin M1, Delivery = Strike): Fire calls Perform Strike. Lightning drops on the enemy nearest the
+//   crosshair (within Strike Lock Angle and the slot's Trace Range, in line of sight; no enemy = the crosshair point)
+//   after Strike Delay, hitting every enemy within the slot's Burst Radius once. On Strike Telegraph (warning circle)
+//   and On Strike (the bolt) are the VFX hooks. The slot's Barrier Per Hit gives the Paladin barrier per enemy hit.
+//   TARGET MARKER: while the ranged slot is a Strike, the enemy the next strike would lock onto gets the Strike Target
+//   Marker Class actor (e.g. BP_StrikeTargetMarker: a screen-facing triangle widget) attached to its body, updated live. The strike always
+//   lands on the marked enemy. On Strike Target Changed fires when it switches (for a widget-based marker instead).
+//   UNARMED (Monk fists): tick Unarmed Melee and give the weapon no melee mesh. The swing trace then runs along the
+//   character's own bones (Right / Left Fist sockets in Class Defaults): Main Hand = right fist, Off Hand = left fist.
+//   NO RANGED MESH (thrown knife that only exists as the projectile): leave the ranged mesh None. Projectiles
+//   and tracers then leave from the ranged slot's Draw Socket on the character (e.g. hand_L_Weapon).
 //   One Weapon In Hand (Class Defaults): only the slot being used is in the hand, the other stays
 //   holstered (Ranger: firing = bow in hand + dagger holstered, swinging = dagger in hand + bow on the back).
 //
@@ -73,6 +90,7 @@
 #include "WeaponBase.generated.h"
 
 class UNiagaraComponent;
+class USkeletalMeshComponent;
 
 class ACharacter;
 class UAnimInstance;
@@ -143,6 +161,20 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
 	USceneComponent* GetMeleeMesh() const { return MeleeMesh; }
+
+	/**
+	 * Dual wield: the off-hand mesh component of each slot (None = that slot has no off-hand weapon).
+	 * e.g. Assassin: (None, LeftDagger). Daredevil: (LeftPistol, None). Call it right after Set Weapon Meshes.
+	 * Placed by each slot's Off Hand Draw Socket / Off Hand Holster Socket in DT_WeaponDataCPP.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Visuals")
+	void SetOffHandMeshes(USceneComponent* InRangedOffHandMesh, USceneComponent* InMeleeOffHandMesh);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
+	USceneComponent* GetRangedOffHandMesh() const { return RangedOffHandMesh; }
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
+	USceneComponent* GetMeleeOffHandMesh() const { return MeleeOffHandMesh; }
 
 	/**
 	 * Puts ONE slot's mesh in the hand and the other slot's mesh in its holster (One Weapon In Hand).
@@ -280,9 +312,11 @@ public:
 	 * The swing's hit detection in C++: sphere trace from the melee mesh's HiltSocket to BladeTipSocket (reach x
 	 * Get Melee Range Multiplier), and Apply Weapon Hit on every enemy not yet hit this swing. Call it every
 	 * frame the swing's hit window is open (the hit detection notify state). Returns how many new enemies were hit.
+	 * Hand: which blade traces (dual wield). Main Hand = the melee mesh (default, single weapons).
+	 * An enemy is still only hit once per swing, even with Both Hands.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Enemies Hit"))
-	int32 MeleeTraceAndDamage(float TraceRadius = 20.f);
+	int32 MeleeTraceAndDamage(float TraceRadius = 20.f, EWeaponHand Hand = EWeaponHand::MainHand);
 
 	/**
 	 * The hitscan shot in C++ (e.g. the Rogue's pistol): line trace from the camera through the crosshair out to the
@@ -292,6 +326,42 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Hit Actor"))
 	AActor* HitscanTraceAndDamage();
+
+	/**
+	 * AreaBurst delivery: hits every enemy within the slot's Burst Radius and inside its Burst Angle cone in front
+	 * of the character (0 / 360 = full circle), once each, if nothing solid is in between. Burst Radius x Melee Range
+	 * Multiplier. Called by the "Weapon Burst" notify. Returns how many enemies were hit.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Enemies Hit"))
+	int32 PerformAreaBurst(bool bMelee = true);
+
+	/** Blueprint hook for the burst's look (cone / ring VFX, sound). Origin = character center, Angle 360 = circle. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|FX")
+	void OnAreaBurst(FVector Origin, FVector Direction, float Radius, float Angle, bool bMelee, int32 EnemiesHit);
+
+	/**
+	 * Strike delivery (Paladin M1): marks the spot under the enemy nearest the crosshair (or the crosshair point if no
+	 * enemy qualifies), then after Strike Delay hits every enemy within the slot's Burst Radius there, once each.
+	 * Call it from Fire's Strike branch. Several strikes can be in the air at once.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack")
+	void PerformStrike(bool bMelee = false);
+
+	/** The warning: where the strike will land, its radius and how long until it hits (glowing circle VFX). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|FX")
+	void OnStrikeTelegraph(FVector Location, float Radius, float Delay, AActor* TargetEnemy);
+
+	/** The enemy the next strike would hit changed (None = nothing lockable). For a widget marker or a sound. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|FX")
+	void OnStrikeTargetChanged(AActor* NewTarget, AActor* OldTarget);
+
+	/** The enemy the next strike would hit right now (None = it would hit the crosshair point). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Strike")
+	AActor* GetStrikeTarget() const { return CurrentStrikeTarget.Get(); }
+
+	/** The strike landed (lightning bolt VFX + thunder sound). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|FX")
+	void OnStrike(FVector Location, float Radius, int32 EnemiesHit);
 
 	/** Melee reach multiplier from skills right now (Enlightenment 1.5). 1 = normal. */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
@@ -320,11 +390,11 @@ public:
 	// Weapon FX: trails, tracers, muzzle flash (effects come from the attack slot's Feedback fields)
 	// ------------------------------------------------------------------
 
-	/** Starts the melee slot's Trail FX on the blade. Called by the "Weapon Trail" notify in swing montages. */
+	/** Starts the melee slot's Trail FX on the blade(s) of Hand. Called by the "Weapon Trail" notify in swing montages. */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
-	void BeginWeaponTrail();
+	void BeginWeaponTrail(EWeaponHand Hand = EWeaponHand::MainHand);
 
-	/** Lets the current blade trail fade out. Called when the notify ends or the swing is cut off. */
+	/** Lets the current blade trail(s) fade out. Called when the notify ends or the swing is cut off. */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
 	void EndWeaponTrail();
 
@@ -357,6 +427,28 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Visuals")
 	bool bOneWeaponInHand = false;
+
+	/**
+	 * Fists (Monk): no melee mesh. Melee Trace And Damage traces from each fist's Start socket to its End socket
+	 * on the character's skeleton instead (bone names work too). Hand on the hit notify: Main Hand = right fist,
+	 * Off Hand = left fist, Both Hands = both. Weapon Trail notifies attach the trail to the fist's End socket.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Unarmed")
+	bool bUnarmedMelee = false;
+
+	/** Right fist trace start (wrist). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Unarmed", meta = (EditCondition = "bUnarmedMelee"))
+	FName RightFistStartSocket = TEXT("hand_r");
+
+	/** Right fist trace end (knuckles). Make a "fist_r" socket on hand_r for a cleaner punch line. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Unarmed", meta = (EditCondition = "bUnarmedMelee"))
+	FName RightFistEndSocket = TEXT("middle_01_r");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Unarmed", meta = (EditCondition = "bUnarmedMelee"))
+	FName LeftFistStartSocket = TEXT("hand_l");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Unarmed", meta = (EditCondition = "bUnarmedMelee"))
+	FName LeftFistEndSocket = TEXT("middle_01_l");
 
 	/**
 	 * This class's idle / run layers (a child of ABP_ClassLayersBase, e.g. ABP_Ranger_Layers), linked into the
@@ -416,6 +508,45 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Melee Magnetism")
 	bool bDebugMeleeMagnetism = false;
 
+	/** Strike delivery: seconds between the warning and the hit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike", meta = (ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
+	float StrikeDelay = 0.25f;
+
+	/** Strike delivery: how far from the crosshair (degrees) an enemy can be and still be locked onto. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike", meta = (ClampMin = "1.0", ClampMax = "90.0", Units = "deg"))
+	float StrikeLockAngle = 15.f;
+
+	/**
+	 * Strike delivery: actor placed on the enemy the next strike would hit (a ring decal / glowing marker Blueprint).
+	 * Spawned once, attached to the target, hidden when nothing is lockable. None = no marker.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike")
+	TSubclassOf<AActor> StrikeTargetMarkerClass;
+
+	/** How often the marker re-checks the target (seconds). 0.05 = 20 times a second. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike", meta = (ClampMin = "0.02", ClampMax = "0.5", Units = "s"))
+	float StrikeTargetUpdateInterval = 0.05f;
+
+	/** On: the marker sits at the enemy's feet (ground ring). Off: on its body center (chest triangle, Morbid Metal style). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike")
+	bool bStrikeMarkerAtFeet = false;
+
+	/** Nudge from that spot, in world space (e.g. Z +20 to sit higher on the chest). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike")
+	FVector StrikeMarkerOffset = FVector::ZeroVector;
+
+	/** On: the marker only shows while the weapon is drawn (in combat). Off: always while an enemy is lockable. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike")
+	bool bStrikeMarkerOnlyWhenDrawn = false;
+
+	/** Strike delivery: range when the slot's Trace Range is 0. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Strike", meta = (ClampMin = "100.0", Units = "cm"))
+	float DefaultStrikeRange = 2500.f;
+
+	/** Draws each Area Burst's reach for a couple of seconds (tuning only). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack")
+	bool bDebugAreaBurst = false;
+
 	/** The enemy the next swing would lock onto right now (None if nothing fits). Handy for a target marker later. */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Melee Magnetism")
 	AActor* FindMeleeMagnetismTarget() const;
@@ -440,6 +571,13 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> MeleeMesh;
+
+	/** Dual wield off-hand meshes (Set Off Hand Meshes). None = no off-hand weapon for that slot. */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> RangedOffHandMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> MeleeOffHandMesh;
 
 	/** Each slot's row Weapon Mesh, loaded on equip by Set Attack Slots. None = keep the Blueprint's mesh. */
 	UPROPERTY(Transient)
@@ -470,15 +608,21 @@ protected:
 	UPROPERTY(Transient)
 	FAttackSlot MeleeSlotData;
 
-	/** The ranged mesh's "Muzzle" socket (or the mesh / this actor when it has none). */
+	/** The ranged mesh's "Muzzle" socket (or the mesh; no ranged mesh = the ranged slot's Draw Socket hand). */
 	FVector GetMuzzleLocation() const;
+
+	/**
+	 * Where a slot's projectile / tracer leaves from: the slot mesh's "Muzzle" socket, else the mesh itself,
+	 * else (no mesh, e.g. a thrown knife) the slot's Draw Socket on the character, else this actor.
+	 */
+	FVector GetSlotMuzzleLocation(bool bMelee) const;
 
 	/** Muzzle flash for the ranged slot (every shot, from Perform Fire). */
 	void PlayMuzzleFX();
 
-	/** The blade trail playing right now (None when no trail is on). */
+	/** The blade trails playing right now (one per hand; empty when no trail is on). */
 	UPROPERTY(Transient)
-	TObjectPtr<UNiagaraComponent> ActiveTrail;
+	TArray<TObjectPtr<UNiagaraComponent>> ActiveTrails;
 
 	/** Each slot's Attack Montage array, loaded on equip (same order as the data table). */
 	UPROPERTY(Transient)
@@ -490,6 +634,35 @@ protected:
 private:
 	void AttachMeshesToSockets(bool bToHands);
 
+	/** Melee Trace And Damage for one blade (HiltSocket -> BladeTipSocket). Returns new enemies hit. */
+	int32 TraceBladeAndDamage(const USceneComponent* Blade, float TraceRadius);
+
+	/** Unarmed Melee: trace one fist along the character's skeleton (bLeft = left fist). */
+	int32 TraceFistAndDamage(bool bLeft, float TraceRadius);
+
+	/** Strike target marker: re-checks the lockable enemy and moves the marker (timer). */
+	void UpdateStrikeTarget();
+	void SetStrikeTarget(AActor* NewTarget);
+
+	TWeakObjectPtr<AActor> CurrentStrikeTarget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> StrikeMarker;
+
+	FTimerHandle StrikeTargetTimer;
+
+	/** Strike delivery: the delayed hit (timer from Perform Strike). */
+	void ResolveStrike(FVector Location, bool bMelee);
+
+	/** Strike delivery: living, non-player enemy nearest the crosshair within Range / Strike Lock Angle, in line of sight. */
+	AActor* FindStrikeTarget(float Range) const;
+
+	/** Shared sweep: hits every enemy between Start and End not yet hit this swing. */
+	int32 TraceSegmentAndDamage(const FVector& Start, const FVector& End, float TraceRadius);
+
+	/** The owner character's skeletal mesh (None if the owner isn't a Character). */
+	USkeletalMeshComponent* GetOwnerBody() const;
+
 	/** Puts the loaded row meshes on the slot mesh components (no-op until both are known). */
 	void ApplyRowMeshes();
 	void PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<UAnimMontage>>& OutMontages);
@@ -498,6 +671,10 @@ private:
 	FName RangedHolsterSocket;
 	FName MeleeDrawSocket;
 	FName MeleeHolsterSocket;
+	FName RangedOffHandDrawSocket;
+	FName RangedOffHandHolsterSocket;
+	FName MeleeOffHandDrawSocket;
+	FName MeleeOffHandHolsterSocket;
 	bool bIsDrawn = false;
 	bool bMeleeInHand = false; // One Weapon In Hand: which slot Draw brings out (last one used)
 

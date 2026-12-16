@@ -12,6 +12,7 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
+#include "Items/PathfinderTypes.h" // EWeaponHand
 #include "AnimNotifyState_WeaponTrail.generated.h"
 
 UCLASS(meta = (DisplayName = "Weapon Trail"))
@@ -29,4 +30,8 @@ public:
 
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 		const FAnimNotifyEventReference& EventReference) override;
+
+	/** Dual wield: which blade gets the trail for this slash (right-hand slash = Main Hand). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon Trail")
+	EWeaponHand Hand = EWeaponHand::MainHand;
 };

@@ -77,6 +77,7 @@ void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DefianceInvulnerabilityTimer);
+		World->GetTimerManager().ClearTimer(BarrierDecayTimer);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -224,8 +225,17 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 			FColor::Orange);
 	}
 
+	// Barrier soaks the hit first (after Defense); only the rest reaches health.
+	float HealthDamage = FinalDamage;
+	if (Barrier > 0.f)
+	{
+		const float Absorbed = FMath::Min(Barrier, HealthDamage);
+		HealthDamage -= Absorbed;
+		SetBarrier(Barrier - Absorbed);
+	}
+
 	// Never below 0, so health bars and run-state saves don't see negative health.
-	CurrentHealth = FMath::Max(CurrentHealth - FinalDamage, 0.f);
+	CurrentHealth = FMath::Max(CurrentHealth - HealthDamage, 0.f);
 
 	// Last Rites: can't drop below 1 HP while it lasts.
 	if (CurrentHealth <= 0.f && IsSkillUndying(GetOwner()))
@@ -446,8 +456,73 @@ float UHealthComponent::GetHealingMultiplier() const
 
 void UHealthComponent::ClearModifiersOnDeath()
 {
+	ClearBarrier();
 	DamageTakenModifiers.Reset();
 	DefenseReductions.Reset();
 	HealingReductions.Reset();
 	OnDamageTakenModifiersChanged.Broadcast();
+}
+
+// ----------------------------------------------------------------------
+// Barrier
+// ----------------------------------------------------------------------
+
+float UHealthComponent::GetMaxBarrier() const
+{
+	return FMath::Max(0.f, MaxHealth * MaxBarrierFraction);
+}
+
+float UHealthComponent::GetBarrierPercentOfHealth() const
+{
+	return MaxHealth > 0.f ? Barrier / MaxHealth : 0.f;
+}
+
+float UHealthComponent::AddBarrier(float Amount)
+{
+	if (bIsDead || Amount <= 0.f)
+	{
+		return Barrier;
+	}
+	SetBarrier(FMath::Min(Barrier + Amount, GetMaxBarrier()));
+
+	// Restart the fade: nothing fades until Barrier Decay Delay after the last gain.
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(BarrierDecayTimer, this, &UHealthComponent::TickBarrierDecay,
+			BarrierDecayInterval, /*bLoop*/ true, FMath::Max(BarrierDecayDelay, 0.01f));
+	}
+	return Barrier;
+}
+
+void UHealthComponent::ClearBarrier()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(BarrierDecayTimer);
+	}
+	SetBarrier(0.f);
+}
+
+void UHealthComponent::TickBarrierDecay()
+{
+	const float Loss = MaxHealth * BarrierDecayPerSecond * BarrierDecayInterval;
+	SetBarrier(Barrier - Loss);
+	if (Barrier <= 0.f)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(BarrierDecayTimer);
+		}
+	}
+}
+
+void UHealthComponent::SetBarrier(float NewBarrier)
+{
+	NewBarrier = FMath::Max(0.f, NewBarrier);
+	if (FMath::IsNearlyEqual(NewBarrier, Barrier))
+	{
+		return;
+	}
+	Barrier = NewBarrier;
+	OnBarrierChanged.Broadcast(Barrier, GetMaxBarrier());
 }

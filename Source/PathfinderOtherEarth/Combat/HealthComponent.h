@@ -10,6 +10,10 @@
 // one charge from the Meta subsystem is used instead of dying. Heal amount and the short
 // invulnerability window are set in Project Settings > Game > Meta Progression.
 //
+// Barrier: a temporary shield on top of health (Paladin's Radiant Strike, future accessories). Damage hits the
+// barrier first (after Defense), then health. Capped at Max Barrier Fraction x Max Health; starts fading
+// Barrier Decay Delay seconds after the last gain. Cleared on death.
+//
 // Drop into: Source/PathfinderOtherEarth/Combat/HealthComponent.h
 
 #pragma once
@@ -28,6 +32,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDeathSignature, AActor*, Killer);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDeathDefiedSignature, int32, ChargesRemaining);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDamageTakenModifiersChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDamageBlockedSignature, const FDamageInfo&, DamageInfo, float, BlockedDamage);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBarrierChangedSignature, float, CurrentBarrier, float, MaxBarrier);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnDealtDamageSignature, AActor*, Target, const FDamageInfo&, DamageInfo, float, FinalDamage);
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
@@ -79,6 +84,33 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Health", meta = (ReturnDisplayName = "New Health"))
 	float SpendHealth(float Amount);
+
+	// ------------------------------------------------------------------
+	// Barrier (temporary shield on top of health)
+	// ------------------------------------------------------------------
+
+	/** Adds barrier (capped at Get Max Barrier) and restarts the fade delay. Does nothing when dead. Returns the new barrier. */
+	UFUNCTION(BlueprintCallable, Category = "Health|Barrier", meta = (ReturnDisplayName = "New Barrier"))
+	float AddBarrier(float Amount);
+
+	/** Removes all barrier. */
+	UFUNCTION(BlueprintCallable, Category = "Health|Barrier")
+	void ClearBarrier();
+
+	UFUNCTION(BlueprintPure, Category = "Health|Barrier")
+	float GetBarrier() const { return Barrier; }
+
+	/** Max Barrier Fraction x Max Health. */
+	UFUNCTION(BlueprintPure, Category = "Health|Barrier")
+	float GetMaxBarrier() const;
+
+	/** Barrier / Max Health (0..1), so a HUD overlay lines up with the health bar. */
+	UFUNCTION(BlueprintPure, Category = "Health|Barrier")
+	float GetBarrierPercentOfHealth() const;
+
+	/** Barrier went up or down (gain, absorbed a hit, fading, cleared). The HUD binds this. */
+	UPROPERTY(BlueprintAssignable, Category = "Health|Events")
+	FOnBarrierChangedSignature OnBarrierChanged;
 
 	/** Sets current health directly (run-state load). Call AFTER the stats component is initialized. */
 	UFUNCTION(BlueprintCallable, Category = "Health")
@@ -214,6 +246,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Health")
 	bool bCanUseDeathDefiance = false;
 
+	/** Most barrier you can hold, as a fraction of Max Health (0.25 = a quarter of your health bar). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health|Barrier", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float MaxBarrierFraction = 0.25f;
+
+	/** Seconds after the last barrier gain before it starts fading. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health|Barrier", meta = (ClampMin = "0.0", Units = "s"))
+	float BarrierDecayDelay = 3.f;
+
+	/** How fast barrier fades once it starts, as a fraction of Max Health per second (0.05 = 5% per second). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health|Barrier", meta = (ClampMin = "0.0"))
+	float BarrierDecayPerSecond = 0.05f;
+
 private:
 	UFUNCTION()
 	void HandleStatsChanged();
@@ -224,6 +268,10 @@ private:
 	bool TryDeathDefiance();
 
 	void EndDefianceInvulnerability();
+
+	/** Barrier fade tick (every Barrier Decay Interval once the delay has passed). */
+	void TickBarrierDecay();
+	void SetBarrier(float NewBarrier);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStatsManagerComponent> StatsComponent;
@@ -271,4 +319,10 @@ private:
 	float PendingRestoredHealth = -1.f;
 
 	FTimerHandle DefianceInvulnerabilityTimer;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Health|Barrier")
+	float Barrier = 0.f;
+
+	FTimerHandle BarrierDecayTimer;
+	static constexpr float BarrierDecayInterval = 0.1f;
 };

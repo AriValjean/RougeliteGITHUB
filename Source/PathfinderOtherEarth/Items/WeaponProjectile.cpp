@@ -13,6 +13,9 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/RootMotionSource.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWeaponProjectile, Log, All);
 
@@ -272,6 +275,16 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 		}
 	}
 
+	// Reaping Chain: drag the enemy in instead of knocking it back.
+	if (bPullTarget)
+	{
+		if (!Health->IsDead())
+		{
+			PullTarget(Target);
+		}
+		return;
+	}
+
 	// Optional knockback along the projectile's travel direction (elites / bosses resist on their own).
 	if (SlotData.Knockback > 0.f)
 	{
@@ -281,4 +294,56 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 			Status->ApplyKnockback(PushFrom, SlotData.Knockback, KnockbackLift);
 		}
 	}
+}
+
+void AWeaponProjectile::PullTarget(AActor* Target)
+{
+	static const FName PullSource(TEXT("ReapingChain"));
+	const AActor* Puller = GetOwner();
+	UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target);
+	if (!Puller || !Target)
+	{
+		return;
+	}
+
+	// Destination: straight in front of the character, at the enemy's own height.
+	const FVector Forward = Puller->GetActorForwardVector().GetSafeNormal2D();
+	FVector Destination = Puller->GetActorLocation() + Forward * PullStopDistance;
+	const FVector EnemyLocation = Target->GetActorLocation();
+	Destination.Z = EnemyLocation.Z;
+
+	// Elites / bosses can't be moved: stagger only.
+	const bool bImmune = Status && Status->bImmuneToDisplacement;
+	ACharacter* Enemy = Cast<ACharacter>(Target);
+	UCharacterMovementComponent* EnemyMovement = Enemy ? Enemy->GetCharacterMovement() : nullptr;
+	const bool bAlreadyClose = FVector::Dist2D(EnemyLocation, Destination) < 50.f;
+	if (bImmune || !EnemyMovement || bAlreadyClose)
+	{
+		if (Status && PullStaggerDuration > 0.f)
+		{
+			Status->ApplyStagger(PullSource, PullStaggerDuration);
+		}
+		OnPullTarget(Target, EnemyLocation, false);
+		return;
+	}
+
+	// Root Motion Source (same as Collapse): smooth, collision-aware, overrides the AI's own movement for the drag.
+	TSharedPtr<FRootMotionSource_MoveToForce> Pull = MakeShared<FRootMotionSource_MoveToForce>();
+	Pull->InstanceName = TEXT("ReapingChainPull");
+	Pull->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Pull->Priority = 10;
+	Pull->StartLocation = EnemyLocation;
+	Pull->TargetLocation = Destination;
+	Pull->Duration = PullDuration;
+	Pull->bRestrictSpeedToExpected = false;
+	Pull->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
+	Pull->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
+	EnemyMovement->ApplyRootMotionSource(Pull);
+
+	// Stagger covers the drag plus a beat after it, so the enemy lands helpless in scythe range.
+	if (Status && PullStaggerDuration > 0.f)
+	{
+		Status->ApplyStagger(PullSource, PullDuration + PullStaggerDuration);
+	}
+	OnPullTarget(Target, Destination, true);
 }

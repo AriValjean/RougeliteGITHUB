@@ -448,6 +448,7 @@ void USkillComponent::SetSubclass(ESubclass NewSubclass)
 	}
 	CurrentSubclass = NewSubclass;
 	ApplySubclassStats();
+	ApplySubclassWeapon(); // weapon first, so the rebuilt kit sees the new weapon
 	OnSubclassChanged.Broadcast(CurrentSubclass);
 	RebuildKit();
 }
@@ -577,6 +578,7 @@ void USkillComponent::RestoreSubclassFromRunState()
 	}
 
 	ApplySubclassStats();
+	ApplySubclassWeapon();
 	if (CurrentSubclass != ESubclass::None)
 	{
 		OnSubclassChanged.Broadcast(CurrentSubclass);
@@ -610,6 +612,22 @@ void USkillComponent::ApplySubclassStats()
 		const EModifierMode Mode = static_cast<EModifierMode>(Sum.Key & 0xFF);
 		StatsManager->SetSourceModifier(SubclassStatSource, Stat, Mode, Sum.Value);
 	}
+}
+
+void USkillComponent::ApplySubclassWeapon()
+{
+	if (!WeaponManager.IsValid())
+	{
+		return;
+	}
+
+	FName WeaponRow = NAME_None;
+	FSubclassDefinition Data;
+	if (CurrentSubclass != ESubclass::None && GetSubclassData(CurrentSubclass, Data))
+	{
+		WeaponRow = Data.WeaponRow; // empty = this subclass keeps the class weapon
+	}
+	WeaponManager->SetSubclassWeapon(WeaponRow);
 }
 
 UPathfinderRunSubsystem* USkillComponent::GetRunState() const

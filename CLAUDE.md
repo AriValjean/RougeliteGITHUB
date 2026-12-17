@@ -5,8 +5,9 @@ gameplay logic and data types in C++ (module `PathfinderOtherEarth`, export macr
 Blueprints/UMG for content, visuals and UI. The project folder is named `RougeLiteProject`; it is the real project
 (under Git), not a backup, despite the parent folder name `testbackupfolder`.
 
-References: Risk of Rain 2 (primary: semi-open levels, chests, items), Returnal, Morbid Metal (combat feel), Hades
-(camp hub, NPC dialogue, meta-progression). Art target: stylized / cel-shaded like DragonSword: Awakening and
+References: Returnal and Hades (level structure: connected handcrafted rooms, choosing the next exit), Risk of Rain 2
+(chests, items, camera; NOT level structure), Morbid Metal (combat feel), Hades (camp hub, NPC dialogue,
+meta-progression). Art target: stylized / cel-shaded like DragonSword: Awakening and
 Genshin. All art assets must be 2D or 3D stylized, never pixel art.
 
 ## How the user works (follow this)
@@ -70,10 +71,151 @@ Genshin. All art assets must be 2D or 3D stylized, never pixel art.
 - Full skill/weapon reference: Google Doc "Class and Subclass Skills" in the user's Drive.
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
 - Run flow: Camp → World 1 stages Forest → Pantheon → Astoria → (stage 4) ; each stage = Start room, combat
-  rooms (2 portals after each: combat or shop/elite), boss after a minimum number of cleared rooms. Rooms never
+  rooms (2 exits after each: combat or shop/elite; portals today, walk-through passages planned), boss after a minimum number of cleared rooms. Rooms never
   repeat in a run. Death → camp (materials and weapons kept, gold/accessories/level reset).
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
+
+## Level design decisions (decided 2026-12-16)
+
+Source of truth: the Claude Doc "Level design decisions" (https://claude.ai/artifact/QUfErq71pvYdXoJkLUMdQ8).
+All nine sections are decided; this is a summary. If a request goes against these decisions, tell the user first.
+
+- CURRENT SCOPE: only the Forest stage. Other stages wait until Forest feels right; "Jungle" is a placeholder name.
+- Levels are chains of handcrafted rooms, not one large open map. A winning run takes 30 to 45 minutes.
+- Combat room anatomy: a safe entrance overlooking the arena (3 to 5 seconds to look) → one main arena → zero to two
+  side pockets (20 seconds or less each) → two exits visible from the arena → a short passage to the next room.
+- A normal combat room takes 1.5 to 2 minutes, including looking around and looting.
+- Exits show the next room's type, never its layout.
+- Target: five combat rooms per stage, Forest first.
+
+Room building rules:
+
+- One map per room, with one room director, one entrance and two exits.
+- The player always enters facing the same world direction and leaves facing that same direction, so rooms line up
+  without being rotated. All entrances and exits use one standard doorway size.
+- Block the view past the room's edge (walls, cliffs, trees or fog).
+- No gameplay logic in the Level Blueprint. No World Partition in room maps (the Forest maps appear to have it on).
+- Keep sky, sun, fog and post-processing grouped together, so they can move to a shared stage lighting level.
+
+Philosophy (section 2). When two goals conflict, the higher one wins: combat (including readability) → secrets and
+risk → variety between runs → beauty → environmental storytelling.
+
+- Secrets: three or four hand-placed spots per combat room, zero to two active per run, each with a visible clue.
+- Risk: the best rewards cost gold or a curse (health is for the Blood chest, rules still open). The price is always shown first, is optional and never kills.
+- Height: ramps and low ledges that every class and melee enemy can reach. No required jumping (players can't attack
+  in the air), no spot safe from every enemy, no deadly falls.
+- Scenery stays thick and enemies stand out (outline or glowing eyes in a color the scenery never uses). Attack
+  warnings and enemy projectiles must read clearly against grass and leaves.
+- Grass, bushes and leaves never block movement, shots or the camera. Trunks and rocks are solid, placed on purpose as
+  cover and spaced for dashing.
+
+Combat arenas (section 3). All sizes are starting points to confirm in playtests (1 m = 100 units).
+
+- Three arena types, as a share of all combat rooms: wide clearing 55%, rocks and trees 30%, ledge over a lower area 15%.
+  Forest = three clearings, one rocks and trees, one ledge. Forest_Room1 is a wide clearing. NO narrow passes.
+- Wide clearing: about 40 m across, open center, two to four tall rocks or trunks near the edge, thick forest around it.
+- Rocks and trees: about 35 m across, 8 to 12 solid objects, 6 m gaps (never under 4 m).
+- Ledge: about 40 x 30 m, ledge 2 m high on at most a quarter of the floor, two ramps at least 4 m wide.
+- Boss arenas are clearings of about 50 m.
+- Every arena: at least two open directions from any spot, no dead ends or sharp corners, one clear 30 m sightline.
+  Solid objects are at least 2.5 m tall so they clearly block shots. Nothing overhead below 6 m.
+- Camera: Target Arm Length 350 (3.5 m). Keep solid objects at least 4 m from each other and from the arena wall.
+- Spawn points: 8 to 12 around the edge, spread over all sides, some on the far side of the entrance.
+- Hazards: only ones the player sets off, such as exploding plants. They hurt enemies only, and enemies can't trigger them.
+
+Class fairness (section 4). Speeds and limits are starting points.
+
+- A room may suit one class slightly better, but every class can win it. Target: no class clears a room more than 25%
+  faster or slower than the average of the four.
+- Subclasses only exist from stage 3, so Forest and Pantheon are designed for the four base classes; subclass needs
+  matter from Astoria on.
+- Long range is kept honest by a mix of fast rushers (about 750 speed: faster than running, slower than sprinting) and
+  enemies that shoot back.
+- Regular melee enemies share a similar speed (about 450 to 500) so they chase in a pack. Squads spawn together.
+- Playtest every room as Rogue, then Warrior (slowest, shortest reach), Ranger (longest reach), then Wizard.
+
+Enemy encounters (section 5). All numbers are starting points.
+
+- A solid group: 6 to 8 enemies per wave, at most 10 alive. Three waves of equal budget (about 60 credits in the
+  first room, see section 8) for steady pressure;
+  the next wave starts when about half of the current one is left.
+- Harder stages buy tougher enemies, not bigger crowds.
+- Costs: slime 5, melee 8, rusher 8, shooter 10, bomber 15, tank 18, champion = 2.5x its normal version.
+- Every normal room has at least one rusher and one shooter. Alive at once: max 3 shooters, 1 tank, 1 bomber, 1 champion.
+- Attack limits: max 2 shooters firing and 3 melee enemies swinging at the same time.
+- Champions (placeholder name) are tougher versions of normal enemies. They appear in normal rooms from Forest's second
+  combat room on. Mini-boss elites stay in their own rooms.
+- Forest order: room 1 melee, slime, rusher, shooter; tank from room 2; bomber from room 3.
+- Build order: rusher, shooter, tank, bomber, champions. Healers and flyers are for later stages.
+
+Navigation and readability (section 6), for Forest:
+
+- From the entrance the player sees the whole arena, one large landmark (unique per room), both exits on the far side,
+  and a worn dirt path from the entrance through the arena to the exits.
+- The arena is the brightest area, the surrounding forest is darker, and open exits are the brightest thing near them.
+- Reserved colors, each paired with a shape: red = enemy danger (outline bright with a dark edge, for colorblind
+  players), cyan = exits and interactables, gold = chests and rewards, hot pink = exploding plants.
+- Exits are closed and dark during the fight, then light up with a sound. A floating symbol above each shows the room
+  type (elites and bosses use their own icon); walking up also shows the name.
+- Off-screen attacks: red arrow at the screen edge about 1 second before the hit, attacks only, max three.
+- No map. Compass = thin white bar with tick marks at the top center. Chests (gold, until opened, dimmed in fights),
+  exits (their symbol, once open), enemies (red dots, in fights). Secrets are NEVER on it. Things behind the player
+  wait at the nearer end of the bar.
+
+Exploration and rewards (section 7). Numbers are starting points.
+
+- About one accessory per combat room, 12 to 15 in a run.
+- Every combat room has one main chest, at one of four hand-placed spots picked each run: Basic 60%, Enchanted 20%,
+  Choice 20%. It is locked until the room is cleared. A room's gold pays for a Basic chest with about a third left over.
+- Choice chest (new): shows three accessories, player takes one, costs 1.5x a Basic chest.
+- Cursed chest (new): extra chest in about one room in five, in a side pocket. No gold; gives Rare or better plus a curse
+  for three fights. The curse is shown before opening. One curse at a time.
+- Blood chest (new): planned, but its rules are NOT decided. Don't build or place it; ask the user first.
+- Secrets: about every second combat room has one. Usually a short story piece; about once per run a strange accessory
+  that chests and the shop never offer.
+- Crafting materials are left out of rooms until crafting has a purpose. No puzzles for now.
+
+Pacing (section 8). Numbers are starting points.
+
+- Forest is tough from the start, but fair: new players are expected to die to it several times.
+- Forest wave budgets rise on average but overlap, so strength is unpredictable: first combat room 55 to 65 credits,
+  second 60 to 80, third 70 to 90. All three waves in one room share the same rolled budget.
+- Healing: health shards (two to four spots per room, zero to two active, 10% health each, usable mid-fight) and one
+  shop potion per visit (40% health). Healing after a cleared room is a possible meta upgrade, NOT a default.
+- Health shards are white crystals (green would disappear into the forest).
+- Quiet room (new room type): a rest spot with a choice of one bonus, and a visiting character about half the time.
+  Offered at most once per stage, never counts toward the rooms needed for the boss.
+- Forest order: start, combat, combat, combat, guaranteed shop offer, boss; elite and quiet rooms are optional exits.
+
+Decided but NOT BUILT yet (the code still opens a new map at every portal and starts waves when the room loads):
+
+- Waves start when the player enters the arena.
+- Compass, off-screen attack arrows, floating exit symbols.
+- Rusher, shooter, tank and bomber enemies, champions, per-role limits, attack limits.
+- Health shards, shop potion, quiet room, random room strength.
+- Choice and Cursed chests, secret accessory pool, story pieces, random chest spots.
+- Exploding plants, secret spot activation, curses, enemy highlights and foliage that fades near the camera.
+- The next room streams in while the player walks the passage, then the old room unloads. Portals stay only for
+  leaving camp and changing stage. Fallback if streaming fails its test: portals with a short effect.
+
+Forest build plan (finish each step before the next):
+
+1. Forest_Room1 without World Partition (commit to Git first).
+2. Blockout of the wide clearing with simple shapes: entrance, two exits, landmark, spawn points.
+3. Arena trigger starts the waves.
+4. Rusher and shooter, plus limits on wave size and roles.
+5. Playtest with all four classes until the fight is fun.
+6. Second room blockout + streaming test, including enemy navigation.
+7. Compass, exit symbols, screen-edge attack arrow.
+8. One chest per room with random spots, health shards, shop potion.
+9. Other three combat rooms, with tank, bomber and champions.
+10. Exploding plants, Choice and Cursed chests, quiet room, secrets.
+11. Art pass: landscape, foliage, lighting, enemy highlights.
+
+Systems: blockout (CubeGrid) and nav mesh now; level streaming next; landscape, PCG and level instances in the art pass.
+Not used for rooms: World Partition, Data Layers, HLOD. Streamed room maps must be in the packaging map list.
+Still open: Blood chest rules, gold per room vs chest price, champion name.
 
 ## Building room levels in the editor (Unreal MCP)
 
@@ -81,7 +223,8 @@ Genshin. All art assets must be 2D or 3D stylized, never pixel art.
   component runs generated waves when the room's DT_RoomsCPP row uses Generated Waves.
 - Place several **BP_SpawnPoint** actors around the arena (same folder); their Spawn Point Type must match the
   enemy cards. Spawns snap to the navmesh, so the room needs a **NavMeshBoundsVolume** covering the floor.
-- Portals: **BP_BasePortal** (child of C++ `ARoomPortal`), placed where the player exits. Player start: a PlayerStart.
+- Portals: **BP_BasePortal** (child of C++ `ARoomPortal`), placed where the player exits (still used until
+  passages are built). Player start: a PlayerStart.
 - Enemies must be child Blueprints of BP_EnemyBase (AI = AIC_EnemyBase + ST_EnemyMelee StateTree).
 - A new room also needs a row in `DT_RoomsCPP` pointing at its level, or the run will never pick it.
 

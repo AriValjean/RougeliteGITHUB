@@ -1,0 +1,29 @@
+Name	Level	Stage	Room Type	Weight	Encounter Name	Encounter Icon	Encounter Mode	Wave Count	Budget Multiplier
+Forest_Start	"/Game/Levels/Stages/Forest_1/Forest_Start.Forest_Start"	"Forest"	Start	1.000000	""	None	Generated	3	1.000000
+Forest_Room1	"/Game/Levels/Stages/Forest_1/Forest_2.Forest_2"	"Forest"	Combat	1.000000	""	None	Generated	3	1.000000
+Forest_Room2	"/Game/Levels/Stages/Forest_1/Forest_Beach.Forest_Beach"	"Forest"	Combat	1.000000	""	None	Generated	3	1.000000
+Forest_Room3	"/Game/Levels/Stages/Forest_1/Forest_Cave1.Forest_Cave1"	"Forest"	Combat	1.000000	""	None	Generated	3	1.000000
+Forest_Elite1	"/Game/Levels/Stages/Forest_1/Forest_EliteRoom1.Forest_EliteRoom1"	"Forest"	Elite	1.000000	NSLOCTEXT("[17C143D2AA129803DCB3092C0BBE80CE]", "86C27EA74CDDF1ABF491E49DBD636A07", "Cthulu")	"/Game/Images/Craftable_Materials/489969.489969"	Generated	3	1.000000
+Forest_Elite2	"/Game/Levels/Stages/Forest_1/Forest_EliteRoom2.Forest_EliteRoom2"	"Forest"	Elite	1.000000	""	None	Generated	3	1.000000
+Forest_Shop	"/Game/Levels/Stages/Forest_1/Forest_Shop.Forest_Shop"	"Forest"	Shop	1.000000	""	None	Generated	3	1.000000
+Forest_Boss	"/Game/Levels/Stages/Forest_1/Forest_BOSS.Forest_BOSS"	"Forest"	Boss	1.000000	NSLOCTEXT("[17C143D2AA129803DCB3092C0BBE80CE]", "11E68A4A4114C638AD2D5980C7FF3BCC", "Gororan")	None	Generated	3	1.000000
+Pantheon_Start	"/Game/Levels/Stages/Pantheon_2/Pantheon_Start.Pantheon_Start"	"Pantheon"	Start	1.000000	""	None	Generated	3	1.000000
+Pantheon_Room1	"/Game/Levels/Stages/Pantheon_2/Pantheon_1.Pantheon_1"	"Pantheon"	Combat	1.000000	""	None	Generated	3	1.000000
+Pantheon_Room2	"/Game/Levels/Stages/Pantheon_2/Pantheon_2.Pantheon_2"	"Pantheon"	Combat	1.000000	""	None	Generated	3	1.000000
+Pantheon_Room3	"/Game/Levels/Stages/Pantheon_2/Pantheon_3.Pantheon_3"	"Pantheon"	Combat	1.000000	""	None	Generated	3	1.000000
+Pantheon_Shop	"/Game/Levels/Stages/Pantheon_2/Pantheon_Shop.Pantheon_Shop"	"Pantheon"	Shop	1.000000	""	None	Generated	3	1.000000
+Pantheon_Boss	"/Game/Levels/Stages/Pantheon_2/Pantheon_Boss.Pantheon_Boss"	"Pantheon"	Boss	1.000000	""	None	Generated	3	1.000000
+Astoria_Start	"/Game/Levels/Stages/Astoria_3/Astoria_Start.Astoria_Start"	"Astoria"	Start	1.000000	""	None	Generated	3	1.000000
+Astoria_Room1	"/Game/Levels/Stages/Astoria_3/Astoria_Room1.Astoria_Room1"	"Astoria"	Combat	1.000000	""	None	Generated	3	1.000000
+Astoria_Room2	"/Game/Levels/Stages/Astoria_3/Astoria_Room2.Astoria_Room2"	"Astoria"	Combat	1.000000	""	None	Generated	3	1.000000
+Astoria_Room3	"/Game/Levels/Stages/Astoria_3/Astoria_Room3.Astoria_Room3"	"Astoria"	Combat	1.000000	""	None	Generated	3	1.000000
+Astoria_Elite1	"/Game/Levels/Stages/Astoria_3/Astoria_EliteRoom.Astoria_EliteRoom"	"Astoria"	Elite	1.000000	""	None	Generated	3	1.000000
+Astoria_Shop	"/Game/Levels/Stages/Astoria_3/Astoria_Shop.Astoria_Shop"	"Astoria"	Shop	1.000000	""	None	Generated	3	1.000000
+Astoria_Boss	"/Game/Levels/Stages/Astoria_3/Astoria_Boss.Astoria_Boss"	"Astoria"	Boss	1.000000	""	None	Generated	3	1.000000
+Jungle_Start	"/Game/Levels/Stages/Jungle_4/Jungle_Start.Jungle_Start"	"Jungle"	Start	1.000000	""	None	Generated	3	1.000000
+Jungle_Room1	"/Game/Levels/Stages/Jungle_4/Jungle_Room1.Jungle_Room1"	"Jungle"	Combat	1.000000	""	None	Generated	3	1.000000
+Jungle_Room2	"/Game/Levels/Stages/Jungle_4/Jungle_Room2.Jungle_Room2"	"Jungle"	Combat	1.000000	""	None	Generated	3	1.000000
+Jungle_Room3	"/Game/Levels/Stages/Jungle_4/Jungle_Room3.Jungle_Room3"	"Jungle"	Combat	1.000000	""	None	Generated	3	1.000000
+Jungle_Elite1	"/Game/Levels/Stages/Jungle_4/Jungle_EliteRoom1.Jungle_EliteRoom1"	"Jungle"	Elite	1.000000	""	None	Generated	3	1.000000
+Jungle_Shop	"/Game/Levels/Stages/Jungle_4/Jungle_Shop.Jungle_Shop"	"Jungle"	Shop	1.000000	""	None	Generated	3	1.000000
+Jungle_Boss	"/Game/Levels/Stages/Jungle_4/Jungle_BossRoom1.Jungle_BossRoom1"	"Jungle"	Boss	1.000000	""	None	Generated	3	1.000000

@@ -78,8 +78,9 @@ Genshin. All art assets must be 2D or 3D stylized, never pixel art.
 
 ## Level design decisions (decided 2026-12-16)
 
-Source of truth: the Claude Doc "Level design decisions" (https://claude.ai/artifact/QUfErq71pvYdXoJkLUMdQ8).
-All nine sections are decided; this is a summary. If a request goes against these decisions, tell the user first.
+**Before any level, enemy, wave, chest or room work, read `Docs/LevelDesignDecisions.md` in full.** It is a saved copy of
+the live Claude Doc "Level design decisions" (https://claude.ai/artifact/QUfErq71pvYdXoJkLUMdQ8), which is the source of
+truth. Don't edit the copy. All nine sections are decided; what follows here is only a summary. If a request goes against these decisions, tell the user first.
 
 - CURRENT SCOPE: only the Forest stage. Other stages wait until Forest feels right; "Jungle" is a placeholder name.
 - Levels are chains of handcrafted rooms, not one large open map. A winning run takes 30 to 45 minutes.

@@ -104,7 +104,7 @@ risk → variety between runs → beauty → environmental storytelling.
 
 - Secrets: three or four hand-placed spots per combat room, zero to two active per run, each with a visible clue.
 - Risk: the best rewards cost gold or a curse (health is for the Blood chest, rules still open). The price is always shown first, is optional and never kills.
-- Height: every arena has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
+- Height: every combat arena (not boss arenas) has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
   ramps at least 4 m wide and no steeper than about 30 degrees. Every class and melee enemy can reach every level.
   No required jumping (players can't attack in the air), no spot safe from every enemy, no deadly falls.
 - Scenery stays thick and enemies stand out (outline or glowing eyes in a color the scenery never uses). Attack
@@ -120,7 +120,8 @@ Combat arenas (section 3). All sizes are starting points to confirm in playtests
 - Wide clearing: about 60 m across, open center, two to four rock outcrops near the edge, thick forest around it.
 - Rocks and trees: about 60 m across, 10 to 14 solid objects, 6 m gaps (never under 4 m).
 - Ledge: about 60 x 45 m, high ground 2 to 4 m high on at most a quarter of the floor, two ramps at least 4 m wide.
-- Boss arenas are clearings of about 70 m.
+- Boss arenas are clearings of about 70 m and mainly flat (gentle slopes at most). They don't need the three height
+  levels unless the boss fight needs height; cliffs and scenery stay outside the fighting floor.
 - Scenery: each room has one large view feature (waterfall, ravine with a bridge, tall rock outcrop), different per
   Forest room. Deep ravines, cliffs and tall waterfalls sit at or beyond the edge of the fighting floor, behind invisible
   walls. Drops inside the fighting floor are 4 m at most. Water is walkable or blocked; no swimming. In blockouts,

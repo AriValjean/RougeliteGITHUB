@@ -1,6 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions", saved Dec 17, 2026 (updated: visual references, rolling ground, Landscape now). The live doc is the source of truth:
-> https://claude.ai/artifact/QUfErq71pvYdXoJkLUMdQ8
-> Do not edit this copy. Changes are made in the live doc, then this file is refreshed.
+> Snapshot of the Claude Doc "Level design decisions" (rev 54, Dec 18, 2026). The Claude Doc is the source of truth. Do not edit this copy.
 
 # Level design decisions
 
@@ -166,7 +164,7 @@ A secret in a fixed place is only a surprise once, and players will see the same
 
 ### Height
 
-- Every arena has at least three height levels: low ground, the main floor and raised areas (section 3). High ground helps but is never required.
+- Every combat arena has at least three height levels: low ground, the main floor and raised areas (section 3). Boss arenas are the exception and are mainly flat. High ground helps but is never required.
 - Nothing in a fight requires jumping, because the player currently cannot attack while in the air.
 - Melee classes and melee enemies can reach every level. No spot is safe from every enemy.
 - Falling never kills the player. Drops inside the fighting floor are 4 meters at most.
@@ -200,7 +198,7 @@ All sizes below are starting points to confirm in playtests. One meter is 100 Un
 - Twenty rooms means four stages with five combat rooms each.
 - Narrow passes are not used. They leave no room to dash away, and they can become the best answer to every fight.
 - Forest\_Room1 is a wide clearing, because it is the most common type and the simplest to test.
-- Boss arenas are also clearings, but larger.
+- Boss arenas are also clearings, but larger and mainly flat (see Height and scenery).
 
 ### Sizes
 
@@ -224,6 +222,8 @@ At 10 meters a second, a sprinting player crosses a 60 meter arena in about 6 se
 ### Height and scenery
 
 **Decided (Dec 17, 2026):** every combat arena has at least three height levels, and every room has one large piece of scenery.
+
+**Boss arenas (Dec 18, 2026):** the fighting floor is mainly flat, with gentle slopes at most. The low, main and raised levels are not required, though a boss can add height if its fight needs it. Cliffs, waterfalls and layered backdrops still surround the arena, outside the fighting floor.
 
 | Level | Height compared with the main floor | Examples |
 | --- | --- | --- |
@@ -816,6 +816,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 18, 2026 | Boss arenas are mainly flat and do not need the three height levels; scenery height stays outside the fighting floor |
 | Dec 17, 2026 | Four visual references set the Forest look: layered views, rolling ground, rock faces on height steps, and water that follows the height |
 | Dec 17, 2026 | Landscape is learned now, for the room’s ground, instead of waiting for the art pass |
 | Dec 17, 2026 | Arenas are about 60 meters across, and boss arenas about 70, after the 40 meter test felt small and flat |

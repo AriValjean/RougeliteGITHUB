@@ -16,6 +16,7 @@ facing +X. +Y is to the player's right when facing +X.
 | [Forest_ClaudeTest2](Forest_ClaudeTest2.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2` | Test 3: 60 m sculpted Landscape with three height levels. Draft approved, nav not yet built | 60 m, rolling |
 | [Forest_Boss_Claude](Forest_Boss_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Boss_Claude` | Boss arena blockout for Gororan (not designed yet); BP_Boss_Test stands in. Nav not built | 70 m, mainly flat |
 | [Forest_BeachClaude](Forest_BeachClaude.md) | `/Game/Levels/Stages/Forest_1/Forest_BeachClaude` | Combat room blockout: forest turning into a beach, coast as backdrop. Exits far side and left side. Nav not built | 62 m, rolling, three levels |
+| [Forest_Shop_Claude](Forest_Shop_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Shop_Claude` | Shop room blockout with the merchant's camp. Replaces Forest_Shop once approved | 28 m, flat, no enemies |
 
-None of the test maps (including Forest_Boss_Claude and Forest_BeachClaude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
+None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude and Forest_Shop_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
 enemies only).

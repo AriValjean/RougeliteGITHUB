@@ -16,5 +16,9 @@
 
 ## Open questions
 
+Unfinished: step 1 of the Forest build plan (make Forest_Room1 a map without World Partition) is not done. World
+Partition can't be switched off in place; the fix is a new map with the content moved over.
+
+
 - Which test layout (or a mix) should replace this room, and whether to rebuild it without World Partition or
   start a new map and point the DT_RoomsCPP row at it.

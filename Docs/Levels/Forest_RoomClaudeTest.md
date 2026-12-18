@@ -30,3 +30,12 @@
 ## Guesses
 
 - Doorway size 6 x 5 m, terrace layout, rock positions.
+
+## Open points
+
+Superseded by the 60 m decision (Forest_ClaudeTest2); kept for reference. Unfinished:
+
+- Nav mesh not confirmed (its bounds read zero when checked).
+- Both portals log "InteractionManager on BP_BasePortal: no capsule/primitive root to detect overlaps". This is in
+  BP_BasePortal itself, so it likely affects every room that uses it.
+- No DT_RoomsCPP row, so no waves when pressing Play. No chests.

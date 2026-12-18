@@ -88,8 +88,21 @@ Partition on. The row has not been pointed at this map.
 
 ## Open points
 
+Unfinished as of 2026-12-18 (nav mesh and per-level work put on hold by choice):
+
 - Nav mesh not built (Build > Build Paths), so the boss stand-in can't path yet.
-- No DT_RoomsCPP row points here; Forest_Boss still points at Forest_BOSS.
-- Fog gate doesn't close yet; the stage portal and boss-death flow are untested in this map.
+- No DT_RoomsCPP row points here; Forest_Boss still points at Forest_BOSS (World Partition on). Decide whether this
+  map replaces it, then point the row here.
+- **Fog gate: not decided.** Today it is only shapes (posts, lintel, closed panel). Proposed purpose: a warning
+  before the boss, sealing the player in once they walk down the ramp (no running back into the passage), the trigger
+  for the boss intro (same arena trigger as "waves start when the player enters the arena"), and hiding the passage
+  while the old room unloads. Still to decide: whether the player is locked in at all, and its Forest look (mist,
+  roots growing over the doorway, a stone slab or thorns). If there is no lock-in, rename the BO_Gate shapes to
+  Entrance.
+- **Gororan not designed.** When its size, attacks and movement are known, revisit the arena size, the pillars (remove
+  them for a big charger, keep them for a ranged boss), the soft bank and the add spawn points.
+- BP_Boss_Test is a stand-in at (20, 0); replace it with Gororan.
+- Stage portal and boss-death flow untested in this map (portal opening after the boss dies, moving to the next
+  stage).
 - Rock faces are rough boxes; some areas of the terrace blend still show steep Landscape.
 - Not yet played with any class.

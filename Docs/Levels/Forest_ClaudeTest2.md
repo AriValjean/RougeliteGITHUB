@@ -96,6 +96,10 @@ template, no World Partition. Landscape committed in `1b909412`, blockout shapes
 
 ## Open points
 
+Unfinished as of 2026-12-18 (nav mesh and per-level work put on hold by choice):
+
+- **Test enemies still in the map.** 6 BP_EnemyBase in the Outliner folder Test_NavCheck_DELETE (committed with the
+  map). Use them for the nav test, then delete the folder before the map is used for anything else.
 - **Nav mesh not built.** The editor did not build navigation automatically. Run Build > Build Paths, then press P to
   check that green covers every level. Then run Play with the test enemies and check they reach the player.
 - **Water collision.** The water planes still block traces and movement at 0.1 m above the bed. Fix by hand:

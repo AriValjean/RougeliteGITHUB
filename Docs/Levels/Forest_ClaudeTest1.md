@@ -31,6 +31,9 @@ no World Partition. Committed in `108789bf`.
 
 ## Guesses and open points
 
+Superseded by the 60 m decision (Forest_ClaudeTest2); kept for reference. Unfinished, and only worth doing if this
+layout is reused:
+
 - Bank slope (27 degrees), strip depth and tree spacing.
 - The first tree row is 3.5 to 4 m behind the invisible wall, slightly under the 4 m camera rule.
 - Not tested in play: whether walls stop pawns and let the camera through; enemy pathing (no waves).

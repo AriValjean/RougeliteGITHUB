@@ -245,6 +245,8 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
   passages are built). Player start: a PlayerStart.
 - Enemies must be child Blueprints of BP_EnemyBase (AI = AIC_EnemyBase + ST_EnemyMelee StateTree).
 - A new room also needs a row in `DT_RoomsCPP` pointing at its level, or the run will never pick it.
+- Every room map has a description in `Docs/Levels/<MapName>.md` (index: `Docs/Levels/README.md`). Read it before
+  changing a room; update it (layout, rules comparison, guesses, playtest notes) and commit it with the map.
 
 ## Debug console commands
 

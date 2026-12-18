@@ -13,6 +13,7 @@ enters and leaves (entrance at -X, exits at +X). +Y is to the player's right whe
 | [Forest_RoomClaudeTest](Forest_RoomClaudeTest.md) | `/Game/Levels/Stages/Forest_1/Forest_RoomClaudeTest` | Test 1: 40 m blockout. Playtested: too small, too enclosed | 40 m, flat |
 | [Forest_ClaudeTest1](Forest_ClaudeTest1.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest1` | Test 2: 50 m size test with a sloped bank | 50 m, flat |
 | [Forest_ClaudeTest2](Forest_ClaudeTest2.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2` | Test 3: 60 m sculpted Landscape with three height levels. Draft approved, nav not yet built | 60 m, rolling |
+| [Forest_Boss_Claude](Forest_Boss_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Boss_Claude` | Boss arena blockout for Gororan (not designed yet); BP_Boss_Test stands in. Nav not built | 70 m, mainly flat |
 
-None of the test maps has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
+None of the test maps (including Forest_Boss_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
 enemies only).

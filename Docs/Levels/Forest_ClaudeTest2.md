@@ -2,7 +2,7 @@
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2`
 **Status:** test 3 (60 m baseline, three height levels, sculpted Landscape). Built on 2026-12-17/18 from the Basic
-template, no World Partition. Landscape committed in `1b909412`; the blockout shapes are not committed yet.
+template, no World Partition. Landscape committed in `1b909412`, blockout shapes in `19eb7a35`.
 **Type:** wide clearing split by a shallow stream, with a waterfall, an arched bridge and a side pocket.
 **View feature and landmark:** waterfall from a 22 m cliff into a pool; giant stump at the far edge.
 **Playtest result:** "looks like a good draft" (first look in the editor, not yet played with all four classes).

@@ -47,6 +47,7 @@
 # Precompiled Assets
 SourceArt/**/*.png
 SourceArt/**/*.tga
+!SourceArt/Heightmaps/*.png
 
 # Binary Files
 Binaries/*

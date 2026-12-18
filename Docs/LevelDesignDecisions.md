@@ -104,7 +104,7 @@ Portals stay in two places: leaving camp, and moving to the next stage after a b
 
 ### Rules for building rooms
 
-- Every room is its own map, with one room director, one entrance and two exits.
+- Every room is its own map, with one room director, one entrance and two exits. A shop right before the boss opens only the boss exit.
 - Exits can sit on any side of the room except the entrance side. The passage behind each exit bends so the player comes out facing the same world direction every time. Rooms can then be lined up without being rotated.
 - Entrances and exits all use one standard doorway size.
 - Walls, cliffs, trees or fog block the view past the edge of a room.
@@ -164,7 +164,7 @@ A secret in a fixed place is only a surprise once, and players will see the same
 
 ### Height
 
-- Every combat arena has at least three height levels: low ground, the main floor and raised areas (section 3). Boss arenas are the exception and are mainly flat. High ground helps but is never required.
+- Every combat arena has at least three height levels: low ground, the main floor and raised areas (section 3). Boss arenas and the shop room are the exceptions and are mainly flat (shop room: section 8). High ground helps but is never required.
 - Nothing in a fight requires jumping, because the player currently cannot attack while in the air.
 - Melee classes and melee enemies can reach every level. No spot is safe from every enemy.
 - Falling never kills the player. Drops inside the fighting floor are 4 meters at most.
@@ -719,12 +719,29 @@ At the rest spot, the player picks one:
 - Remove a curse.
 - Gain a small bonus for the rest of the run, such as more attack damage.
 
+### Shop room
+
+**Decided (Dec 18, 2026):** the shop room is a small, safe break. Within a second of arriving, the player should know that nothing will attack.
+
+- **Size:** about 25 to 30 meters across. There is no fight, so the 60 meter arena size does not apply.
+- **Ground:** mainly flat, with gentle slopes at most. Like boss arenas, it is an exception to the three height levels. Height can stay in the scenery around the edge.
+- **Path:** the entrance leads straight to the merchant, and the exits sit just past the merchant, so the player cannot walk by without seeing the shop.
+- **Landmark:** the merchant's camp, with a wagon or tent, lanterns and a campfire. It is visible from the entrance.
+- **Light and sound:** warmer and softer than combat rooms, with the merchant's camp as the brightest spot. A calmer music track plays.
+- **Colors:** the merchant gets the cyan floating symbol. Nothing in the room is red.
+- **No enemies:** the room counts as cleared on arrival, so the exits open right away. No arena trigger is placed.
+- **Healing:** the potion is sold in the shop window, so the room needs nothing extra for it.
+- **Exits:** the map has two exit doorways that follow the same exit rules as combat rooms. When the shop comes right before the boss, only the boss exit opens. When the shop appears earlier in the stage, both open.
+- **Everything else** follows the rules for building rooms in section 1: the standard doorway size, bending passages, grouped sky and lighting, no World Partition and no gameplay logic in the Level Blueprint.
+- Forest's shop map is named Forest_Shop.
+
 ### What needs to be built
 
 - Health shards and their random spots.
 - The shop potion.
 - The quiet room type, its map and the rest spot choice.
 - A random strength roll for each combat room.
+- The Forest_Shop map, and a room director setting that clears the shop room on arrival and opens one or both exits.
 
 ## 9. Unreal systems to learn
 
@@ -816,6 +833,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 18, 2026 | The shop room is a small (about 25 to 30 meters), mainly flat safe room with no enemies, and is an exception to the three height levels. Its map has two exits, and only the boss exit opens when it comes right before the boss |
 | Dec 18, 2026 | The two exits must feel like different directions: usually on different sides; on the same side only when far apart or at clearly different heights (one down toward a cave, one up toward the surface). Passages bend so rooms still line up without rotating |
 | Dec 18, 2026 | Boss arenas are mainly flat and do not need the three height levels; scenery height stays outside the fighting floor |
 | Dec 17, 2026 | Four visual references set the Forest look: layered views, rolling ground, rock faces on height steps, and water that follows the height |

@@ -108,7 +108,7 @@ risk → variety between runs → beauty → environmental storytelling.
 
 - Secrets: three or four hand-placed spots per combat room, zero to two active per run, each with a visible clue.
 - Risk: the best rewards cost gold or a curse (health is for the Blood chest, rules still open). The price is always shown first, is optional and never kills.
-- Height: every combat arena (not boss arenas) has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
+- Height: every combat arena (not boss arenas or the shop room) has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
   ramps at least 4 m wide and no steeper than about 30 degrees. Every class and melee enemy can reach every level.
   No required jumping (players can't attack in the air), no spot safe from every enemy, no deadly falls.
 - Scenery stays thick and enemies stand out (outline or glowing eyes in a color the scenery never uses). Attack
@@ -209,6 +209,11 @@ Pacing (section 8). Numbers are starting points.
 - Quiet room (new room type): a rest spot with a choice of one bonus, and a visiting character about half the time.
   Offered at most once per stage, never counts toward the rooms needed for the boss.
 - Forest order: start, combat, combat, combat, guaranteed shop offer, boss; elite and quiet rooms are optional exits.
+- Shop room (decided 2026-12-18): small safe room about 25 to 30 m, mainly flat (an exception to the three height
+  levels, like boss arenas). Entrance leads straight to the merchant's camp (the landmark: wagon or tent, lanterns,
+  campfire), exits just past it. Warmer light, calmer music, merchant gets the cyan symbol, nothing red. No enemies:
+  the room counts as cleared on arrival, no arena trigger. Two exit doorways following the normal exit rules; before
+  the boss only the boss exit opens, earlier in the stage both open. Map name: Forest_Shop.
 
 Decided but NOT BUILT yet (the code still opens a new map at every portal and starts waves when the room loads):
 

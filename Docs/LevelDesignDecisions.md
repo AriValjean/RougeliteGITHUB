@@ -1,4 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions" (rev 54, Dec 18, 2026). The Claude Doc is the source of truth. Do not edit this copy.
+> Snapshot of the Claude Doc "Level design decisions" (rev 61, Dec 18, 2026). The Claude Doc is the source of truth. Do not edit this copy.
 
 # Level design decisions
 
@@ -54,7 +54,7 @@ Every choice in this section comes from these four preferences:
 1. **Entrance:** a short, safe spot that overlooks the arena. The player gets about 3 to 5 seconds to read the space.
 2. **Arena:** one main fighting space. Crossing into it starts the waves.
 3. **Side pockets:** zero to two small detours for a cursed chest or a secret. Each takes 20 seconds or less.
-4. **Two exits:** visible from the arena, closed during the fight, and open once the room is cleared.
+4. **Two exits:** visible from the arena, closed during the fight, and open once the room is cleared. Each exit should feel like it leads somewhere different, and where they sit changes from room to room. Usually they are on different sides. Two exits on the same side are fine when they are far apart (about 30 meters or more) or at clearly different heights, such as one heading down toward a cave and one climbing toward the surface. They are never close together at the same height.
 5. **Passage:** a short walk to the next room.
 
 Each exit shows what type of room is behind it, such as combat, elite or shop. It never shows the layout, so the player makes a choice and still gets a surprise.
@@ -105,7 +105,7 @@ Portals stay in two places: leaving camp, and moving to the next stage after a b
 ### Rules for building rooms
 
 - Every room is its own map, with one room director, one entrance and two exits.
-- The player always enters facing the same world direction, and leaves facing that same direction. Rooms can then be lined up without being rotated.
+- Exits can sit on any side of the room except the entrance side. The passage behind each exit bends so the player comes out facing the same world direction every time. Rooms can then be lined up without being rotated.
 - Entrances and exits all use one standard doorway size.
 - Walls, cliffs, trees or fog block the view past the edge of a room.
 - No gameplay logic goes in the Level Blueprint.
@@ -497,8 +497,8 @@ The entrance overlooks the arena, and from there the player can see four things:
 
 1. The whole arena floor.
 2. One large landmark.
-3. Both exits, closed, on the far side.
-4. A worn dirt path leading from the entrance through the arena to the exits.
+3. Both exits, closed, usually on different sides of the room (far, left or right).
+4. A worn dirt path from the entrance that splits toward each exit.
 
 Each room has one landmark that no other Forest room uses, such as a giant stump, a fallen statue or a broken arch.
 
@@ -816,6 +816,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 18, 2026 | The two exits must feel like different directions: usually on different sides; on the same side only when far apart or at clearly different heights (one down toward a cave, one up toward the surface). Passages bend so rooms still line up without rotating |
 | Dec 18, 2026 | Boss arenas are mainly flat and do not need the three height levels; scenery height stays outside the fighting floor |
 | Dec 17, 2026 | Four visual references set the Forest look: layered views, rolling ground, rock faces on height steps, and water that follows the height |
 | Dec 17, 2026 | Landscape is learned now, for the room’s ground, instead of waiting for the art pass |

@@ -98,6 +98,9 @@ template, no World Partition. Landscape committed in `1b909412`, blockout shapes
 
 Unfinished as of 2026-12-18 (nav mesh and per-level work put on hold by choice):
 
+- **Exits break the exit rule of 2026-12-18.** Both exits are on the far side (+X), 14 m apart at the same height.
+  The new rule wants different sides (far, left or right), or the same side only when about 30 m apart or at clearly
+  different heights. Move one exit to the left or right side if this map is kept.
 - **Test enemies still in the map.** 6 BP_EnemyBase in the Outliner folder Test_NavCheck_DELETE (committed with the
   map). Use them for the nav test, then delete the folder before the map is used for anything else.
 - **Nav mesh not built.** The editor did not build navigation automatically. Run Build > Build Paths, then press P to

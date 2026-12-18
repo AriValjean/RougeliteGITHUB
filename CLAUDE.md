@@ -93,8 +93,12 @@ truth. Don't edit the copy. All nine sections are decided; what follows here is 
 Room building rules:
 
 - One map per room, with one room director, one entrance and two exits.
-- The player always enters facing the same world direction and leaves facing that same direction, so rooms line up
-  without being rotated. All entrances and exits use one standard doorway size.
+- Exits must feel like they lead somewhere different, and their placement varies from room to room. Usually they sit
+  on different sides (far, left or right; not the entrance side). Same side is fine only when they are about 30 m or
+  more apart, or at clearly different heights (one down toward a cave, one up toward the surface). Never close
+  together at the same height. Some rooms will get specific exit requests: follow those. The passage behind each exit bends so
+  the player comes out facing the same world direction, so rooms line up without being rotated. All entrances and
+  exits use one standard doorway size.
 - Block the view past the room's edge (walls, cliffs, trees or fog).
 - No gameplay logic in the Level Blueprint. No World Partition in room maps (the Forest maps appear to have it on).
 - Keep sky, sun, fog and post-processing grouped together, so they can move to a shared stage lighting level.
@@ -169,8 +173,8 @@ Enemy encounters (section 5). All numbers are starting points.
 
 Navigation and readability (section 6), for Forest:
 
-- From the entrance the player sees the whole arena, one large landmark (unique per room), both exits on the far side,
-  and a worn dirt path from the entrance through the arena to the exits.
+- From the entrance the player sees the whole arena, one large landmark (unique per room), both exits (usually on
+  different sides), and a worn dirt path from the entrance that splits toward each exit.
 - The arena is the brightest area, the surrounding forest is darker, and open exits are the brightest thing near them.
 - Reserved colors, each paired with a shape: red = enemy danger (outline bright with a dark edge, for colorblind
   players), cyan = exits and interactables, gold = chests and rewards, hot pink = exploding plants.

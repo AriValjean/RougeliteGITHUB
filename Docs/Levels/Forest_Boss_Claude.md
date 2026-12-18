@@ -54,7 +54,7 @@ Partition on. The row has not been pointed at this map.
 | Boss stand-in | BP_Boss_Test at (20, 0), facing the entrance. Replace with Gororan when it exists |
 | Spawn points (6) | For adds the boss may summon: 31 m from the center at 20, 90, 160, 200, 270 and 340 degrees, facing the center |
 | Room director | (-44, -5) on the terrace |
-| Stage portal | BP_BasePortal at (44, 0), Portal Index 0, in the exit alcove |
+| Stage portal | BP_BasePortal at (44, 0), on the ground, yaw 90, Portal Index 0, in the exit alcove (height and rotation fixed 2026-12-18) |
 | Nav mesh bounds | x -49..48 m, y -40..40 m, z -5..12 m. Nav is not built yet |
 | Lighting | Template sky, sun, fog, clouds and sky sphere grouped in the Lighting folder |
 

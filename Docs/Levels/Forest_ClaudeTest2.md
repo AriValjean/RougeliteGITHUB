@@ -54,7 +54,7 @@ template, no World Partition. Landscape committed in `1b909412`, blockout shapes
 | Cliffs | 12 boxes on the +6 m ground behind the walls, tops at +18 to +30 m above the main floor (12 to 24 m above their base). Open sky above. Folder Blockout/Cliffs |
 | Giant stump | Cylinder 8 m across, top 6 m above the arena-side ground, at (3, -31), built into the edge |
 | Entrance | Doorway 6 x 5 m at x -45 m on the terrace (closed panel), rock masses flanking the terrace and behind the door |
-| Exits | Two lanes 7 m wide at y -7 and +7 m, from x 34 to 47 m, with a cliff divider and outer walls. Doorways 6 x 5 m at x 47 m. Portals at (44, -7) Index 0 and (44, 7) Index 1 |
+| Exits | Two lanes 7 m wide at y -7 and +7 m, from x 34 to 47 m, with a cliff divider and outer walls. Doorways 6 x 5 m at x 47 m. Portals at (44, -7) Index 0 and (44, 7) Index 1, on the ground, yaw 90 (height and rotation fixed 2026-12-18) |
 | Invisible walls | 82 BlockingVolumes, 13 m tall, along the edge of the playable area (including across the stream outflow and the lane ends). Block Pawn only; ignore Camera, Visibility and projectiles. Folder Gameplay/InvisibleWalls |
 | Materials | `/Game/Blockout/Materials/`: MI_Blockout_Rock, _Cliff, _Water, _Bridge, _Stump (children of BasicShapeMaterial) |
 

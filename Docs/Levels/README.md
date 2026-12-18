@@ -8,6 +8,9 @@ Units: 1 m = 100 Unreal units. Coordinates are (x, y) in meters from the arena c
 enters (entrance at -X); exits sit on the far, left or right side, and their passages bend so the player leaves
 facing +X. +Y is to the player's right when facing +X.
 
+Portal placement: BP_BasePortal's origin is at its base, so its Z is the ground height. Its opening faces along Y at
+yaw 0: use yaw 90 when the player walks toward +X, and yaw 0 when they walk toward -Y or +Y.
+
 | Map | Path | Status | Arena |
 | --- | --- | --- | --- |
 | [Forest_Room1](Forest_Room1.md) | `/Game/Levels/Stages/Forest_1/Forest_Room1` | Original room, World Partition on, not yet rebuilt | Landscape 126 m |

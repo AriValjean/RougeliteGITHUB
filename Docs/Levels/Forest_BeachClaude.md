@@ -70,8 +70,8 @@ Exits A and B are on different sides (far and left), 45 m apart between doorways
 | Player start | (-40, 0) on the terrace, facing +X |
 | Room director | (-40, -4) on the terrace |
 | Spawn points (12) | Ridge top (-15, -25); edges (-25, -12), (-4, -29), (18, -24), (27, -10), (-25, 8), (14, -14), (10, 14), (6, 26); bluff top (22, 25); hollow (-12, 22), (-20, 27). All face the center |
-| Portal Exit A | BP_BasePortal_ExitA_Shore at (40, 8), Portal Index 0 |
-| Portal Exit B | BP_BasePortal_ExitB_Woods at (8, -40), Portal Index 1, facing -Y |
+| Portal Exit A | BP_BasePortal_ExitA_Shore at (40, 8), on the ground, yaw 90, Portal Index 0 (height and rotation fixed 2026-12-18) |
+| Portal Exit B | BP_BasePortal_ExitB_Woods at (8, -40), on the ground, yaw 0, Portal Index 1 (height and rotation fixed 2026-12-18) |
 | Nav mesh bounds | x -45..45 m, y -45..46 m, z -5.5..6.5 m. Nav is not built yet |
 | Lighting | Template sky, sun, fog, clouds and sky sphere grouped in the Lighting folder |
 

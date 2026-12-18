@@ -104,8 +104,9 @@ risk → variety between runs → beauty → environmental storytelling.
 
 - Secrets: three or four hand-placed spots per combat room, zero to two active per run, each with a visible clue.
 - Risk: the best rewards cost gold or a curse (health is for the Blood chest, rules still open). The price is always shown first, is optional and never kills.
-- Height: ramps and low ledges that every class and melee enemy can reach. No required jumping (players can't attack
-  in the air), no spot safe from every enemy, no deadly falls.
+- Height: every arena has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
+  ramps at least 4 m wide and no steeper than about 30 degrees. Every class and melee enemy can reach every level.
+  No required jumping (players can't attack in the air), no spot safe from every enemy, no deadly falls.
 - Scenery stays thick and enemies stand out (outline or glowing eyes in a color the scenery never uses). Attack
   warnings and enemy projectiles must read clearly against grass and leaves.
 - Grass, bushes and leaves never block movement, shots or the camera. Trunks and rocks are solid, placed on purpose as
@@ -115,14 +116,29 @@ Combat arenas (section 3). All sizes are starting points to confirm in playtests
 
 - Three arena types, as a share of all combat rooms: wide clearing 55%, rocks and trees 30%, ledge over a lower area 15%.
   Forest = three clearings, one rocks and trees, one ledge. Forest_Room1 is a wide clearing. NO narrow passes.
-- Wide clearing: about 40 m across, open center, two to four tall rocks or trunks near the edge, thick forest around it.
-- Rocks and trees: about 35 m across, 8 to 12 solid objects, 6 m gaps (never under 4 m).
-- Ledge: about 40 x 30 m, ledge 2 m high on at most a quarter of the floor, two ramps at least 4 m wide.
-- Boss arenas are clearings of about 50 m.
+- Baseline arena (fighting floor) is about 60 m across (changed 2026-12-17 after a 40 m test felt small and flat).
+- Wide clearing: about 60 m across, open center, two to four rock outcrops near the edge, thick forest around it.
+- Rocks and trees: about 60 m across, 10 to 14 solid objects, 6 m gaps (never under 4 m).
+- Ledge: about 60 x 45 m, high ground 2 to 4 m high on at most a quarter of the floor, two ramps at least 4 m wide.
+- Boss arenas are clearings of about 70 m.
+- Scenery: each room has one large view feature (waterfall, ravine with a bridge, tall rock outcrop), different per
+  Forest room. Deep ravines, cliffs and tall waterfalls sit at or beyond the edge of the fighting floor, behind invisible
+  walls. Drops inside the fighting floor are 4 m at most. Water is walkable or blocked; no swimming. In blockouts,
+  scenery is simple shapes and a blue plane stands in for water.
+- Bridges cross ravines to side pockets, exits or raised areas: at least 6 m wide, never the only route the fight needs,
+  low railings or raised edges, and at least 6 m above any fighting floor they pass over.
+- Visual references: look at the images in Docs/LevelReferences (Ref1 to Ref4) before building. Layered views (near,
+  middle and far backdrop at different heights, height fog). The main floor rolls and tilts up to about 15 degrees.
+  Every height change of 1 m or more shows an exposed rock face. Ground is painted in bands (dirt, grass, sand, rock).
+  Water falls from high ground into a stream in the low area, with a bridge across it. Cliffs 15 to 30 m tall stand
+  beyond the room edge with open sky above. Bridges are arched with railings and the ground drops away beside them,
+  but stay at least 6 m wide (the references' bridges are narrower).
+- The room's ground is a sculpted Landscape, not flat boxes. Cliffs, raised areas, bridge, entrance and exits are
+  simple shapes during the blockout.
 - Every arena: at least two open directions from any spot, no dead ends or sharp corners, one clear 30 m sightline.
-  Solid objects are at least 2.5 m tall so they clearly block shots. Nothing overhead below 6 m.
+  Solid objects are at least 2.5 m tall so they clearly block shots. Nothing overhead below 6 m, including bridges.
 - Camera: Target Arm Length 350 (3.5 m). Keep solid objects at least 4 m from each other and from the arena wall.
-- Spawn points: 8 to 12 around the edge, spread over all sides, some on the far side of the entrance.
+- Spawn points: 10 to 14 around the edge and on raised areas, spread over all sides, some on the far side of the entrance.
 - Hazards: only ones the player sets off, such as exploding plants. They hurt enemies only, and enemies can't trigger them.
 
 Class fairness (section 4). Speeds and limits are starting points.
@@ -203,7 +219,8 @@ Decided but NOT BUILT yet (the code still opens a new map at every portal and st
 Forest build plan (finish each step before the next):
 
 1. Forest_Room1 without World Partition (commit to Git first).
-2. Blockout of the wide clearing with simple shapes: entrance, two exits, landmark, spawn points.
+2. Blockout: sculpted Landscape ground, then simple shapes for cliffs, raised areas, bridge, entrance, exits,
+   landmark and spawn points.
 3. Arena trigger starts the waves.
 4. Rusher and shooter, plus limits on wave size and roles.
 5. Playtest with all four classes until the fight is fun.
@@ -212,9 +229,9 @@ Forest build plan (finish each step before the next):
 8. One chest per room with random spots, health shards, shop potion.
 9. Other three combat rooms, with tank, bomber and champions.
 10. Exploding plants, Choice and Cursed chests, quiet room, secrets.
-11. Art pass: landscape, foliage, lighting, enemy highlights.
+11. Art pass: foliage, ground painting, lighting, enemy highlights.
 
-Systems: blockout (CubeGrid) and nav mesh now; level streaming next; landscape, PCG and level instances in the art pass.
+Systems: blockout (CubeGrid), Landscape (sculpting only) and nav mesh now; level streaming next; ground painting, PCG and level instances in the art pass.
 Not used for rooms: World Partition, Data Layers, HLOD. Streamed room maps must be in the packaging map list.
 Still open: Blood chest rules, gold per room vs chest price, champion name.
 

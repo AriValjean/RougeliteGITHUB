@@ -1,4 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions", saved Dec 17, 2026. The live doc is the source of truth:
+> Snapshot of the Claude Doc "Level design decisions", saved Dec 17, 2026 (updated: visual references, rolling ground, Landscape now). The live doc is the source of truth:
 > https://claude.ai/artifact/QUfErq71pvYdXoJkLUMdQ8
 > Do not edit this copy. Changes are made in the live doc, then this file is refreshed.
 
@@ -145,7 +145,7 @@ All eight playable Forest maps, including Forest\_Room1, appear to have World Pa
 | Navigation and readability | The player can always see enemies, attacks and exits. This counts as part of combat. |
 | Exploration | Secrets are small and close by, never a long detour. |
 | Risk and reward | The best rewards ask for a price. |
-| Verticality | Ramps and ledges give an advantage, but are never required. |
+| Verticality | Every arena has several height levels. High ground helps but is never required. |
 | Roguelite progression | Rooms stay the same shape, while secrets, enemies and rewards change. |
 | Environmental storytelling | Told through scenery and secrets. Full conversations stay with NPCs. |
 
@@ -166,10 +166,11 @@ A secret in a fixed place is only a surprise once, and players will see the same
 
 ### Height
 
-- Arenas use ramps and low ledges. High ground is useful but optional.
+- Every arena has at least three height levels: low ground, the main floor and raised areas (section 3). High ground helps but is never required.
 - Nothing in a fight requires jumping, because the player currently cannot attack while in the air.
-- Melee classes and melee enemies can reach every ledge. No spot is safe from every enemy.
-- Falling never kills the player.
+- Melee classes and melee enemies can reach every level. No spot is safe from every enemy.
+- Falling never kills the player. Drops inside the fighting floor are 4 meters at most.
+- Deep ravines and tall waterfalls are scenery at the edge of the fight, not part of it.
 
 ### Thick scenery
 
@@ -184,7 +185,7 @@ A secret in a fixed place is only a surprise once, and players will see the same
 
 ## 3. Combat arena design
 
-**Decided (Dec 16, 2026):** most fights happen in wide clearings. Arenas are medium sized, so there is room to dodge but the action is never far away.
+**Decided (Dec 16, 2026, updated Dec 17):** arenas are about 60 meters across, with several height levels and room for large scenery. Most fights happen in wide clearings.
 
 All sizes below are starting points to confirm in playtests. One meter is 100 Unreal units.
 
@@ -203,27 +204,81 @@ All sizes below are starting points to confirm in playtests. One meter is 100 Un
 
 ### Sizes
 
-At 10 meters a second, a sprinting player crosses a 40 meter arena in about 4 seconds.
+**Updated Dec 17, 2026:** the first test room was 40 meters across and felt small, enclosed and flat. The baseline is now 60 meters.
 
-| Arena | Size | Solid objects |
+At 10 meters a second, a sprinting player crosses a 60 meter arena in about 6 seconds.
+
+| Arena | Fighting floor | Solid objects |
 | --- | --- | --- |
-| Wide clearing | About 40 m across | Two to four, near the edge only |
-| Rocks and trees | About 35 m across | Eight to twelve, spread out |
-| Ledge | About 40 by 30 m | Two to four in the lower area |
-| Boss | About 50 m across | Few or none, depending on the boss |
+| Wide clearing | About 60 m across | Two to four rock outcrops, near the edge |
+| Rocks and trees | About 60 m across | Ten to fourteen, spread out |
+| Ledge over a lower area | About 60 by 45 m | Two to four in the lower area |
+| Boss | About 70 m across | Few or none, depending on the boss |
 
-These sizes come from the current game numbers:
-
+- The fighting floor is the area players and enemies can walk on. Ravines, cliffs and waterfalls around it make the whole room larger.
 - Dodges travel about 6 to 8 meters, and the longest blink is 15 meters.
 - Most ranged skills reach 25 meters, and the Deadeye reaches 35 meters.
 - Enemies never spawn within 8 meters of the player, and at most 10 are alive at once (section 5).
+- **Check:** melee enemies need about 12 seconds to cross 60 meters. If fights run past 90 seconds or the Warrior spends too long chasing, move spawn points closer or add rushers before shrinking the arena.
+
+### Height and scenery
+
+**Decided (Dec 17, 2026):** every combat arena has at least three height levels, and every room has one large piece of scenery.
+
+| Level | Height compared with the main floor | Examples |
+| --- | --- | --- |
+| Low | 2 to 4 m below | Stream bed, shallow ravine, sunken hollow |
+| Main floor | 0 m | Most of the fighting, on ground that rolls and tilts by up to about 15 degrees |
+| Raised | 2 to 4 m above | Rock outcrop, ruined platform, root mound |
+
+- Levels connect by ramps or slopes at least 4 meters wide and no steeper than about 30 degrees. Every level has at least two ways in and out.
+- Players and melee enemies can walk to every level, with no jumping needed.
+- Inside the fighting floor, no drop is deeper than 4 meters, so falling only costs time.
+- Deep ravines, cliffs and tall waterfalls sit at the edge of the fighting floor or beyond it. Invisible walls keep players out, so falling never kills.
+
+**Bridges**
+
+- A bridge crosses a ravine to another part of the room, such as a side pocket, an exit or a raised area.
+- It is at least 6 meters wide, so it never becomes a narrow pass.
+- It is never the only way to an area the fight needs.
+- Where it passes over the fighting floor, it is at least 6 meters above it, so the camera stays clear.
+- It has low railings or raised edges, so a dash cannot throw the player off.
+
+**Scenery**
+
+- Each room has one large view feature, such as a waterfall, a ravine with a bridge, or a tall rock outcrop. It can also be the room’s landmark.
+- No two Forest rooms use the same view feature.
+- Water is shallow enough to walk through, or it is blocked off. There is no swimming.
+- During the blockout, scenery is simple shapes. A blue plane stands in for water.
+
+### Visual references
+
+**Decided (Dec 17, 2026):** Forest rooms aim for the layered, rolling look of these four references. The images are saved in the project at `Docs/LevelReferences`.
+
+| Reference | What it shows | What the game takes from it |
+| --- | --- | --- |
+| 1. Bridge view | An arched bridge with railings, seen from behind the character, with trees beside it on lower ground | A bridge feels raised because the ground drops away beside it and treetops reach the bridge |
+| 2. Sloped hill | The character runs up a broad grass slope toward rock outcrops and trees on a ridge | The fighting floor itself rolls and tilts, instead of being flat with separate platforms |
+| 3. Terraces | Plateaus with rock edges, a river cutting through low ground, cliffs in the distance | Height steps are easy to read because of exposed rock faces and changes in ground color |
+| 4. Waterfall and bridge | A waterfall drops from a cliff into a stream, and a stone bridge crosses the stream | Water follows the height: it falls from high ground and runs through low ground, where a bridge crosses it |
+
+### What the references teach
+
+- **Layers:** every view has a near layer, a middle layer and a far backdrop, each at a different height. Height fog makes the far layers lighter, which adds depth.
+- **Rolling ground:** the main floor tilts and rolls by up to about 15 degrees. Steeper changes use the ramps and raised areas above.
+- **Readable steps:** every height change of 1 meter or more shows an exposed rock face, so it never looks like a flat change of color.
+- **Ground colors:** dirt paths, grass, sand and rock are painted in bands. This makes ground look layered even where it is nearly flat. Reference 3 uses both real height and color.
+- **Water logic:** a waterfall starts on high ground, the stream runs through the low area, and a bridge crosses the stream.
+- **Tall backdrop:** cliffs 15 to 30 meters tall rise beyond the edge of the room, with open sky above them. This answers the enclosed feeling of the first test.
+- **Bridges:** arched, with railings, and with the ground dropping away beside them. The bridges in the references are about 3 meters wide, but this game’s stay at 6 meters or more, so they never become a narrow pass.
+- **Framing:** trees and cliffs frame the view toward the exits, and the dirt path leads the eye there.
 
 ### Keeping clearings interesting
 
 Most rooms are clearings, so each one needs its own identity. No two clearings in a stage share the same combination of these:
 
 - **Shape:** round, long, crescent or split by a shallow stream.
-- **Ground:** flat, gently sloped or a shallow bowl.
+- **Ground:** a raised outcrop, a sunken stream bed, a shallow bowl or a ravine edge with a bridge.
 - **Landmark:** one large feature, such as a giant stump, a ruin or a fallen statue.
 - **Twist:** exploding plants, a low mound or a few rocks near the edge.
 
@@ -233,19 +288,19 @@ Most rooms are clearings, so each one needs its own identity. No two clearings i
 - Gaps between solid objects are about 6 meters, and never less than 4.
 - Solid objects are at least 2.5 meters tall, so it is always clear that they block shots.
 - Every arena has one clear sightline of at least 30 meters for long-range classes.
-- A ledge is about 2 meters high and takes up a quarter of the arena at most. It has two ramps, each at least 4 meters wide.
+- Raised areas are 2 to 4 meters high, and in a ledge arena the high ground takes up a quarter of the floor at most. Every raised area has two ramps, each at least 4 meters wide.
 - The center of a clearing stays open. Thick forest surrounds it, which keeps the scenery lush without hiding enemies.
 
 ### Camera rules
 
-- Nothing hangs lower than 6 meters over the arena floor.
+- Nothing hangs lower than 6 meters over the arena floor, including bridges.
 - Solid objects keep their spacing near the arena edge, so the camera is not squeezed between a rock and the wall.
 - Every arena is checked by playing it with the real camera, not from the editor’s top view.
 - **Check:** the camera sits 3.5 meters behind the player (Target Arm Length 350). Solid objects stay at least 4 meters from each other and from the arena wall, so it fits behind the player. If the player can zoom out further, test the gaps at the furthest zoom.
 
 ### Spawn points and enemy movement
 
-- Each arena has 8 to 12 spawn points around its edge, spread over every side.
+- Each arena has 10 to 14 spawn points around its edge and on its raised areas, spread over every side.
 - Enemies arrive from several directions, but the player always has an open way out.
 - The whole arena floor, every ramp and every ledge is walkable for enemies.
 
@@ -673,7 +728,7 @@ At the rest spot, the player picks one:
 
 ## 9. Unreal systems to learn
 
-**Decided (Dec 17, 2026):** learn each system only when Forest needs it. Two are needed for Forest\_Room1, one comes right after, and three wait until the rooms are fun.
+**Decided (Dec 17, 2026):** learn each system only when Forest needs it. Three are needed for Forest\_Room1, one comes right after, and two wait until the rooms are fun. Landscape moved up on Dec 17, 2026, because rolling ground cannot be built well from simple shapes.
 
 ### Now: for Forest\_Room1
 
@@ -681,6 +736,7 @@ At the rest spot, the player picks one:
 | --- | --- | --- | --- |
 | Blockout | A rough, playable room made from simple shapes | Build a 40 m clearing, an entrance, two exits and a few rocks with the CubeGrid tool | [Level blockout](https://dev.epicgames.com/documentation/unreal-engine/designer-01-project-setup-and-level-blockout-in-unreal-engine), [CubeGrid](https://dev.epicgames.com/documentation/en-us/unreal-engine/cubegrid-tool-in-unreal-engine) |
 | Nav mesh | The map of where enemies can walk | Add a Nav Mesh Bounds Volume that covers the arena, then press P to see the walkable area | [Basic navigation](https://dev.epicgames.com/documentation/en-us/unreal-engine/basic-navigation-in-unreal-engine) |
+| Landscape | Sculpted ground with real slopes | Make a small Landscape for one room, then shape it with Sculpt, Smooth, Flatten and Ramp. Painting waits for the art pass. | [Landscape quick start](https://dev.epicgames.com/documentation/unreal-engine/landscape-quick-start-guide-in-unreal-engine?lang=en-US) |
 
 ### Next: once Forest\_Room1 is fun
 
@@ -694,7 +750,6 @@ Rooms loaded by streaming must also be added to the list of maps in the project�
 
 | System | What it is | Learn just this | Official guide |
 | --- | --- | --- | --- |
-| Landscape | Sculpted and painted ground | Sculpt, Smooth, Flatten, and painting grass and dirt | [Landscape quick start](https://dev.epicgames.com/documentation/unreal-engine/landscape-quick-start-guide-in-unreal-engine?lang=en-US) |
 | PCG framework | Scatters trees, bushes and grass by rules | Fill the ring of forest around a clearing while leaving the arena empty | [PCG overview](https://dev.epicgames.com/documentation/unreal-engine/procedural-content-generation-overview-for-unreal-engine) |
 | Level instances | A group of objects saved and reused | Save one ruin or rock group and place it in several rooms | [Level instancing](https://dev.epicgames.com/documentation/en-us/unreal-engine/level-instancing-in-unreal-engine) |
 
@@ -711,7 +766,7 @@ Rooms loaded by streaming must also be added to the list of maps in the project�
 This puts the work from every section into one order. Each step is finished before the next one starts.
 
 1. **Clean map:** make Forest\_Room1 a map without World Partition. Commit to Git first.
-2. **Blockout:** build the wide clearing from simple shapes, with its entrance, two exits, landmark and spawn points.
+2. **Blockout:** sculpt the ground as a Landscape, then build the cliffs, raised areas, bridge, entrance, exits, landmark and spawn points from simple shapes.
 3. **Arena trigger:** waves start when the player enters the arena.
 4. **First enemies:** rusher and shooter, plus the new limits on wave size and enemy roles.
 5. **Playtest:** play it with all four classes until the fight is fun. Adjust the sizes and numbers in this document.
@@ -720,7 +775,7 @@ This puts the work from every section into one order. Each step is finished befo
 8. **Basic rewards:** one chest per room with random spots, health shards and the shop potion.
 9. **The rest of Forest:** the other three combat rooms, with the tank, bomber and champions.
 10. **Extras:** exploding plants, Choice and Cursed chests, the quiet room and secrets.
-11. **Art pass:** landscape, foliage, lighting and enemy highlights across all Forest rooms.
+11. **Art pass:** foliage, ground painting, lighting and enemy highlights across all Forest rooms.
 
 The enemy highlight can move earlier if enemies are hard to see in step 5.
 
@@ -761,6 +816,11 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 17, 2026 | Four visual references set the Forest look: layered views, rolling ground, rock faces on height steps, and water that follows the height |
+| Dec 17, 2026 | Landscape is learned now, for the room’s ground, instead of waiting for the art pass |
+| Dec 17, 2026 | Arenas are about 60 meters across, and boss arenas about 70, after the 40 meter test felt small and flat |
+| Dec 17, 2026 | Every arena has at least three height levels, with drops of 4 meters at most inside the fight |
+| Dec 17, 2026 | Rooms get large scenery such as waterfalls, ravines and rock outcrops. Bridges are at least 6 meters wide and never the only route. |
 | Dec 17, 2026 | Unreal systems are learned only when Forest needs them, starting with blockout and nav mesh |
 | Dec 17, 2026 | Forest is tough from the start, and new players are expected to die there several times |
 | Dec 17, 2026 | Room strength is random within a range, and the average rises toward the boss |
@@ -784,13 +844,13 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Dec 16, 2026 | Regular melee enemies share a similar speed, so they chase in a pack |
 | Dec 16, 2026 | Every room is playtested with all four base classes |
 | Dec 16, 2026 | Arenas are 55% wide clearings, 30% rocks and trees, and 15% ledges, with no narrow passes |
-| Dec 16, 2026 | Normal arenas are about 35 to 40 meters across, and boss arenas about 50 meters |
+| Dec 16, 2026 | Replaced: normal arenas are about 35 to 40 meters across. They are now about 60 meters, and boss arenas about 70 |
 | Dec 16, 2026 | Hazards are only set off by the player and hurt enemies only, starting with exploding plants |
 | Dec 16, 2026 | Forest\_Room1 is a wide clearing |
 | Dec 16, 2026 | Priority order is combat, secrets and risk, variety, beauty, then storytelling |
 | Dec 16, 2026 | Each combat room has three or four secret spots, with zero to two active per run |
 | Dec 16, 2026 | The best rewards cost gold or a curse, and the price is always shown first |
-| Dec 16, 2026 | Arenas use ramps and low ledges, with no required jumping and no deadly falls |
+| Dec 16, 2026 | Replaced in part: arenas use ramps and low ledges. Every arena now has three height levels, still with no required jumping and no deadly falls |
 | Dec 16, 2026 | Scenery stays thick, and enemies are highlighted so they stand out |
 | Dec 16, 2026 | Levels are connected handcrafted rooms, not one large map |
 | Dec 16, 2026 | Rooms are joined by walk-through passages with streaming. Portals remain for leaving camp and changing stage. |

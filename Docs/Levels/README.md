@@ -5,7 +5,8 @@ compares with `Docs/LevelDesignDecisions.md`, what was guessed, and playtest not
 changes, and commit it together with the map.
 
 Units: 1 m = 100 Unreal units. Coordinates are (x, y) in meters from the arena center. +X is the direction the player
-enters and leaves (entrance at -X, exits at +X). +Y is to the player's right when facing +X.
+enters (entrance at -X); exits sit on the far, left or right side, and their passages bend so the player leaves
+facing +X. +Y is to the player's right when facing +X.
 
 | Map | Path | Status | Arena |
 | --- | --- | --- | --- |
@@ -14,6 +15,7 @@ enters and leaves (entrance at -X, exits at +X). +Y is to the player's right whe
 | [Forest_ClaudeTest1](Forest_ClaudeTest1.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest1` | Test 2: 50 m size test with a sloped bank | 50 m, flat |
 | [Forest_ClaudeTest2](Forest_ClaudeTest2.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2` | Test 3: 60 m sculpted Landscape with three height levels. Draft approved, nav not yet built | 60 m, rolling |
 | [Forest_Boss_Claude](Forest_Boss_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Boss_Claude` | Boss arena blockout for Gororan (not designed yet); BP_Boss_Test stands in. Nav not built | 70 m, mainly flat |
+| [Forest_BeachClaude](Forest_BeachClaude.md) | `/Game/Levels/Stages/Forest_1/Forest_BeachClaude` | Combat room blockout: forest turning into a beach, coast as backdrop. Exits far side and left side. Nav not built | 62 m, rolling, three levels |
 
-None of the test maps (including Forest_Boss_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
+None of the test maps (including Forest_Boss_Claude and Forest_BeachClaude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
 enemies only).

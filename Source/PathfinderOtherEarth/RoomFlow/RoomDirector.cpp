@@ -2,6 +2,7 @@
 
 #include "RoomFlow/RoomDirector.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
+#include "RoomFlow/RoomPlaytestSubsystem.h"
 #include "Waves/WaveDirectorComponent.h"
 #include "Difficulty/DifficultySubsystem.h"
 #include "Combat/HealthComponent.h"
@@ -31,6 +32,12 @@ void ARoomDirector::BeginPlay()
 		{
 			RoomFlow->NotifyRoomEntered();
 		}
+	}
+
+	// Playtest stats (debug builds only): start measuring this room.
+	if (URoomPlaytestSubsystem* Playtest = URoomPlaytestSubsystem::Get(this))
+	{
+		Playtest->BeginRoom(this);
 	}
 
 	// Wait one tick so every placed enemy has finished its own BeginPlay (and set up its Health Component).
@@ -91,10 +98,20 @@ void ARoomDirector::RegisterEnemy(AActor* Enemy)
 	Enemies.AddUnique(Health);
 	bHadEnemies = true;
 	Health->OnDeath.AddUniqueDynamic(this, &ARoomDirector::HandleEnemyDeath);
+
+	if (URoomPlaytestSubsystem* Playtest = URoomPlaytestSubsystem::Get(this))
+	{
+		Playtest->NotifyEnemyRegistered(this);
+	}
 }
 
 void ARoomDirector::HandleEnemyDeath(AActor* Killer)
 {
+	if (URoomPlaytestSubsystem* Playtest = URoomPlaytestSubsystem::Get(this))
+	{
+		Playtest->NotifyEnemyKilled();
+	}
+
 	// Let the waves react first (may start the next wave), then see if the room is done.
 	if (WaveDirector)
 	{
@@ -169,6 +186,11 @@ void ARoomDirector::ClearRoom()
 
 	UE_LOG(LogRoomDirector, Log, TEXT("%s: room cleared."), *GetName());
 	OnRoomCleared.Broadcast();
+
+	if (URoomPlaytestSubsystem* Playtest = URoomPlaytestSubsystem::Get(this))
+	{
+		Playtest->NotifyRoomCleared();
+	}
 
 	GrantClearRewards();
 

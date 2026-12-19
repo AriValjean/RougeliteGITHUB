@@ -13,6 +13,15 @@ This is the source of truth for how levels are designed in Pathfinder: Other Ear
 
 **Current scope (Dec 17, 2026):** only the Forest stage is being worked on. Pantheon, Astoria and the fourth stage wait until Forest feels right. Jungle is only a placeholder name.
 
+## Art direction
+
+**Decided (Dec 18, 2026):** the game is 3D stylized, with an overall anime and fantasy theme. Every room, prop and effect is built to fit that look.
+
+- **Style:** 3D stylized, not realistic. DragonSword: Awakening and Genshin Impact are the references for the overall look.
+- **Theme:** anime and fantasy, which matches the game's isekai story and its item names.
+- **Never pixel art.** All assets are 3D stylized, or 2D stylized for icons and UI.
+- **Using references:** a reference image gives its shape, color palette and shading, not its rendering style. A realistic photo, such as the Malta and Cappadocia caves, or a pixel-art image still becomes a 3D stylized asset.
+
 | Section | Status |
 | --- | --- |
 | 1. Level approach | Decided |
@@ -54,10 +63,14 @@ Every choice in this section comes from these four preferences:
 1. **Entrance:** a short, safe spot that overlooks the arena. The player gets about 3 to 5 seconds to read the space.
 2. **Arena:** one main fighting space. Crossing into it starts the waves.
 3. **Side pockets:** zero to two small detours for a cursed chest or a secret. Each takes 20 seconds or less.
-4. **Two exits:** visible from the arena, closed during the fight, and open once the room is cleared. Each exit should feel like it leads somewhere different, and where they sit changes from room to room. Usually they are on different sides. Two exits on the same side are fine when they are far apart (about 30 meters or more) or at clearly different heights, such as one heading down toward a cave and one climbing toward the surface. They are never close together at the same height.
+4. **One to three exits:** visible from the arena, closed during the fight, and open once the room is cleared. Each exit should feel like it leads somewhere different, and where they sit changes from room to room. Usually they are on different sides, and with three exits there is usually one on each side (left, far and right). Two exits on the same side are fine when they are far apart (about 30 meters or more) or at clearly different heights, such as one heading down toward a cave and one climbing toward the surface. They are never close together at the same height.
 5. **Passage:** a short walk to the next room.
 
 Each exit shows what type of room is behind it, such as combat, elite or shop. It never shows the layout, so the player makes a choice and still gets a surprise.
+
+**Number of exits (decided Dec 19, 2026):** a cleared room can offer one, two or three exits, not always two. A single exit gives the player no choice, so it is used only where the run needs it, such as the shop right before the boss. Most rooms offer two or three.
+
+**Proposed:** each room map is built with three doorway spots, and the run decides how many open. Unused doorways stay sealed, for example by rubble, roots or a closed gate, so they look like part of the room.
 
 ### Run and room length
 
@@ -81,7 +94,7 @@ Loading screens come from how rooms are loaded, not mainly from budget. Opening 
 
 How the swap works:
 
-1. The player clears the room and both exits open.
+1. The player clears the room and its exits open.
 2. The player picks an exit, and the chosen room starts loading.
 3. The player walks the passage, which bends so the next room is never seen popping in.
 4. The far door opens once the next room is ready.
@@ -104,7 +117,7 @@ Portals stay in two places: leaving camp, and moving to the next stage after a b
 
 ### Rules for building rooms
 
-- Every room is its own map, with one room director, one entrance and two exits. A shop right before the boss opens only the boss exit.
+- Every room is its own map, with one room director, one entrance and one to three exits. A shop right before the boss opens only the boss exit.
 - Exits can sit on any side of the room except the entrance side. The passage behind each exit bends so the player comes out facing the same world direction every time. Rooms can then be lined up without being rotated.
 - Entrances and exits all use one standard doorway size.
 - Walls, cliffs, trees or fog block the view past the edge of a room.
@@ -497,7 +510,7 @@ The entrance overlooks the arena, and from there the player can see four things:
 
 1. The whole arena floor.
 2. One large landmark.
-3. Both exits, closed, usually on different sides of the room (far, left or right).
+3. Every exit, closed, usually on different sides of the room (far, left or right).
 4. A worn dirt path from the entrance that splits toward each exit.
 
 Each room has one landmark that no other Forest room uses, such as a giant stump, a fallen statue or a broken arch.
@@ -562,7 +575,7 @@ Each of these is checked by playing the room with the real camera:
 - Standing with the back to any wall, the player can still see the fight.
 - No leaf, branch or rock hides the player for more than a moment.
 - The landmark is visible from most of the arena.
-- Both exit symbols are visible from the middle of the arena.
+- Every exit symbol is visible from the middle of the arena.
 - Enemies are visible from the entrance before the fight reaches the player.
 
 ## 7. Exploration and rewards
@@ -711,7 +724,7 @@ Each room rolls its strength as a wave budget. All three waves in the room use t
 - **A character** visits the quiet room about half the time, with something to say about the run or the story.
 - **Story pieces** are found through secrets. They will be added later.
 
-The quiet room is offered at most once per stage, as one of the two exits. It does not count toward the rooms needed to reach the boss, so it is a break and not a shortcut.
+The quiet room is offered at most once per stage, as one of the exits. It does not count toward the rooms needed to reach the boss, so it is a break and not a shortcut.
 
 At the rest spot, the player picks one:
 
@@ -731,9 +744,45 @@ At the rest spot, the player picks one:
 - **Colors:** the merchant gets the cyan floating symbol. Nothing in the room is red.
 - **No enemies:** the room counts as cleared on arrival, so the exits open right away. No arena trigger is placed.
 - **Healing:** the potion is sold in the shop window, so the room needs nothing extra for it.
-- **Exits:** the map has two exit doorways that follow the same exit rules as combat rooms. When the shop comes right before the boss, only the boss exit opens. When the shop appears earlier in the stage, both open.
+- **Exits:** the map has three doorway spots that follow the same exit rules as combat rooms. When the shop comes right before the boss, only the boss exit opens. When the shop appears earlier in the stage, one to three open, like any room.
 - **Everything else** follows the rules for building rooms in section 1: the standard doorway size, bending passages, grouped sky and lighting, no World Partition and no gameplay logic in the Level Blueprint.
 - Forest's shop map is named Forest_Shop.
+
+### Cave system
+
+**Decided (Dec 18, 2026):** Forest has an optional branch of underground cave rooms with harder fights and better rewards. The player always knows when they are choosing it.
+
+**How it is reached**
+
+- Forest_Cave_Entrance is a surface combat room in the normal random pool, so it does not appear in every run.
+- One of its exits is the cave entrance. It sits lower than the other exits and looks like a cave mouth, so the player can tell it apart before choosing. The other exits lead to normal surface rooms.
+- The passage behind the cave exit warns that the caves are harder.
+
+**Inside the caves**
+
+- Cave levels 1 to 3 are random cave rooms that never repeat in a run. All of their exits lead deeper into the caves.
+- Cave level 4 is also a fight. Once it is cleared, one exit leads back to the surface Forest and the other leads to the elite cave room.
+- The elite cave room leads back to the surface once it is cleared.
+- There is no way back to the surface before level 4.
+- Cave rooms count toward the rooms needed to reach the boss, so taking the caves does not make a run longer.
+- Exits inside the caves show the room type as usual: combat, a treasure chamber, a rest spot or a shop. Sometimes every exit is combat, as in Hades.
+- Caves get extra healing: more health shards, or a cave shop room. Which one is still open.
+
+**Look**
+
+The references are the cave dwellings of Għar il-Kbir in Malta and the carved rock dwellings of Cappadocia in Turkey: rooms cut into soft, rounded rock, with niches, doorways and terraces stacked on top of each other.
+
+- Fights happen in large carved chambers that follow section 3: about 60 meters across, three height levels and no narrow passes. Tunnels are used only for the passages between rooms.
+- The ceiling over the fighting floor is about 12 to 15 meters high, and never lower than 6 meters anywhere over it.
+- Raised areas are rock-cut terraces and balconies, joined by ramps at least 4 meters wide. There are no stairs or ladders that need jumping.
+- Each chamber has a collapsed opening in the roof above its center, like Għar il-Kbir. A shaft of sunlight makes the arena the brightest area, while the carved dwellings around the edge stay darker and can hold secrets.
+- Each cave room has its own landmark, like every Forest room.
+
+**Number of maps**
+
+Rooms never repeat in a run, and one visit uses four cave rooms plus the elite. The first build is three cave rooms, a level 4 room and the elite room, to prove the loop works. Five or six cave rooms are the target after that, so the caves can still surprise the player.
+
+**Still open:** what the better rewards are, how much harder cave fights are, and whether extra healing comes from shards or a cave shop.
 
 ### What needs to be built
 
@@ -741,7 +790,7 @@ At the rest spot, the player picks one:
 - The shop potion.
 - The quiet room type, its map and the rest spot choice.
 - A random strength roll for each combat room.
-- The Forest_Shop map, and a room director setting that clears the shop room on arrival and opens one or both exits.
+- The Forest_Shop map, and a room director setting that clears the shop room on arrival and opens the right exits.
 
 ## 9. Unreal systems to learn
 
@@ -751,7 +800,7 @@ At the rest spot, the player picks one:
 
 | System | What it is | Learn just this | Official guide |
 | --- | --- | --- | --- |
-| Blockout | A rough, playable room made from simple shapes | Build a 40 m clearing, an entrance, two exits and a few rocks with the CubeGrid tool | [Level blockout](https://dev.epicgames.com/documentation/unreal-engine/designer-01-project-setup-and-level-blockout-in-unreal-engine), [CubeGrid](https://dev.epicgames.com/documentation/en-us/unreal-engine/cubegrid-tool-in-unreal-engine) |
+| Blockout | A rough, playable room made from simple shapes | Build a 40 m clearing, an entrance, three exit spots and a few rocks with the CubeGrid tool | [Level blockout](https://dev.epicgames.com/documentation/unreal-engine/designer-01-project-setup-and-level-blockout-in-unreal-engine), [CubeGrid](https://dev.epicgames.com/documentation/en-us/unreal-engine/cubegrid-tool-in-unreal-engine) |
 | Nav mesh | The map of where enemies can walk | Add a Nav Mesh Bounds Volume that covers the arena, then press P to see the walkable area | [Basic navigation](https://dev.epicgames.com/documentation/en-us/unreal-engine/basic-navigation-in-unreal-engine) |
 | Landscape | Sculpted ground with real slopes | Make a small Landscape for one room, then shape it with Sculpt, Smooth, Flatten and Ramp. Painting waits for the art pass. | [Landscape quick start](https://dev.epicgames.com/documentation/unreal-engine/landscape-quick-start-guide-in-unreal-engine?lang=en-US) |
 
@@ -802,6 +851,28 @@ The enemy highlight can move earlier if enemies are hard to see in step 5.
 - [ ] Whether a cleared room earns enough gold for a Basic chest at current prices
 - [ ] Whether streaming works with enemy navigation, or the portal fallback is needed
 - [ ] Final name for champions
+- [ ] Cave system: what the better rewards are, how much harder cave fights are, and shards or a cave shop for healing
+
+## Room drafts by Claude Code
+
+Every map with Claude in its name is a blockout made by Claude Code. Each map also has a description file in the project at `Docs/Levels/<map name>.md`. Five of them have a review page, and every map has an editor picture under Reference pictures in the live doc. Updated Dec 19, 2026.
+
+| Map | What it is | Review page |
+| --- | --- | --- |
+| `Forest_RoomClaudeTest` | Test 1: 40 m blockout. Playtested: too small and enclosed | None yet (picture in the live doc) |
+| `Forest_ClaudeTest1` | Test 2: 50 m size test with a sloped bank | None yet (picture in the live doc) |
+| `Forest_ClaudeTest2` | Test 3: 60 m sculpted Landscape with three height levels. Draft approved | None yet (picture in the live doc) |
+| `Forest_BeachClaude` | Combat room where the forest turns into a beach | None yet (picture in the live doc) |
+| `Forest_Shop_Claude` | Shop room with the merchant's camp | None yet (picture in the live doc) |
+| `Forest_Boss_Claude` | 70 m boss arena, mainly flat | None yet (picture in the live doc) |
+| `Forest_CaveEntrance_Claude` | Combat room with one exit into the caves, carved cliff landmark | [Forest cave entrance](https://claude.ai/artifact/9gM8JJRYC7y8FxFGcGUMM3) |
+| `Forest_CaveRoom1_Claude` | Cave room 1, the Sunken Village | [Sunken Village](https://claude.ai/artifact/1d2Ueqei9MdgmWKF4BguDM) |
+| `Forest_CaveRoom2_Claude` | Cave room 2, the Mirror Cavern | [Mirror Cavern](https://claude.ai/artifact/BSQgEDwn8gcFJ8c7Po6wgg) |
+| `Forest_CaveRoom3_Claude` | Cave room 3, the Sunken Shrine | [Sunken Shrine](https://claude.ai/artifact/P1Sutn8Nk7CihcLsDE8TJ4) |
+| `Forest_CaveShop_Claude` | Cave shop, the Last Hearth | [The Last Hearth](https://claude.ai/artifact/TwGq7zdfmc2s1FcqduEN7V) |
+| `Forest_CaveElite_Claude` | Elite cave room, the Empty Cistern | None yet (picture in the live doc) |
+
+None of these maps has a row in DT_RoomsCPP yet, so a run never picks them, and pressing Play in them spawns no waves.
 
 ## Future ideas
 
@@ -833,6 +904,9 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 19, 2026 | A cleared room can offer one to three exits, not always two, and a single exit is used only where the run needs it. Proposed: every room map has three doorway spots, and unused ones stay sealed |
+| Dec 18, 2026 | Art direction: 3D stylized with an overall anime and fantasy theme, never pixel art. References give shape, color palette and shading, not their rendering style |
+| Dec 18, 2026 | Forest gets an optional cave branch, entered from the Forest_Cave_Entrance room: four harder cave rooms that count toward the boss, then a choice between the surface and an elite cave room. Caves look like the carved dwellings of Għar il-Kbir and Cappadocia, with large chambers lit from a roof opening |
 | Dec 18, 2026 | The shop room is a small (about 25 to 30 meters), mainly flat safe room with no enemies, and is an exception to the three height levels. Its map has two exits, and only the boss exit opens when it comes right before the boss |
 | Dec 18, 2026 | The two exits must feel like different directions: usually on different sides; on the same side only when far apart or at clearly different heights (one down toward a cave, one up toward the surface). Passages bend so rooms still line up without rotating |
 | Dec 18, 2026 | Boss arenas are mainly flat and do not need the three height levels; scenery height stays outside the fighting floor |

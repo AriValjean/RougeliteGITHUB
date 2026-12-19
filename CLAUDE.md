@@ -7,8 +7,10 @@ Blueprints/UMG for content, visuals and UI. The project folder is named `RougeLi
 
 References: Returnal and Hades (level structure: connected handcrafted rooms, choosing the next exit), Risk of Rain 2
 (chests, items, camera; NOT level structure), Morbid Metal (combat feel), Hades (camp hub, NPC dialogue,
-meta-progression). Art target: stylized / cel-shaded like DragonSword: Awakening and
-Genshin. All art assets must be 2D or 3D stylized, never pixel art.
+meta-progression). Art direction: 3D stylized with an overall anime and fantasy theme (references
+DragonSword: Awakening and Genshin Impact). All art assets must be 3D stylized (2D stylized for icons/UI), never pixel
+art. A reference image gives shape, color palette and shading, not its rendering style (realistic photos and
+pixel art still become 3D stylized assets). See "Art direction" in Docs/LevelDesignDecisions.md.
 
 ## How the user works (follow this)
 
@@ -71,7 +73,7 @@ Genshin. All art assets must be 2D or 3D stylized, never pixel art.
 - Full skill/weapon reference: Google Doc "Class and Subclass Skills" in the user's Drive.
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
 - Run flow: Camp → World 1 stages Forest → Pantheon → Astoria → (stage 4) ; each stage = Start room, combat
-  rooms (2 exits after each: combat or shop/elite; portals today, walk-through passages planned), boss after a minimum number of cleared rooms. Rooms never
+  rooms (1 to 3 exits after each: combat or shop/elite; portals today, walk-through passages planned), boss after a minimum number of cleared rooms. Rooms never
   repeat in a run. Death → camp (materials and weapons kept, gold/accessories/level reset).
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
@@ -85,16 +87,19 @@ truth. Don't edit the copy. All nine sections are decided; what follows here is 
 - CURRENT SCOPE: only the Forest stage. Other stages wait until Forest feels right; "Jungle" is a placeholder name.
 - Levels are chains of handcrafted rooms, not one large open map. A winning run takes 30 to 45 minutes.
 - Combat room anatomy: a safe entrance overlooking the arena (3 to 5 seconds to look) → one main arena → zero to two
-  side pockets (20 seconds or less each) → two exits visible from the arena → a short passage to the next room.
+  side pockets (20 seconds or less each) → one to three exits visible from the arena → a short passage to the next room.
 - A normal combat room takes 1.5 to 2 minutes, including looking around and looting.
 - Exits show the next room's type, never its layout.
 - Target: five combat rooms per stage, Forest first.
 
 Room building rules:
 
-- One map per room, with one room director, one entrance and two exits.
+- One map per room, with one room director, one entrance and one to three exits (decided 2026-12-19; was always two).
+  Decided: a single exit only where the run needs it (e.g. shop right before the boss); most rooms offer two or three.
+  Proposed, not yet confirmed: each map has three doorway spots, the run decides how many open, unused ones stay
+  sealed (rubble, roots, closed gate).
 - Exits must feel like they lead somewhere different, and their placement varies from room to room. Usually they sit
-  on different sides (far, left or right; not the entrance side). Same side is fine only when they are about 30 m or
+  on different sides (far, left or right; not the entrance side); with three exits, usually one on each side. Same side is fine only when they are about 30 m or
   more apart, or at clearly different heights (one down toward a cave, one up toward the surface). Never close
   together at the same height. Some rooms will get specific exit requests: follow those. The passage behind each exit bends so
   the player comes out facing the same world direction, so rooms line up without being rotated. All entrances and
@@ -173,7 +178,7 @@ Enemy encounters (section 5). All numbers are starting points.
 
 Navigation and readability (section 6), for Forest:
 
-- From the entrance the player sees the whole arena, one large landmark (unique per room), both exits (usually on
+- From the entrance the player sees the whole arena, one large landmark (unique per room), every exit (usually on
   different sides), and a worn dirt path from the entrance that splits toward each exit.
 - The arena is the brightest area, the surrounding forest is darker, and open exits are the brightest thing near them.
 - Reserved colors, each paired with a shape: red = enemy danger (outline bright with a dark edge, for colorblind
@@ -212,8 +217,17 @@ Pacing (section 8). Numbers are starting points.
 - Shop room (decided 2026-12-18): small safe room about 25 to 30 m, mainly flat (an exception to the three height
   levels, like boss arenas). Entrance leads straight to the merchant's camp (the landmark: wagon or tent, lanterns,
   campfire), exits just past it. Warmer light, calmer music, merchant gets the cyan symbol, nothing red. No enemies:
-  the room counts as cleared on arrival, no arena trigger. Two exit doorways following the normal exit rules; before
-  the boss only the boss exit opens, earlier in the stage both open. Map name: Forest_Shop.
+  the room counts as cleared on arrival, no arena trigger. Three doorway spots following the normal exit rules; before
+  the boss only the boss exit opens, earlier in the stage one to three open. Map name: Forest_Shop.
+- Cave system (decided 2026-12-18): optional, harder branch with better rewards. Entered from Forest_Cave_Entrance (a
+  surface room in the normal random pool) through one of its exits, which sits lower and looks like a cave mouth.
+  Cave levels 1 to 3 are random cave rooms (all exits go deeper; types can be combat, treasure, rest spot or shop;
+  sometimes both combat). Level 4 is a fight; after it, one exit returns to the surface, the other leads to the elite
+  cave room, which also returns to the surface. No way out before level 4. Cave rooms count toward the boss threshold.
+  Look: carved dwellings of Għar il-Kbir (Malta) and Cappadocia: large carved chambers following section 3 (60 m, three
+  height levels, no narrow passes; tunnels only as passages), ceilings about 12 to 15 m, rock-cut terraces joined by
+  4 m ramps (no stairs/ladders), a collapsed roof opening lighting the arena center. First build: three cave rooms, a
+  level 4 room, the elite room. Rewards, difficulty and cave healing (shards or cave shop) are still open.
 
 Decided but NOT BUILT yet (the code still opens a new map at every portal and starts waves when the room loads):
 
@@ -262,4 +276,8 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
 
 `Run.StartAtStage <N>`, `Run.ReturnToCamp`, `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
+Room playtest stats (`RoomFlow/URoomPlaytestSubsystem`, debug builds only): every combat room played appends a row to
+`Saved/Playtest/RoomPlaytest.csv` (map, class, fight time, kills, hits taken/avoided, damage, lowest health, result).
+`Playtest.Stats` prints the current room, `Playtest.Label <tag>` tags rows for A/B tests, `Playtest.Enabled 0/1`.
+Log category: LogRoomPlaytest.
 Useful log categories: LogWeaponManager, LogWeaponBase, LogEnemyTasks, LogEnemy, LogRoomFlow.

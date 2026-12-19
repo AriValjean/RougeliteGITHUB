@@ -22,6 +22,7 @@ yaw 0: use yaw 90 when the player walks toward +X, and yaw 0 when they walk towa
 | [Forest_Shop_Claude](Forest_Shop_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Shop_Claude` | Shop room blockout with the merchant's camp. Replaces Forest_Shop once approved | 28 m, flat, no enemies |
 | [Forest_CaveEntrance_Claude](Forest_CaveEntrance_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveEntrance_Claude` | Combat room blockout with one exit into the cave system, carved cliff as landmark. Nav not checked | 60 x 49 m, ledge, three levels |
 | [Forest_CaveRoom1_Claude](Forest_CaveRoom1_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom1_Claude` | Cave combat room blockout, the Sunken Village: imported cave rock, roof opening with a fig tree. Nav not checked | 60 m, round, three levels |
+| [Forest_CaveRoom2_Claude](Forest_CaveRoom2_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom2_Claude` | Cave combat room blockout, the Mirror Cavern: imported cave rock, huge side opening, stream, pool and flooded low area. Nav not checked | 60 m, round, three levels |
 
-None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude, Forest_Shop_Claude, Forest_CaveEntrance_Claude and Forest_CaveRoom1_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
+None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude, Forest_Shop_Claude, Forest_CaveEntrance_Claude, Forest_CaveRoom1_Claude and Forest_CaveRoom2_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
 enemies only).

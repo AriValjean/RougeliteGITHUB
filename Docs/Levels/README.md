@@ -24,6 +24,7 @@ yaw 0: use yaw 90 when the player walks toward +X, and yaw 0 when they walk towa
 | [Forest_CaveRoom1_Claude](Forest_CaveRoom1_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom1_Claude` | Cave combat room blockout, the Sunken Village: imported cave rock, roof opening with a fig tree. Nav not checked | 60 m, round, three levels |
 | [Forest_CaveRoom2_Claude](Forest_CaveRoom2_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom2_Claude` | Cave combat room blockout, the Mirror Cavern: imported cave rock, huge side opening, stream, pool and flooded low area. Nav not checked | 60 m, round, three levels |
 | [Forest_CaveRoom3_Claude](Forest_CaveRoom3_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom3_Claude` | Cave combat room blockout, the Sunken Shrine: closed cave lit by fire, statue of a god, sacred pool with pillars. Nav not checked | 60 x 48 m, carved hall, three levels |
+| [Forest_CaveShop_Claude](Forest_CaveShop_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveShop_Claude` | Cave shop blockout, the Last Hearth: an abandoned temple hall where an old woman lives, violet crystals | 27 m, flat, no enemies |
 
-None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude, Forest_Shop_Claude, Forest_CaveEntrance_Claude, Forest_CaveRoom1_Claude, Forest_CaveRoom2_Claude and Forest_CaveRoom3_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
+None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude, Forest_Shop_Claude, Forest_CaveEntrance_Claude, Forest_CaveRoom1_Claude, Forest_CaveRoom2_Claude, Forest_CaveRoom3_Claude and Forest_CaveShop_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
 enemies only).

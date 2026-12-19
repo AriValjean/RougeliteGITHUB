@@ -20,6 +20,7 @@ yaw 0: use yaw 90 when the player walks toward +X, and yaw 0 when they walk towa
 | [Forest_Boss_Claude](Forest_Boss_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Boss_Claude` | Boss arena blockout for Gororan (not designed yet); BP_Boss_Test stands in. Nav not built | 70 m, mainly flat |
 | [Forest_BeachClaude](Forest_BeachClaude.md) | `/Game/Levels/Stages/Forest_1/Forest_BeachClaude` | Combat room blockout: forest turning into a beach, coast as backdrop. Exits far side and left side. Nav not built | 62 m, rolling, three levels |
 | [Forest_Shop_Claude](Forest_Shop_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Shop_Claude` | Shop room blockout with the merchant's camp. Replaces Forest_Shop once approved | 28 m, flat, no enemies |
+| [Forest_CaveEntrance_Claude](Forest_CaveEntrance_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveEntrance_Claude` | Combat room blockout with one exit into the cave system, carved cliff as landmark. Nav not checked | 60 x 49 m, ledge, three levels |
 
-None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude and Forest_Shop_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
+None of the test maps (including Forest_Boss_Claude, Forest_BeachClaude, Forest_Shop_Claude and Forest_CaveEntrance_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
 enemies only).

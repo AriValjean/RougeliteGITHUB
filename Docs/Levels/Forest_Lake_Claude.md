@@ -76,7 +76,7 @@ Imported meshes in `/Game/Blockout/Lake/` (source files in `SourceArt/Meshes/Lak
 
 | Rule | This map |
 | --- | --- |
-| Arena about 60 m across | **About 70 m** (about 3,900 m2), enlarged after the user found 60 m small. Same size as a boss arena |
+| Arena about 60 m across | **About 70 m** (about 3,900 m2), an exception for this room only, decided by the user on 2026-12-20. 60 m stays the baseline |
 | Rocks and trees: 10 to 14 solid objects, at least 2.5 m tall | 12 |
 | Gaps of 6 m, never under 4 m | At least 7.4 m between cover, 5.3 m to the wall |
 | One clear 30 m sightline | Yes |

@@ -126,6 +126,7 @@ Combat arenas (section 3). All sizes are starting points to confirm in playtests
 - Three arena types, as a share of all combat rooms: wide clearing 55%, rocks and trees 30%, ledge over a lower area 15%.
   Forest = three clearings, one rocks and trees, one ledge. Forest_Room1 is a wide clearing. NO narrow passes.
 - Baseline arena (fighting floor) is about 60 m across (changed 2026-12-17 after a 40 m test felt small and flat).
+  Only exception: Forest_Lake_Claude is about 70 m (decided 2026-12-20).
 - Wide clearing: about 60 m across, open center, two to four rock outcrops near the edge, thick forest around it.
 - Rocks and trees: about 60 m across, 10 to 14 solid objects, 6 m gaps (never under 4 m).
 - Ledge: about 60 x 45 m, high ground 2 to 4 m high on at most a quarter of the floor, two ramps at least 4 m wide.

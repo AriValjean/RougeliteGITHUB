@@ -270,6 +270,10 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
   passages are built). Player start: a PlayerStart.
 - Enemies must be child Blueprints of BP_EnemyBase (AI = AIC_EnemyBase + ST_EnemyMelee StateTree).
 - A new room also needs a row in `DT_RoomsCPP` pointing at its level, or the run will never pick it.
+- Every level of every stage is generated with the shared **LevelKit** (`SourceArt/Scripts/LevelKit/`): one data file
+  per room in `SourceArt/Scripts/Rooms/<Map>.py` (read `Rooms/README.md` first), `build.py` for ground, checks and
+  meshes, and `editor_build.py` (sent to the MCP ProgrammaticToolset) for the Unreal side. Don't write a separate
+  generator per room: extend the kit (new stage palettes, door or landmark styles) and keep ClaudeTest2 reproducing.
 - Every room map has a description in `Docs/Levels/<MapName>.md` (index: `Docs/Levels/README.md`). Read it before
   changing a room; update it (layout, rules comparison, guesses, playtest notes) and commit it with the map.
 

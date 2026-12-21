@@ -1,36 +1,47 @@
-"""Forest_ClaudeTest2 ("The Stump Falls"): builds every custom mesh in Blender and exports FBX files.
-
-Run (Blender in the background):
-  "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup --python meshes.py
+"""LevelKit meshes: builds every standard room mesh in Blender and exports FBX. Imported by build.py inside Blender.
 
 Everything is modelled in Unreal coordinates (meters, +X forward, +Y right, Z up) and placed at 0, 0, 0 in the level.
-Blender is right-handed, so Y is mirrored on export. Colors are vertex colors (sRGB), shown by M_Blockout_VertexColor.
-Writes SourceArt/Meshes/Falls/SM_Falls_*.fbx and SourceArt/Scripts/ClaudeTest2/placements.json (trees).
+Blender is right-handed, so export() mirrors Y and reverses the winding. Colors are vertex colors exported as LINEAR
+(sRGB looks pale in Unreal), shown by M_Blockout_VertexColor. Never add two-sided copies of visible faces: that
+material shows both sides and doubled faces z-fight.
+
+Room-specific meshes (landmarks) live in the room file as extra_meshes(K), which gets this module as K and can use
+MB, export, g1, sdp1, rng, C, mixc, sm, n3, rock_chunk and the room data in K.R / K.G.
 """
-import json, math, os, random, sys
+import json, math, os, random
 import numpy as np
 import bpy
 from mathutils import Vector, noise
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import layout as L  # noqa: E402
+import kit_ground as KG
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-OUT = os.path.join(ROOT, "SourceArt", "Meshes", "Falls")
-os.makedirs(OUT, exist_ok=True)
-LAY = json.load(open(os.path.join(HERE, "layout.json")))
+R = None        # room file module
+G = None        # kit_ground.Ground
+OUT = None
+WALLS = None
+HGRID = None
 rng = random.Random(7)
 
-# the imported Landscape is the 1 m heightmap; sample it bilinearly so meshes sit on the real ground
-_lin = np.linspace(-L.HALF, L.HALF, L.N_HM)
-_GX, _GY = np.meshgrid(_lin, _lin)
-HGRID = L.height(_GX, _GY)
+
+def init(cfg, ground):
+    global R, G, OUT, WALLS, HGRID, rng
+    R, G = cfg, ground
+    OUT = os.path.join(KG.ROOT, "SourceArt", "Meshes", cfg.PREFIX)
+    os.makedirs(OUT, exist_ok=True)
+    wpath = os.path.join(KG.saved_dir(), cfg.MAP + "_walls.json")
+    if not os.path.exists(wpath):
+        raise SystemExit("run the ground step first (no %s)" % wpath)
+    WALLS = [tuple(q) for q in json.load(open(wpath))["walls"]]
+    rng = random.Random(KG.opt(cfg, "MESH_SEED", 7))
+    # the imported Landscape is the 1 m heightmap; sample it bilinearly so meshes sit on the real ground
+    lin = np.linspace(-KG.HALF, KG.HALF, KG.N_HM)
+    GX, GY = np.meshgrid(lin, lin)
+    HGRID = G.height(GX, GY)
 
 
 def ground(x, y):
-    fx = np.clip((np.asarray(x, float) + L.HALF), 0, 2 * L.HALF - 1e-6)
-    fy = np.clip((np.asarray(y, float) + L.HALF), 0, 2 * L.HALF - 1e-6)
+    fx = np.clip((np.asarray(x, float) + KG.HALF), 0, 2 * KG.HALF - 1e-6)
+    fy = np.clip((np.asarray(y, float) + KG.HALF), 0, 2 * KG.HALF - 1e-6)
     i = np.floor(fx).astype(int); j = np.floor(fy).astype(int)
     u = fx - i; v = fy - j
     h = HGRID
@@ -42,7 +53,7 @@ def g1(x, y):
 
 
 def sdp1(x, y):
-    return float(L.sd_playable(np.array([float(x)]), np.array([float(y)]))[0])
+    return float(G.sd_playable(np.array([float(x)]), np.array([float(y)]))[0])
 
 
 def hexc(s):
@@ -58,6 +69,19 @@ def sm(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
+def mixc(a, b, t):
+    return a * (1 - t) + b * t
+
+
+def doors():
+    return {k: dict(p=tuple(d["p"]), yaw=d["yaw"], style=d.get("style", "stone")) for k, d in R.DOORS.items()}
+
+
+def stream_pts(s):
+    """Stream centerline as stored in layout data (rounded to mm, like the original pipeline)."""
+    return s["P"].round(3)
+
+
 # ------------------------------------------------------------------ mesh builder
 class MB:
     """Collects vertices, faces and per-vertex colors in Unreal coordinates."""
@@ -65,7 +89,8 @@ class MB:
         self.v, self.f, self.c = [], [], []
 
     def add(self, verts, faces, cols, mode="out"):
-        """mode: out = closed piece, faces turned outward; up = surface, faces turned up; both = two-sided; None = as is."""
+        """mode: out = closed piece, faces turned outward; up = surface, faces turned up;
+        both = two-sided (only for hidden meshes); None = keep the winding as given."""
         o = len(self.v)
         V = np.array(verts, float)
         faces = [tuple(f) for f in faces]
@@ -148,6 +173,7 @@ def icosphere(sub):
          (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
     for _ in range(sub):
         mid = {}
+
         def m(a, b):
             k = (min(a, b), max(a, b))
             if k not in mid:
@@ -162,8 +188,9 @@ def icosphere(sub):
     return _ICO[sub]
 
 
-def export(mb, name, smooth=False):
-    """Mirror Y for Blender, build the object and export it as FBX."""
+def export(mb, short, smooth=False):
+    """Mirror Y for Blender, build the object and export SM_<Prefix>_<short>.fbx."""
+    name = "SM_%s_%s" % (R.PREFIX, short)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     verts = [(x, -y, z) for x, y, z in mb.v]
@@ -198,62 +225,6 @@ C = {k: hexc(v) for k, v in dict(
     mount="#8ea1b5", snow="#f2f5f8", flower_w="#f4f2e6", flower_l="#c9b8ee").items()}
 
 
-def mixc(a, b, t):
-    return a * (1 - t) + b * t
-
-
-# ------------------------------------------------------------------ 1. rock faces over every steep step
-def edge_rocks():
-    s = 0.5
-    lin = np.arange(-L.HALF + 0.25, L.HALF - 0.25 + 1e-6, s)
-    n = len(lin)
-    X, Y = np.meshgrid(lin, lin)
-    H = ground(X, Y)
-    gy, gx = np.gradient(H, s)
-    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
-    # a face is rock when its steepest corner is over 36 degrees; weight fades the push at the border
-    w = np.clip((slope - 30) / 16, 0, 1)
-    keep = (slope[:-1, :-1] > 36) | (slope[1:, :-1] > 36) | (slope[:-1, 1:] > 36) | (slope[1:, 1:] > 36)
-    used = np.zeros((n, n), bool)
-    used[:-1, :-1] |= keep; used[1:, :-1] |= keep; used[:-1, 1:] |= keep; used[1:, 1:] |= keep
-    idx = -np.ones((n, n), int)
-    vj, vi = np.nonzero(used)
-    idx[vj, vi] = np.arange(len(vj))
-    verts, cols = [], []
-    for j, i in zip(vj, vi):
-        x, y, z = X[j, i], Y[j, i], H[j, i]
-        nx, ny, nz = -gx[j, i], -gy[j, i], 1.0
-        ln = math.sqrt(nx * nx + ny * ny + nz * nz); nx /= ln; ny /= ln; nz /= ln
-        sN = n3(x * 0.22, y * 0.22, z * 0.5)
-        band = (z * 0.85 + 0.7 * sN) % 1.0
-        ledge = sm(0.72, 0.9, band)
-        d = w[j, i] * (0.22 + 0.32 * (0.5 + 0.5 * sN) + 0.28 * ledge)
-        verts.append((x + nx * d, y + ny * d, z + nz * d))
-        col = mixc(C["rock"], C["rock_lt"], ledge * 0.8)
-        col = mixc(col, C["rock_dk"], max(0.0, -sN) * 0.7)
-        near_stream = z < -1.4
-        if near_stream:
-            col = mixc(col, C["wet"], sm(-1.6, -3.0, z) * 0.6)
-        col = mixc(col, C["moss"], sm(0.45, 0.8, nz) * 0.85)     # tops of ledges and the border turn mossy
-        cols.append(col * (0.9 + 0.1 * n3(x * 1.7, y * 1.7, z * 1.7)))
-    faces = []
-    kj, ki = np.nonzero(keep)
-    for j, i in zip(kj, ki):
-        a, b, c, d = idx[j, i], idx[j, i + 1], idx[j + 1, i + 1], idx[j + 1, i]
-        faces.append((a, b, c)); faces.append((a, c, d))
-    mb = MB(); mb.add(verts, faces, cols, mode="up")
-    # loose boulders along the foot of the walls, never inside the fighting floor
-    for k in range(140):
-        for _ in range(30):
-            x, y = rng.uniform(-60, 60), rng.uniform(-60, 60)
-            sd = sdp1(x, y)
-            if 0.8 < sd < 6 and min(math.dist((x, y), tuple(dd["p"])) for dd in LAY["doors"].values()) > 7:
-                break
-        r = rng.uniform(0.5, 1.4)
-        rock_chunk(mb, (x, y, g1(x, y) + r * 0.3), (r * 1.3, r * 1.1, r * 0.9), rng.uniform(0, 360))
-    export(mb, "SM_Falls_Edge")
-
-
 def rock_chunk(mb, c, size, yaw, moss=True):
     verts, faces = icosphere(1)
     ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
@@ -273,24 +244,74 @@ def rock_chunk(mb, c, size, yaw, moss=True):
     mb.add(out, faces, cols)
 
 
-# ------------------------------------------------------------------ 2. cover rocks (solid, 3 m and taller)
+# ------------------------------------------------------------------ rock faces over every steep step
+def edge_rocks():
+    s = 0.5
+    lin = np.arange(-KG.HALF + 0.25, KG.HALF - 0.25 + 1e-6, s)
+    n = len(lin)
+    X, Y = np.meshgrid(lin, lin)
+    H = ground(X, Y)
+    gy, gx = np.gradient(H, s)
+    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+    w = np.clip((slope - 30) / 16, 0, 1)
+    keep = (slope[:-1, :-1] > 36) | (slope[1:, :-1] > 36) | (slope[:-1, 1:] > 36) | (slope[1:, 1:] > 36)
+    used = np.zeros((n, n), bool)
+    used[:-1, :-1] |= keep; used[1:, :-1] |= keep; used[:-1, 1:] |= keep; used[1:, 1:] |= keep
+    idx = -np.ones((n, n), int)
+    vj, vi = np.nonzero(used)
+    idx[vj, vi] = np.arange(len(vj))
+    verts, cols = [], []
+    for j, i in zip(vj, vi):
+        x, y, z = X[j, i], Y[j, i], H[j, i]
+        nx, ny, nz = -gx[j, i], -gy[j, i], 1.0
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz); nx /= ln; ny /= ln; nz /= ln
+        sN = n3(x * 0.22, y * 0.22, z * 0.5)
+        band = (z * 0.85 + 0.7 * sN) % 1.0
+        ledge = sm(0.72, 0.9, band)
+        d = w[j, i] * (0.22 + 0.32 * (0.5 + 0.5 * sN) + 0.28 * ledge)
+        verts.append((x + nx * d, y + ny * d, z + nz * d))
+        col = mixc(C["rock"], C["rock_lt"], ledge * 0.8)
+        col = mixc(col, C["rock_dk"], max(0.0, -sN) * 0.7)
+        if z < -1.4:
+            col = mixc(col, C["wet"], sm(-1.6, -3.0, z) * 0.6)
+        col = mixc(col, C["moss"], sm(0.45, 0.8, nz) * 0.85)     # tops of ledges and the border turn mossy
+        cols.append(col * (0.9 + 0.1 * n3(x * 1.7, y * 1.7, z * 1.7)))
+    faces = []
+    kj, ki = np.nonzero(keep)
+    for j, i in zip(kj, ki):
+        a, b, c, d = idx[j, i], idx[j, i + 1], idx[j + 1, i + 1], idx[j + 1, i]
+        faces.append((a, b, c)); faces.append((a, c, d))
+    mb = MB(); mb.add(verts, faces, cols, mode="up")
+    # loose boulders along the foot of the walls, never inside the fighting floor or a doorway
+    dps = [d["p"] for d in doors().values()]
+    for k in range(KG.opt(R, "BOULDERS", 140)):
+        for _ in range(30):
+            x, y = rng.uniform(-60, 60), rng.uniform(-60, 60)
+            sd = sdp1(x, y)
+            if 0.8 < sd < 6 and min(math.dist((x, y), dd) for dd in dps) > 7:
+                break
+        r = rng.uniform(0.5, 1.4)
+        rock_chunk(mb, (x, y, g1(x, y) + r * 0.3), (r * 1.3, r * 1.1, r * 0.9), rng.uniform(0, 360))
+    export(mb, "Edge")
+
+
+# ------------------------------------------------------------------ cover rocks (solid, 3 m and taller)
 def cover_rocks():
     mb = MB()
-    for r in LAY["cover_rocks"]:
-        x, y = r["p"]; h = r["h"]
+    for x, y, h in R.COVER_ROCKS:
         base = min(g1(x + dx, y + dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2))
         yaw = rng.uniform(0, 360)
         rock_chunk(mb, (x, y, base + h * 0.42), (2.2, 1.8, h * 0.62), yaw)
         rock_chunk(mb, (x + 1.6, y - 1.0, base + h * 0.2), (1.2, 1.0, h * 0.35), yaw + 40)
         rock_chunk(mb, (x - 1.4, y + 1.2, base + h * 0.12), (0.9, 0.8, h * 0.22), yaw + 90)
-    export(mb, "SM_Falls_Rocks")
+    export(mb, "Rocks")
 
 
-# ------------------------------------------------------------------ 3. trees inside the arena: solid trunks, crowns from 7 m up
+# ------------------------------------------------------------------ big trees inside the arena: solid trunks, crowns from about 7 m up
 def big_trees():
     trunks, crowns = MB(), MB()
-    for t in LAY["big_trees"]:
-        x, y = t["p"]; z = g1(x, y) - 0.4
+    for (x, y) in R.BIG_TREES:
+        z = g1(x, y) - 0.4
         path = [(x + 0.25 * math.sin(k * 0.7), y + 0.2 * math.cos(k * 0.6), z + k * 1.2) for k in range(10)]
         radii = [1.25 - 0.65 * min(1, k / 3) - 0.04 * k for k in range(10)]
         trunks.tube(path, radii, lambda a, s: mixc(C["bark"], C["bark_dk"], 0.5 + 0.5 * math.sin(s * 6.28 * 5)), sides=10)
@@ -304,168 +325,99 @@ def big_trees():
         for (dx, dy, dz, r) in [(0, 0, 3.2, 3.4), (2.3, 0.8, 1.6, 2.4), (-2.2, -0.6, 1.8, 2.5), (0.6, -2.3, 1.3, 2.3),
                                 (-0.6, 2.3, 1.5, 2.3), (0.2, 0.3, 5.3, 2.2)]:
             crowns.blob((x + dx, y + dy, top - 2 + dz), r, C["leaf_lt"], C["leaf_dk"], squash=0.8, seed=x + dx)
-        # branches into the crown, above 7 m
-        for k in range(3):
+        for k in range(3):                                   # branches into the crown, above 7 m
             a = k * 2.1 + x
             crowns.tube([(x, y, z + 7.6), (x + math.cos(a) * 1.8, y + math.sin(a) * 1.8, z + 9.4)], [0.28, 0.12],
                         lambda a_, s: C["bark"], sides=6)
-    export(trunks, "SM_Falls_TreeTrunks")
-    export(crowns, "SM_Falls_TreeCrowns", smooth=True)
+    export(trunks, "TreeTrunks")
+    export(crowns, "TreeCrowns", smooth=True)
 
 
-# ------------------------------------------------------------------ 4. the giant stump (landmark)
-def stump():
+# ------------------------------------------------------------------ arched stone bridges
+def bridges():
+    """BRIDGES entries: x, y0, top0, top1, y1, deck, walk (+ optional mid, arch_half, arch_cap, buttress_z, yaw).
+    The bridge is described running along +Y at x; yaw turns it around (x, y0) for other directions."""
     mb = MB()
-    cx, cy = -6.0, -39.0
-    R = 7.0
-    base = min(g1(cx + R * math.cos(a), cy + R * math.sin(a)) for a in np.linspace(0, 6.28, 16)) - 1.0
-    rings, sides = 26, 64
-    verts, cols, faces = [], [], []
-    tops = []
-    for s in range(sides):
-        a = 2 * math.pi * s / sides
-        tops.append(base + 15.5 + 3.5 * n3(math.cos(a) * 1.3, math.sin(a) * 1.3, 4.2) + 1.6 * abs(math.sin(a * 3.5)))
-    for r in range(rings + 1):
-        t = r / rings
-        for s in range(sides):
-            a = 2 * math.pi * s / sides
-            z = base + (tops[s] - base) * t
-            flare = 1 + 0.35 * (1 - t) ** 3
-            ridge = 1 + 0.05 * math.sin(a * 23) + 0.025 * math.sin(a * 57) + 0.04 * n3(math.cos(a) * 3, math.sin(a) * 3, z * 0.2)
-            rr = R * flare * ridge
-            verts.append((cx + rr * math.cos(a), cy + rr * math.sin(a), z))
-            col = mixc(C["bark"], C["bark_dk"], 0.5 + 0.5 * math.sin(a * 23))
-            col = mixc(col, C["moss"], sm(0.25, 0.6, n3(math.cos(a) * 2, math.sin(a) * 2, z * 0.15)) * (0.4 + 0.6 * t) * 0.8)
-            cols.append(col)
-    for r in range(rings):
-        for s in range(sides):
-            a0 = r * sides + s; a1 = r * sides + (s + 1) % sides
-            faces.append((a0, a1, a1 + sides, a0 + sides))
-    o = len(verts)
-    # broken rim and hollow top: inner wall down to a rotten floor, rings on the cut wood
-    for s in range(sides):
-        a = 2 * math.pi * s / sides
-        z = tops[s]
-        verts.append((cx + R * 0.86 * math.cos(a), cy + R * 0.86 * math.sin(a), z - 0.2)); cols.append(C["wood"])
-    for s in range(sides):
-        a = 2 * math.pi * s / sides
-        verts.append((cx + R * 0.72 * math.cos(a), cy + R * 0.72 * math.sin(a), base + 12.5)); cols.append(C["wood_dk"])
-    top_ring = rings * sides
-    for s in range(sides):
-        s1 = (s + 1) % sides
-        faces.append((top_ring + s, top_ring + s1, o + s1, o + s))           # cut rim
-        faces.append((o + s, o + s1, o + sides + s1, o + sides + s))         # inner wall
-    centre = len(verts); verts.append((cx, cy, base + 12.3)); cols.append(C["bark_dk"])
-    for s in range(sides):
-        faces.append((o + sides + s, o + sides + (s + 1) % sides, centre))
-    mb.add(verts, faces, cols)
-    # roots spilling down the bank toward the arena, stopping at the invisible wall
-    for k in range(9):
-        a = math.radians(-70 + k * 40 + rng.uniform(-8, 8))
-        path, radii = [], []
-        L0 = rng.uniform(9, 15)
-        for q in range(12):
-            t = q / 11
-            d = R * 0.9 + t * L0
-            x, y = cx + math.cos(a) * d, cy + math.sin(a) * d
-            if q > 2 and sdp1(x, y) < 0.6:
-                break
-            z = max(g1(x, y) + 0.6 * (1 - t) + 0.2, base + 4.5 * (1 - t) ** 2 + 1.5 if t < 0.2 else -99)
-            path.append((x, y, z)); radii.append(1.9 * (1 - t) ** 1.3 + 0.25)
-        if len(path) > 2:
-            mb.tube(path, radii, lambda t, s: mixc(C["bark"], C["moss"], 0.6 * sm(0.4, 0.9, 0.5 + 0.5 * math.cos(s * 6.28))), sides=9)
-    # a young tree growing out of the broken top, and moss hanging over the rim
-    sx, sy = cx + 1.5, cy - 1.0
-    mb.tube([(sx, sy, base + 12.4), (sx + 0.3, sy, base + 16), (sx + 0.6, sy + 0.2, base + 19.5)], [0.45, 0.32, 0.18],
-            lambda t, s: C["bark"], sides=8)
-    for (dx, dy, dz, r) in [(0.6, 0.2, 21.2, 2.4), (1.9, 0.9, 20.0, 1.7), (-0.8, -0.6, 20.3, 1.8)]:
-        mb.blob((sx + dx, sy + dy, base + dz), r, C["leaf_lt"], C["leaf"], squash=0.85, seed=dz)
-    for k in range(14):
-        a = rng.uniform(0, 6.28)
-        s = int(a / (2 * math.pi) * sides) % sides
-        x, y = cx + R * 1.02 * math.cos(a), cy + R * 1.02 * math.sin(a)
-        top = tops[s]
-        ln = rng.uniform(1.5, 4.0)
-        mb.box((x, y, top - ln / 2), (0.5, 0.5, ln), math.degrees(a), C["moss_lt"], jitter=0.12)
-    export(mb, "SM_Falls_Stump")
+    for b in R.BRIDGES:
+        x0 = b["x"]; ya, yt0, yt1, yb = b["y0"], b["top0"], b["top1"], b["y1"]
+        mid = b.get("mid", (yt0 + yt1) / 2); ah = b.get("arch_half", 6.6); cap = b.get("arch_cap", 3.0)
+        yaw = math.radians(b.get("yaw", 0.0))
+        ca, sa = math.cos(yaw), math.sin(yaw)
+
+        def W(px, py):                                      # local (along +Y) to world
+            dx, dy = px - x0, py - ya
+            return (x0 + dx * ca - dy * sa, ya + dx * sa + dy * ca)
+
+        def gw(px, py):
+            return g1(*W(px, py))
+        gS, gN = gw(x0, ya), gw(x0, yb)
+
+        def deck(y):
+            if y <= yt0:
+                return gS + 0.05 + (b["deck"] - gS - 0.05) * (y - ya) / (yt0 - ya)
+            if y >= yt1:
+                return b["deck"] + (gN + 0.05 - b["deck"]) * (y - yt1) / (yb - yt1)
+            return b["deck"] + 0.2 * math.cos(math.pi * (y - (yt0 + yt1) / 2) / (yt1 - yt0))
+
+        def under(y):
+            dy = (y - mid) / ah
+            if abs(dy) >= 1:
+                return -1.5
+            return min(-1.0 + 4.2 * math.sqrt(1 - dy * dy), cap)
+
+        ys = list(np.arange(ya, yb + 1e-6, 0.5))
+        hw = b["walk"] / 2
+        verts, cols, faces = [], [], []
+        for y in ys:
+            d = deck(y)
+            foot = min(1.0, (y - ya) / 2.5, (yb - y) / 2.5)
+            par = 0.35 + 0.75 * max(0.0, foot)                 # parapet height grows from the ends
+            u = under(y) if yt0 - 2.2 < y < yt1 + 2.2 else min(gw(x0 - hw - 1, y), gw(x0 + hw + 1, y)) - 1.0
+            ring = [(x0 - hw - 1.0, y, u), (x0 - hw - 1.0, y, d + par), (x0 - hw, y, d + par), (x0 - hw, y, d),
+                    (x0 + hw, y, d), (x0 + hw, y, d + par), (x0 + hw + 1.0, y, d + par), (x0 + hw + 1.0, y, u)]
+            for k, p in enumerate(ring):
+                wx, wy = W(p[0], p[1])
+                verts.append((wx, wy, p[2]))
+                if k in (3, 4):
+                    c = mixc(C["stone"], C["stone_dk"], 0.5 + 0.5 * n3(p[0] * 0.8, y * 0.8, 1.0))
+                else:
+                    c = mixc(C["stone"], C["stone_dk"], 0.35 + 0.3 * math.sin(p[2] * 3.1))   # coursed blocks
+                    c = mixc(c, C["moss"], sm(0.4, 0.8, n3(p[0] * 0.5, y * 0.4, p[2] * 0.6)) * 0.6)
+                cols.append(c)
+        n = 8
+        for r in range(len(ys) - 1):
+            for k in range(n):
+                a, bq = r * n + k, r * n + (k + 1) % n
+                faces.append((a, bq, bq + n, a + n))
+        faces.append(tuple(range(n - 1, -1, -1)))
+        e = (len(ys) - 1) * n
+        faces.append(tuple(range(e, e + n)))
+        mb.add(verts, faces, cols)
+        for y in np.arange(ya + 2.0, yb - 1.9, 3.0):           # posts along the parapets
+            d = deck(y)
+            for side in (-1, 1):
+                wx, wy = W(x0 + side * (hw + 0.5), y)
+                mb.box((wx, wy, d + 0.85), (1.2, 1.2, 1.7), math.degrees(yaw), mixc(C["stone"], C["stone_dk"], 0.3), jitter=0.04)
+        for y in (mid - ah + 0.2, mid + ah - 0.2):              # buttresses at the springs
+            for side in (-1, 1):
+                wx, wy = W(x0 + side * (hw + 0.9), y)
+                mb.box((wx, wy, b.get("buttress_z", 0.2)), (1.2, 2.4, 3.2), math.degrees(yaw), C["stone_dk"], jitter=0.08)
+    export(mb, "Bridge")
 
 
-# ------------------------------------------------------------------ 5. arched stone bridge
-def bridge():
-    b = LAY["bridge"]
-    x0 = b["x"]; ya, yt0, yt1, yb = b["y0"], b["top0"], b["top1"], b["y1"]
-    gS, gN = g1(x0, ya), g1(x0, yb)
-
-    def deck(y):
-        if y <= yt0:
-            return gS + 0.05 + (b["deck"] - gS - 0.05) * (y - ya) / (yt0 - ya)
-        if y >= yt1:
-            return b["deck"] + (gN + 0.05 - b["deck"]) * (y - yt1) / (yb - yt1)
-        return b["deck"] + 0.2 * math.cos(math.pi * (y - (yt0 + yt1) / 2) / (yt1 - yt0))
-
-    mid = 20.5
-
-    def under(y):
-        dy = (y - mid) / 6.6
-        if abs(dy) >= 1:
-            return -1.5
-        return min(-1.0 + 4.2 * math.sqrt(1 - dy * dy), 3.0)
-
-    mb = MB()
-    ys = list(np.arange(ya, yb + 1e-6, 0.5))
-    hw = b["walk"] / 2
-    prof = [(-hw - 1.0, 0), (-hw - 1.0, 1), (-hw, 1), (-hw, 0), (hw, 0), (hw, 1), (hw + 1.0, 1), (hw + 1.0, 0)]
-    verts, cols, faces = [], [], []
-    for y in ys:
-        d = deck(y)
-        foot = min(1.0, (y - ya) / 2.5, (yb - y) / 2.5)
-        par = 0.35 + 0.75 * max(0.0, foot)                 # parapet height grows from the ends
-        u = under(y) if yt0 - 2.2 < y < yt1 + 2.2 else min(g1(x0 - hw - 1, y), g1(x0 + hw + 1, y)) - 1.0
-        ring = [(x0 - hw - 1.0, y, u), (x0 - hw - 1.0, y, d + par), (x0 - hw, y, d + par), (x0 - hw, y, d),
-                (x0 + hw, y, d), (x0 + hw, y, d + par), (x0 + hw + 1.0, y, d + par), (x0 + hw + 1.0, y, u)]
-        for k, p in enumerate(ring):
-            verts.append(p)
-            if k in (3, 4):
-                c = mixc(C["stone"], C["stone_dk"], 0.5 + 0.5 * n3(p[0] * 0.8, y * 0.8, 1.0))
-            else:
-                c = mixc(C["stone"], C["stone_dk"], 0.35 + 0.3 * math.sin(p[2] * 3.1))   # coursed blocks
-                c = mixc(c, C["moss"], sm(0.4, 0.8, n3(p[0] * 0.5, y * 0.4, p[2] * 0.6)) * 0.6)
-            cols.append(c)
-    n = 8
-    for r in range(len(ys) - 1):
-        for k in range(n):
-            a, bq = r * n + k, r * n + (k + 1) % n
-            faces.append((a, bq, bq + n, a + n))
-    faces.append(tuple(range(n - 1, -1, -1)))
-    e = (len(ys) - 1) * n
-    faces.append(tuple(range(e, e + n)))
-    mb.add(verts, faces, cols)
-    # posts and caps along the parapets
-    for y in np.arange(ya + 2.0, yb - 1.9, 3.0):
-        d = deck(y)
-        for side in (-1, 1):
-            px = x0 + side * (hw + 0.5)
-            mb.box((px, y, d + 0.85), (1.2, 1.2, 1.7), 0, mixc(C["stone"], C["stone_dk"], 0.3), jitter=0.04)
-    # keystone band and buttresses at the springs
-    for y in (mid - 6.4, mid + 6.4):
-        for side in (-1, 1):
-            mb.box((x0 + side * (hw + 0.9), y, 0.2), (1.2, 2.4, 3.2), 0, C["stone_dk"], jitter=0.08)
-    export(mb, "SM_Falls_Bridge")
-
-
-# ------------------------------------------------------------------ 6. doorways (6 x 5 m openings)
+# ------------------------------------------------------------------ doorways (6 x 5 m openings)
 def gates():
+    """Door styles: stone (open arch), stone_closed (arch with a plank door: the entrance), roots (two twisted roots)."""
     mb = MB()
-    for name, d in LAY["doors"].items():
-        (x, y), yaw = d["p"], d["yaw"]
+    for name, d in doors().items():
+        (x, y), yaw, style = d["p"], d["yaw"], d["style"]
         ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-        # u runs across the opening (perpendicular to the walking direction)
-        ux, uy = -sa, ca
+        ux, uy = -sa, ca                                       # across the opening
+
         def at(u, f=0.0):
             return (x + ux * u + ca * f, y + uy * u + sa * f)
         gz = min(g1(*at(u)) for u in (-4.5, -3, 0, 3, 4.5))
-        if name == "B":
-            # roots of the stump twisting into an arch
+        if style == "roots":
             for side in (-1, 1):
                 path = []
                 for k in range(14):
@@ -485,8 +437,7 @@ def gates():
                     mb.tube([(p0[0], p0[1], gz - 0.3), (p1[0], p1[1], gz + 1.5 + k), (p1[0], p1[1], gz + 3.8 + k * 0.4)],
                             [0.45, 0.3, 0.15], lambda t, s: C["bark_dk"], sides=6)
             continue
-        # stone arch: stacked pillar blocks and voussoirs
-        for side in (-1, 1):
+        for side in (-1, 1):                              # stone arch: stacked pillar blocks and voussoirs
             z = gz - 0.6
             for k in range(4):
                 hgt = 1.45 + rng.uniform(-0.1, 0.1)
@@ -505,9 +456,8 @@ def gates():
         for side in (-1, 1):                              # moss on the pillar tops
             px, py = at(side * 3.75)
             mb.blob((px, py, gz + 5.3), 0.9, C["moss_lt"], C["moss"], sub=1, squash=0.45, seed=side)
-        if name == "entrance":
-            # closed plank door: the player came through it
-            for k in range(6):
+        if style == "stone_closed":
+            for k in range(6):                            # closed plank door: the player came through it
                 u = -2.5 + k
                 px, py = at(u, 0.3)
                 mb.box((px, py, gz + 2.5), (0.25, 0.96, 5.0), yaw + 90, mixc(C["plank"], C["plank_dk"], (k % 2) * 0.6),
@@ -515,135 +465,131 @@ def gates():
             for zz in (1.0, 4.0):
                 px, py = at(0, 0.1)
                 mb.box((px, py, gz + zz), (0.2, 6.0, 0.35), yaw + 90, C["bark_dk"])
-    export(mb, "SM_Falls_Gates")
+    export(mb, "Gates")
 
 
-# ------------------------------------------------------------------ 7. the waterfall cliff, the falling water and the stream surface
-def falls():
-    cliff, water = MB(), MB()
-    px, py = L.POOL["c"]
-    lip_y, lip_z = py + 8.0, 18.5
-    # cliff mass behind the pool: a curved wall of strata, notched where the water leaves
-    cols_n, rows_n = 48, 30
-    verts, cols, faces = [], [], []
-    for i in range(cols_n + 1):
-        u = -1 + 2 * i / cols_n
-        a = u * 1.35
-        for r in range(rows_n + 1):
-            t = r / rows_n
-            top = lip_z + 3.5 * abs(u) ** 1.5 + 2.0 * n3(u * 3, 0, 7) - 1.2 * math.exp(-(u / 0.12) ** 2)
-            z = -4.0 + (top + 4.0) * t
-            band = (z * 0.55 + 0.6 * n3(u * 2, 0, z * 0.2)) % 1.0
-            push = 0.9 * sm(0.7, 0.9, band) + 0.6 * n3(u * 5, z * 0.3, 1.0)
-            rad = 9.0 + 2.5 * abs(u) - push * (1 - math.exp(-(u / 0.1) ** 2) * 0.8)
-            verts.append((px + math.sin(a) * rad, py + math.cos(a) * rad + 0.5, z))
-            c = mixc(C["rock"], C["rock_lt"], sm(0.7, 0.9, band))
-            c = mixc(c, C["wet"], math.exp(-(u / 0.16) ** 2) * 0.8 + sm(2.0, -3.0, z) * 0.4)
-            if r == rows_n:
-                c = C["moss"]
-            cols.append(c)
-    for i in range(cols_n):
-        for r in range(rows_n):
-            a0 = i * (rows_n + 1) + r
-            faces.append((a0, a0 + rows_n + 1, a0 + rows_n + 2, a0 + 1))   # normal toward the pool
-    cliff.add(verts, faces, cols, mode=None)
-    # grassy cap behind the lip
-    for k in range(10):
-        u = -1 + k / 4.5
-        a = u * 1.35
-        cliff.blob((px + math.sin(a) * 12, py + math.cos(a) * 12, lip_z + 3.0 * abs(u) ** 1.5 + 1.0), 3.2,
-                   C["leaf"], C["moss"], sub=1, squash=0.5, seed=k)
-    export(cliff, "SM_Falls_FallsCliff")
+# ------------------------------------------------------------------ waterfalls, falling water, stream and pool surfaces
+def water():
+    """WATERFALLS entries: pool (index into POOLS), lip_z, dir (0 = cliff on the +Y side of the pool; degrees,
+    counterclockwise seen from above)."""
+    cliff, wat = MB(), MB()
+    for wf in KG.opt(R, "WATERFALLS", []):
+        pool = G.pools[wf["pool"]]
+        px, py = pool["c"]
+        lip_z = wf["lip_z"]
+        th = math.radians(wf.get("dir", 0.0))
+        ct, st = math.cos(th), math.sin(th)
 
-    # falling water: a curtain that leaves the lip, arcs out and drops into the pool
-    nu, nv = 10, 40
-    verts, cols, faces = [], [], []
-    for i in range(nu + 1):
-        u = -1 + 2 * i / nu
-        for j in range(nv + 1):
-            t = j / nv
-            z = lip_z - 0.6 - t * (lip_z + 0.6 - (-3.0))
-            out = 1.6 * math.sqrt(t) + 0.3
-            wdt = 2.6 + 1.4 * t
-            verts.append((px + u * wdt, lip_y - out - 0.15 * math.cos(u * 1.5), z))
-            streak = 0.5 + 0.5 * math.sin(u * 9.0 + 2.0 * n3(u * 3, t * 4, 0))
-            c = mixc(C["water_lt"], C["foam"], streak * 0.7 + 0.3 * t)
-            cols.append(c)
-    for i in range(nu):
-        for j in range(nv):
-            a0 = i * (nv + 1) + j
-            faces.append((a0, a0 + nv + 1, a0 + nv + 2, a0 + 1))
-    water.add(verts, faces, cols, mode="both")
-    for k in range(16):                                   # foam where it lands
-        a = rng.uniform(0, 6.28); r = rng.uniform(0, 3.5)
-        water.blob((px + math.cos(a) * r * 1.3, lip_y - 2.2 + math.sin(a) * r * 0.6, -3.0), rng.uniform(0.6, 1.3),
-                   C["foam"], C["water_lt"], sub=1, squash=0.45, seed=k)
-    # stream and pool surface, 0.3 m over the bed (walkable, no collision)
-    S = np.array(LAY["stream"])
-    pts = [S[0]]
-    for p in S[1:]:
-        if np.linalg.norm(p - pts[-1]) > 0.8:
-            pts.append(p)
-    verts, cols, faces = [], [], []
-    for k, p in enumerate(pts):
-        q0 = pts[max(k - 1, 0)]; q1 = pts[min(k + 1, len(pts) - 1)]
-        t = (q1 - q0) / (np.linalg.norm(q1 - q0) + 1e-9); nrm = np.array([-t[1], t[0]])
-        z = L.STREAM_BED + 0.3 - (max(0.0, p[0] - 31) * 0.08)
-        for s in (-4.0, -2.0, 0.0, 2.0, 4.0):
-            q = p + nrm * s
-            verts.append((q[0], q[1], z))
-            cols.append(mixc(C["water"], C["water_lt"], abs(s) / 4.0 * 0.8 + 0.15 * n3(q[0] * 0.5, q[1] * 0.5, 0)))
-    for k in range(len(pts) - 1):
-        for s in range(4):
-            a0 = k * 5 + s
-            faces.append((a0, a0 + 5, a0 + 6, a0 + 1))
-    water.add(verts, faces, cols, mode="up")
-    o_ring, rings = [], 14
-    verts, cols, faces = [(px, py, L.STREAM_BED + 0.3)], [C["water"]], []
-    for r in range(1, 4):
-        for s in range(rings * r):
-            a = 2 * math.pi * s / (rings * r)
-            rr = (L.POOL["r"] + 0.6) * r / 3
-            verts.append((px + math.cos(a) * rr, py + math.sin(a) * rr, L.STREAM_BED + 0.3))
-            cols.append(mixc(C["water"], C["water_lt"], (r / 3) ** 2 * 0.7))
-    # fan triangles ring by ring
-    start = [0, 1, 1 + rings, 1 + rings * 3]
-    for s in range(rings):
-        faces.append((0, 1 + (s + 1) % rings, 1 + s))
-    for r in range(1, 3):
-        inner, outer = start[r], start[r + 1]
-        ni, no = rings * r, rings * (r + 1)
-        for s in range(no):
-            a = outer + s; b = outer + (s + 1) % no
-            ci = inner + int(s * ni / no) % ni
-            faces.append((ci, b, a))
-            cj = inner + int((s + 1) * ni / no) % ni
-            if cj != ci:
-                faces.append((ci, cj, b))
-    water.add(verts, faces, cols, mode="up")
-    export(water, "SM_Falls_Water", smooth=True)
+        def W(lx, ly):                                    # local offset (cliff toward +Y) to world
+            return (px + lx * ct - ly * st, py + lx * st + ly * ct)
+        cols_n, rows_n = 48, 30
+        verts, cols, faces = [], [], []
+        for i in range(cols_n + 1):
+            u = -1 + 2 * i / cols_n
+            a = u * 1.35
+            for r in range(rows_n + 1):
+                t = r / rows_n
+                top = lip_z + 3.5 * abs(u) ** 1.5 + 2.0 * n3(u * 3, 0, 7) - 1.2 * math.exp(-(u / 0.12) ** 2)
+                z = -4.0 + (top + 4.0) * t
+                band = (z * 0.55 + 0.6 * n3(u * 2, 0, z * 0.2)) % 1.0
+                push = 0.9 * sm(0.7, 0.9, band) + 0.6 * n3(u * 5, z * 0.3, 1.0)
+                rad = 9.0 + 2.5 * abs(u) - push * (1 - math.exp(-(u / 0.1) ** 2) * 0.8)
+                verts.append(W(math.sin(a) * rad, math.cos(a) * rad + 0.5) + (z,))
+                c = mixc(C["rock"], C["rock_lt"], sm(0.7, 0.9, band))
+                c = mixc(c, C["wet"], math.exp(-(u / 0.16) ** 2) * 0.8 + sm(2.0, -3.0, z) * 0.4)
+                if r == rows_n:
+                    c = C["moss"]
+                cols.append(c)
+        for i in range(cols_n):
+            for r in range(rows_n):
+                a0 = i * (rows_n + 1) + r
+                faces.append((a0, a0 + rows_n + 1, a0 + rows_n + 2, a0 + 1))   # normal toward the pool
+        cliff.add(verts, faces, cols, mode=None)
+        for k in range(10):                               # grassy cap behind the lip
+            u = -1 + k / 4.5
+            a = u * 1.35
+            cliff.blob(W(math.sin(a) * 12, math.cos(a) * 12) + (lip_z + 3.0 * abs(u) ** 1.5 + 1.0,), 3.2,
+                       C["leaf"], C["moss"], sub=1, squash=0.5, seed=k)
+        # falling curtain: leaves the lip, arcs out and drops into the pool (seen from both sides)
+        nu, nv = 10, 40
+        verts, cols, faces = [], [], []
+        floor_z = pool["bed"] + 0.5
+        for i in range(nu + 1):
+            u = -1 + 2 * i / nu
+            for j in range(nv + 1):
+                t = j / nv
+                z = lip_z - 0.6 - t * (lip_z + 0.6 - floor_z)
+                out = 1.6 * math.sqrt(t) + 0.3
+                wdt = 2.6 + 1.4 * t
+                verts.append(W(u * wdt, 8.0 - out - 0.15 * math.cos(u * 1.5)) + (z,))
+                streak = 0.5 + 0.5 * math.sin(u * 9.0 + 2.0 * n3(u * 3, t * 4, 0))
+                cols.append(mixc(C["water_lt"], C["foam"], streak * 0.7 + 0.3 * t))
+        for i in range(nu):
+            for j in range(nv):
+                a0 = i * (nv + 1) + j
+                faces.append((a0, a0 + nv + 1, a0 + nv + 2, a0 + 1))
+        wat.add(verts, faces, cols, mode="both")
+        for k in range(16):                               # foam where it lands
+            a = rng.uniform(0, 6.28); r = rng.uniform(0, 3.5)
+            wat.blob(W(math.cos(a) * r * 1.3, 8.0 - 2.2 + math.sin(a) * r * 0.6) + (floor_z,), rng.uniform(0.6, 1.3),
+                     C["foam"], C["water_lt"], sub=1, squash=0.45, seed=k)
+    if KG.opt(R, "WATERFALLS", []):
+        export(cliff, "FallsCliff")
+    # stream surfaces, 0.3 m over the bed (walkable, no collision)
+    for s in G.streams:
+        S = stream_pts(s)
+        pts = [S[0]]
+        for p in S[1:]:
+            if np.linalg.norm(p - pts[-1]) > 0.8:
+                pts.append(p)
+        verts, cols, faces = [], [], []
+        for k, p in enumerate(pts):
+            q0 = pts[max(k - 1, 0)]; q1 = pts[min(k + 1, len(pts) - 1)]
+            t = (q1 - q0) / (np.linalg.norm(q1 - q0) + 1e-9); nrm = np.array([-t[1], t[0]])
+            z = s["bed"] + 0.3 - (max(0.0, p[0] - s["exit_x"]) * s["exit_drop"])
+            for o in (-4.0, -2.0, 0.0, 2.0, 4.0):
+                q = p + nrm * o
+                verts.append((q[0], q[1], z))
+                cols.append(mixc(C["water"], C["water_lt"], abs(o) / 4.0 * 0.8 + 0.15 * n3(q[0] * 0.5, q[1] * 0.5, 0)))
+        for k in range(len(pts) - 1):
+            for o in range(4):
+                a0 = k * 5 + o
+                faces.append((a0, a0 + 5, a0 + 6, a0 + 1))
+        wat.add(verts, faces, cols, mode="up")
+    # pool surfaces at the stream level
+    for pool in G.pools:
+        px, py = pool["c"]
+        zs = pool["rim_bed"] + 0.3
+        rings = 14
+        verts, cols, faces = [(px, py, zs)], [C["water"]], []
+        for r in range(1, 4):
+            for s_ in range(rings * r):
+                a = 2 * math.pi * s_ / (rings * r)
+                rr = (pool["r"] + 0.6) * r / 3
+                verts.append((px + math.cos(a) * rr, py + math.sin(a) * rr, zs))
+                cols.append(mixc(C["water"], C["water_lt"], (r / 3) ** 2 * 0.7))
+        start = [0, 1, 1 + rings, 1 + rings * 3]
+        for s_ in range(rings):
+            faces.append((0, 1 + (s_ + 1) % rings, 1 + s_))
+        for r in range(1, 3):
+            inner, outer = start[r], start[r + 1]
+            ni, no = rings * r, rings * (r + 1)
+            for s_ in range(no):
+                a = outer + s_; b = outer + (s_ + 1) % no
+                ci = inner + int(s_ * ni / no) % ni
+                faces.append((ci, b, a))
+                cj = inner + int((s_ + 1) * ni / no) % ni
+                if cj != ci:
+                    faces.append((ci, cj, b))
+        wat.add(verts, faces, cols, mode="up")
+    if wat.v:
+        export(wat, "Water", smooth=True)
 
 
-# ------------------------------------------------------------------ 8. cliffs ringing the room, 14 to 26 m above the floor
+# ------------------------------------------------------------------ cliffs ringing the room
 def contour(level, step=1.0):
-    n = int(2 * L.HALF / step) + 1
-    lin = np.linspace(-L.HALF, L.HALF, n)
-    X, Y = np.meshgrid(lin, lin)
-    D = L.sd_playable(X, Y) - level
-    segs = []
-    for j in range(n - 1):
-        for i in range(n - 1):
-            v = [D[j, i], D[j, i + 1], D[j + 1, i + 1], D[j + 1, i]]
-            p = [(lin[i], lin[j]), (lin[i + 1], lin[j]), (lin[i + 1], lin[j + 1]), (lin[i], lin[j + 1])]
-            cr = []
-            for e in range(4):
-                a, b = v[e], v[(e + 1) % 4]
-                if (a < 0) != (b < 0):
-                    t = a / (a - b)
-                    cr.append((round(p[e][0] + t * (p[(e + 1) % 4][0] - p[e][0]), 4),
-                               round(p[e][1] + t * (p[(e + 1) % 4][1] - p[e][1]), 4)))
-            if len(cr) == 2:
-                segs.append(cr)
+    segs = [[(round(a[0], 4), round(a[1], 4)), (round(b[0], 4), round(b[1], 4))]
+            for a, b in G.contour_segments(level, step, saddles=False)]
     adj = {}
     for a, b in segs:
         adj.setdefault(a, []).append(b); adj.setdefault(b, []).append(a)
@@ -669,21 +615,26 @@ def resample(loop, step):
 
 
 def cliffs():
+    """CLIFFS: level (distance outside the playable area), height (min, max) above 0, open (circles x, y, r with no
+    cliff), gorges (stream index, x_gt, dist: no cliff where a stream leaves)."""
+    cf = dict(dict(level=9.5, height=(14.0, 26.0), open=[], gorges=[]), **KG.opt(R, "CLIFFS", {}))
     mb = MB()
-    loop = resample(contour(9.5), 1.5)
+    loop = resample(contour(cf["level"]), 1.5)
     n = len(loop)
-    # make the loop run so that "inside" is to the left
     area = 0.5 * np.sum(loop[:, 0] * np.roll(loop[:, 1], -1) - np.roll(loop[:, 0], -1) * loop[:, 1])
     if area < 0:
         loop = loop[::-1]
-    S = np.array(LAY["stream"])
     skip = np.zeros(n, bool)
+    edge = KG.HALF - 1.5
     for k, (x, y) in enumerate(loop):
-        if math.dist((x, y), (-6, -39)) < 15:                    # open behind the stump
-            skip[k] = True
-        if x > 25 and np.min(np.hypot(S[:, 0] - x, S[:, 1] - y)) < 8:   # gorge where the stream leaves
-            skip[k] = True
-        if x > 61.5 or x < -61.5 or y > 61.5 or y < -61.5:       # past the Landscape edge
+        for cx, cy, cr in cf["open"]:
+            if math.dist((x, y), (cx, cy)) < cr:
+                skip[k] = True
+        for gi, xg, dist in cf["gorges"]:
+            S = stream_pts(G.streams[gi])
+            if x > xg and np.min(np.hypot(S[:, 0] - x, S[:, 1] - y)) < dist:
+                skip[k] = True
+        if x > edge or x < -edge or y > edge or y < -edge:       # past the Landscape edge
             skip[k] = True
     rows = 18
     runs, cur = [], []
@@ -699,6 +650,7 @@ def cliffs():
             runs[0] = cur + runs[0]
         else:
             runs.append(cur)
+    h0, h1 = cf["height"]
     for run in runs:
         verts, cols, faces = [], [], []
         for idx_k, k in enumerate(run):
@@ -707,7 +659,7 @@ def cliffs():
             t = (p1 - p0) / (np.linalg.norm(p1 - p0) + 1e-9)
             inward = np.array([-t[1], t[0]])
             base = g1(x, y) - 4.0
-            top = 0.0 + 14 + 12 * (0.5 + 0.5 * n3(x * 0.035, y * 0.035, 3.0))
+            top = 0.0 + h0 + (h1 - h0) * (0.5 + 0.5 * n3(x * 0.035, y * 0.035, 3.0))
             fade = min(1.0, idx_k / 3, (len(run) - 1 - idx_k) / 3)   # ends of a run step down
             top = base + (top - base) * (0.55 + 0.45 * fade)
             for r in range(rows + 1):
@@ -721,9 +673,8 @@ def cliffs():
                 c = mixc(c, C["rock_lt"], sm(0.65, 0.88, band) * 0.7)
                 c = mixc(c, C["moss"], sm(0.65, 0.88, band) * sm(0.2, 0.8, n3(x * 0.3, y * 0.3, z)) * 0.8)
                 cols.append(c)
-            # cap: back over the top and down behind
             for (back, dz, col) in ((2.5, 0.6, C["moss"]), (7.0, 0.2, C["moss"]), (9.0, -12.0, C["rock_dk"])):
-                q = np.array([x, y]) - inward * back
+                q = np.array([x, y]) - inward * back                # cap: back over the top and down behind
                 verts.append((q[0], q[1], top + dz)); cols.append(col)
         m = rows + 4
         for a in range(len(run) - 1):
@@ -731,26 +682,25 @@ def cliffs():
                 i0 = a * m + r
                 faces.append((i0, i0 + 1, i0 + m + 1, i0 + m))     # normal toward the arena
         mb.add(verts, faces, cols, mode=None)
-    export(mb, "SM_Falls_Cliffs")
+    export(mb, "Cliffs")
     return loop, skip
 
 
-# ------------------------------------------------------------------ 9. bushes along the edge (soft, no collision)
+# ------------------------------------------------------------------ bushes along the edge (soft, no collision)
 def bushes():
     mb = MB()
-    wl = resample([tuple(q) for q in LAY["walls"]], 2.4)
-    doors = [tuple(d["p"]) for d in LAY["doors"].values()]
-    S = np.array(LAY["stream"])
+    wl = resample(list(WALLS), 2.4)
+    dps = [d["p"] for d in doors().values()]
+    streams = [stream_pts(s) for s in G.streams]
     count = 0
     for row, off in enumerate((0.6, 2.4)):
         for (x, y) in wl:
-            if min(math.dist((x, y), d) for d in doors) < 6.5:
+            if min(math.dist((x, y), d) for d in dps) < 6.5:
                 continue
-            if np.min(np.hypot(S[:, 0] - x, S[:, 1] - y)) < 5:
+            if any(np.min(np.hypot(S[:, 0] - x, S[:, 1] - y)) < 5 for S in streams):
                 continue
             if rng.random() < 0.25:
                 continue
-            # push outward from the floor
             gxv = sdp1(x + 0.5, y) - sdp1(x - 0.5, y); gyv = sdp1(x, y + 0.5) - sdp1(x, y - 0.5)
             ln = math.hypot(gxv, gyv) + 1e-9
             bx, by = x + gxv / ln * off + rng.uniform(-0.6, 0.6), y + gyv / ln * off + rng.uniform(-0.6, 0.6)
@@ -766,13 +716,12 @@ def bushes():
                     mb.blob((bx + rng.uniform(-1, 1) * sz, by + rng.uniform(-1, 1) * sz, z + 0.9 * sz), 0.14, fc, fc, sub=0)
             count += 1
     print("bushes:", count)
-    export(mb, "SM_Falls_Bushes", smooth=True)
+    export(mb, "Bushes", smooth=True)
 
 
-# ------------------------------------------------------------------ 10. far backdrop: forested hills and blue mountains
+# ------------------------------------------------------------------ far backdrop: forested hills, mountains, far pines
 def backdrop():
     mb, pines = MB(), MB()
-    # hills ring: a heightfield band between 150 and 420 m
     na, nr = 160, 12
     verts, cols, faces = [], [], []
     for i in range(na):
@@ -782,23 +731,19 @@ def backdrop():
             h = (20 + 30 * (0.5 + 0.5 * n3(math.cos(a) * 3, math.sin(a) * 3, r * 0.3))) * math.sin(math.pi * r / (nr - 1)) ** 0.7
             h += 8 * (r / nr)
             verts.append((math.cos(a) * rad, math.sin(a) * rad, h - 6))
-            far = r / (nr - 1)
-            cols.append(mixc(C["hill"], C["hill_far"], far * 0.8))
+            cols.append(mixc(C["hill"], C["hill_far"], r / (nr - 1) * 0.8))
     for i in range(na):
         for r in range(nr - 1):
             a0 = i * nr + r; a1 = ((i + 1) % na) * nr + r
             faces.append((a0, a1, a1 + 1, a0 + 1))
     mb.add(verts, faces, cols, mode="up")
-    # mountains
     for k in range(14):
         a = 2 * math.pi * k / 14 + rng.uniform(-0.15, 0.15)
         rad = rng.uniform(560, 720)
         h = rng.uniform(120, 230)
         cx, cy = math.cos(a) * rad, math.sin(a) * rad
-        verts, faces, cols = [], [], []
+        verts, faces, cols = [(cx, cy, h)], [], [C["snow"]]
         ring = 9
-        verts.append((cx, cy, h))
-        cols.append(C["snow"])
         for lv, (fr, col) in enumerate(((0.3, C["snow"]), (0.55, C["mount"]), (1.0, C["mount"]))):
             for s in range(ring):
                 aa = 2 * math.pi * s / ring
@@ -812,8 +757,7 @@ def backdrop():
             for s in range(ring):
                 faces.append((o + s, o + (s + 1) % ring, o + ring + (s + 1) % ring, o + ring + s))
         mb.add(verts, faces, cols)
-    export(mb, "SM_Falls_Backdrop")
-    # pines over the hills and just outside the room
+    export(mb, "Backdrop")
     cone_v = [(0, 0, 1)] + [(math.cos(2 * math.pi * s / 6), math.sin(2 * math.pi * s / 6), 0) for s in range(6)]
     cone_f = [(0, 1 + (s + 1) % 6, 1 + s) for s in range(6)] + [tuple(range(6, 0, -1))]
     for k in range(1700):
@@ -827,66 +771,67 @@ def backdrop():
         s = rng.uniform(5, 9) * (1 + rad / 300)
         col = mixc(C["leaf_dk"], C["hill"], rng.random() * 0.6)
         pines.add([(x + v[0] * s * 0.32, y + v[1] * s * 0.32, h0 + v[2] * s) for v in cone_v], cone_f, [col * 1.15] + [col] * 6)
-    export(pines, "SM_Falls_FarPines")
+    export(pines, "FarPines")
 
 
-# ------------------------------------------------------------------ 11. forest ring: positions for the Lake/Mill tree meshes
-def tree_spots(cliff_loop):
+# ------------------------------------------------------------------ forest ring: positions for the Lake tree meshes
+def tree_spots():
+    """Writes Rooms/<Map>/trees.json. Only on request (build.py ... meshes trees_new), so a rebuild never moves the
+    placed trees. TREES: count, avoid (circles x, y, r), pool_clear."""
+    tc = dict(dict(count=230, avoid=[], pool_clear=12.0), **KG.opt(R, "TREES", {}))
     spots = []
-    lanes = [np.array(v) for v in L.LANES.values()]
-    doors = [tuple(d["p"]) for d in LAY["doors"].values()]
+    lanes = [np.array(v) for v in R.LANES.values()]
+    dps = [d["p"] for d in doors().values()]
     tries = 0
-    while len(spots) < 230 and tries < 40000:
+    while len(spots) < tc["count"] and tries < 40000:
         tries += 1
         x, y = rng.uniform(-62, 62), rng.uniform(-62, 62)
         sd = sdp1(x, y)
         if not (2.5 < sd < 13.5):
             continue
-        if math.dist((x, y), (-6, -39)) < 9.5:
+        if any(math.dist((x, y), (cx, cy)) < cr for cx, cy, cr in tc["avoid"]):
             continue
-        if min(math.dist((x, y), d) for d in doors) < 7:
+        if min(math.dist((x, y), d) for d in dps) < 7:
             continue
         if any(min(math.dist((x, y), tuple(p)) for p in ln) < 6.0 for ln in lanes):
             continue
-        if math.dist((x, y), L.POOL["c"]) < 12:
+        if any(math.dist((x, y), p["c"]) < tc["pool_clear"] for p in G.pools):
             continue
         if any(math.dist((x, y), (s["x"], s["y"])) < 3.2 for s in spots):
             continue
         kind = rng.choices(["Tree_A", "Tree_B", "Tree_Pine", "Tree_Slim"], [3, 3, 2, 2])[0]
         spots.append(dict(x=round(x, 2), y=round(y, 2), z=round(g1(x, y) - 0.3, 2), mesh=kind,
                           yaw=round(rng.uniform(0, 360), 1), s=round(rng.uniform(0.85, 1.35), 2)))
-    json.dump(dict(trees=spots), open(os.path.join(HERE, "placements.json"), "w"), indent=0)
+    json.dump(dict(trees=spots), open(os.path.join(KG.room_dir(R), "trees.json"), "w"), indent=0)
     print("tree spots:", len(spots))
 
 
-# ------------------------------------------------------------------ 12. invisible walls along the edge of the playable area
+# ------------------------------------------------------------------ invisible walls along the edge of the playable area
 def walls():
-    """One closed strip, 24 m over the ground. Hidden in game; its actor blocks Pawn only."""
-    W = [tuple(q) for q in LAY["walls"]]
+    """One closed strip, 24 m over the ground. Hidden in game; the editor script makes it block Pawn only."""
     mb = MB()
     verts, faces = [], []
-    for k, (x, y) in enumerate(W):
+    for (x, y) in WALLS:
         g = g1(x, y)
         verts += [(x, y, g - 3.0), (x, y, g + 24.0)]
-    n = len(W)
+    n = len(WALLS)
     for k in range(n):
         a, b = 2 * k, 2 * ((k + 1) % n)
         faces.append((a, b, b + 1, a + 1))
-    mb.add(verts, faces, [C["water_lt"]] * len(verts), mode="both")
-    export(mb, "SM_Falls_Walls")
+    mb.add(verts, faces, [C["water_lt"]] * len(verts), mode="both")   # hidden, so two-sided is fine here
+    export(mb, "Walls")
 
 
-def main():
-    only = os.environ.get("FALLS_ONLY", "")
-    jobs = [("edge", edge_rocks), ("rocks", cover_rocks), ("trees", big_trees), ("stump", stump), ("bridge", bridge),
-            ("gates", gates), ("falls", falls), ("bushes", bushes), ("backdrop", backdrop), ("walls", walls)]
-    for k, fn in jobs:
-        if not only or k in only.split(","):
+def build(jobs=None):
+    """Runs the jobs in a fixed order (the random sequence depends on it). jobs: None = all."""
+    want = lambda k: jobs is None or k in jobs
+    order = [("edge", edge_rocks), ("rocks", cover_rocks if KG.opt(R, "COVER_ROCKS", []) else None),
+             ("trees", big_trees if KG.opt(R, "BIG_TREES", []) else None),
+             ("extra", (lambda: R.extra_meshes(__import__(__name__))) if hasattr(R, "extra_meshes") else None),
+             ("bridge", bridges if KG.opt(R, "BRIDGES", []) else None), ("gates", gates), ("water", water),
+             ("bushes", bushes), ("backdrop", backdrop), ("walls", walls), ("cliffs", cliffs)]
+    for k, fn in order:
+        if fn and want(k):
             fn()
-    if not only or "cliffs" in only.split(","):
-        loop, skip = cliffs()
-        if os.environ.get("FALLS_TREES"):
-            tree_spots(loop)
-
-
-main()
+    if jobs and "trees_new" in jobs:
+        tree_spots()

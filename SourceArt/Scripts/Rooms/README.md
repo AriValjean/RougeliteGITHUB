@@ -1,0 +1,52 @@
+# Room files (LevelKit)
+
+One room = one Python file here (`<Map>.py`) with only its layout data, plus a folder `<Map>/` with `trees.json`
+(forest tree spots, kept so rebuilds never move trees). The shared code is in `../LevelKit/`.
+Example: `Forest_ClaudeTest2.py`.
+
+## Workflow for a new room or a rebuild
+
+1. Copy an existing room file, rename it to the map name, change `MAP`, `LEVEL`, `PREFIX` and the layout.
+2. `build.py <Map> ground` (Blender's Python): heightmap, ground texture, walls, probes, editor manifest.
+3. `build.py <Map> check`: walk test. Fix the layout until it says PASS.
+4. The user imports the heightmap (Landscape mode, Manage, Import from File; 127 x 127, location 0, 0, 0, scale 100).
+5. `blender ... build.py -- <Map> meshes trees_new` the first time (all meshes + tree spots); later just `meshes`.
+6. In Unreal, with the map open: send `LevelKit/editor_build.py` with STEPS
+   `ground, meshes, walls, trees, actors, symbols, sight, save` (ground only the first time).
+7. Two captures (overview, entrance view), then the level doc, then commit.
+
+Commands are at the top of `LevelKit/build.py`.
+
+## Keys
+
+| Key | Meaning |
+| --- | --- |
+| MAP, LEVEL, PREFIX | Map name, level path, short name for assets (SM_<PREFIX>_*, /Game/Blockout/<PREFIX>) |
+| ARENA | Fighting floor: superellipse `r` (about 30 for 60 m), `power` (2 circle, 4 rounded square), `c` center |
+| RIM | Rise behind the walls: `height` (default 7 m) |
+| floor(x, y) | Rolling main floor height (numpy); keep within about -1..1.3 m |
+| TERRACE, ENTRANCE_RAMP | Raised entrance: center, half size, top; ramp from, to, width |
+| OUTCROPS | Raised areas: center, half size, top, ramps (from top edge to floor) |
+| RAMP_W | Outcrop ramp width (rule: 4 m or more) |
+| STREAMS | Low area: points, bed, half width, steep bank slope, gentle banks `(x, side)`, where it leaves the room |
+| POOLS | Round low pools: center, radius, bed, rim_bed (the stream bed it joins) |
+| POCKETS | Side pockets: center, half size |
+| LANES, LANE_HALF | Exit passages, doorway first and portal spot last; they must end facing +X |
+| PATHS | Worn dirt path polylines with widths |
+| DOORS | entrance/A/B/C: position, yaw (walking direction), style stone, stone_closed, roots |
+| COVER_ROCKS, BIG_TREES | Solid cover: (x, y, height) and (x, y) |
+| BRIDGES | Arched bridges along +Y at x (optional yaw, mid, arch_half) |
+| WATERFALLS | pool index, lip height, dir (0 = cliff on the pool's +Y side) |
+| CLIFFS | Backdrop cliffs: level outside the walls, height range, open circles, stream gorges |
+| TREES, TREE_CLEAR | Forest spot rules; boxes cleared of trees after placement |
+| EXTRA_MESHES, extra_meshes(K) | Room-specific meshes (landmarks), built with the kit helpers |
+| SPAWNS, PLAYER_START, DIRECTOR, PORTALS | Gameplay actors; PORTALS maps exit to the portal actor's object name and label |
+| ACTORS | Optional overrides of actor object names (defaults: PlayerStart_0, BP_RoomDirector_C_0, ...) |
+| PROBES, WALK_TARGETS, SIGHTLINES | Checks: heights to print, places that must be reachable, lines of sight from the start |
+
+## Known limits
+
+- A partial mesh run (some jobs only) uses a different random sequence, so rocks and bushes come out different from
+  a full run. Do full runs before committing.
+- Only the steps actors, symbols, sight and save of `editor_build.py` were tested live on 2026-12-21; ground, meshes,
+  walls and trees use the calls proven on ClaudeTest2 but were not run as part of this script yet.

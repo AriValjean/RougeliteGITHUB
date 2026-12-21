@@ -9,7 +9,7 @@ arched bridge to a side pocket, two raised outcrops, giant stump.
 **Landmark:** a giant hollow stump (about 14 m across, 16 m tall) on the bank at the left wall, roots spilling down to the
 arena edge, a young tree growing out of its broken top.
 **View feature:** a waterfall falling about 22 m from a curved cliff into the pool at the right-hand corner.
-**Generator:** `SourceArt/Scripts/ClaudeTest2/` (kept in the project this time). `layout.py` holds the layout and writes
+**Generator:** the shared LevelKit (`SourceArt/Scripts/LevelKit/`) with the room file `SourceArt/Scripts/Rooms/Forest_ClaudeTest2.py` (layout data and the stump) and `Rooms/Forest_ClaudeTest2/trees.json`. See `SourceArt/Scripts/Rooms/README.md`.
 the heightmap, the ground texture and `layout.json`; `meshes.py` builds every mesh in Blender 5.2 and exports FBX;
 `walkcheck.py` is the walk test. Run commands are at the top of each file.
 **Playtest result:** not played yet.
@@ -74,7 +74,7 @@ Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`
 | Spawn points (12) | Outcrop tops (-18, -23), (20, -23); edges (-26, 9), (-24, -15), (-6, -26), (12, -27), (27, -15), (28, 10), (16, 9); stream (-3, 20.5), (21, 22.5); pocket (18, 35). All face the center |
 | Portal Exit A | BP_BasePortal_ExitA_Far at (55, 8), yaw 90, Portal Index 0 |
 | Portal Exit B | BP_BasePortal_ExitB_Left at (31, -43), yaw 90, Portal Index 1 |
-| Nav mesh bounds | x -47..57, y -50..46, z -6..12 |
+| Nav mesh bounds | x -47.0..59.2, y -47.9..45.5, z -6..12 (computed by the LevelKit from the walls) |
 | Lighting | Template sky, sun, fog, clouds and sky sphere in the Lighting folder |
 
 ## Comparison with the rules (Docs/LevelDesignDecisions.md)

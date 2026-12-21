@@ -10,7 +10,7 @@ off and washed into the arena with crates and a torn sail; that pile is cover.
 **View feature:** a cove between two sandstone headlands, open sea to the horizon, islands and sea stacks.
 **Preview:** the approved 3D concept is the artifact "Forest room: The Wreck Cove" (https://claude.ai/artifact/QxhehRHLd1cfAz9a7ioVyn).
 Its pictures load; its 3D view does not yet (the model file was too large to upload).
-**Playtest result:** not played yet.
+**Playtest result:** playtested by the user on 2026-12-21; every open point found was fixed by hand in the editor.
 
 ## Ground (Landscape)
 
@@ -106,9 +106,5 @@ Imported meshes in `/Game/Blockout/Beach/` (source files in `SourceArt/Meshes/Be
 
 ## Open points
 
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
-- Nav mesh bounds cover the floor and both passages; not yet tested with enemies on the ridge, bluff and in the channel.
-- Main chest spots, health shard spots and secret spots are not placed yet; the side pocket is empty.
-- The sea view only works while the beach wall stays invisible; the camera can pass through it.
-- Trees are separate actors; turn them into foliage in the art pass.
-- Not yet played with any class.
+- None from the blockout: playtested and fixed by the user on 2026-12-21.
+- Later build steps, not part of the blockout: main chest, health shard and secret spots; trees into foliage in the art pass.

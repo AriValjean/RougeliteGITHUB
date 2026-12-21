@@ -53,7 +53,7 @@ PATHS = [   # worn dirt path: entrance to a fork, then to each exit, plus a fain
 ]
 DOORS = {"entrance": ((-46.0, 0.0), 0.0), "A": ((30.5, 2.0), 0.0), "B": ((4.0, -30.0), 90.0)}
 COVER_ROCKS = [(-13.0, 9.0, 3.2), (23.0, 9.0, 3.4), (25.0, -8.0, 3.0)]      # x, y, height
-BIG_TREES = [(-27.0, -11.0), (-11.0, 13.0), (11.0, -8.0)]
+BIG_TREES = [(-20.0, -6.0), (-11.0, 13.0), (11.0, -8.0)]   # first one kept off the entrance-to-left-exit sightline
 SPAWNS = [(-18, -23), (20, -23), (-26, 9), (-24, -15), (-6, -26), (12, -27), (27, -15),
           (28, 10), (16, 9), (-3, 20.5), (21, 22.5), (18, 35)]
 

@@ -1,113 +1,114 @@
 # Forest_ClaudeTest2
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2`
-**Status:** test 3 (60 m baseline, three height levels, sculpted Landscape). Built on 2026-12-17/18 from the Basic
-template, no World Partition. Landscape committed in `1b909412`, blockout shapes in `19eb7a35`.
-**Type:** wide clearing split by a shallow stream, with a waterfall, an arched bridge and a side pocket.
-**View feature and landmark:** waterfall from a 22 m cliff into a pool; giant stump at the far edge.
-**Playtest result:** "looks like a good draft" (first look in the editor, not yet played with all four classes).
+**Status:** blockout, rebuilt on 2026-12-21 at the same level of detail as the Lake, the Mill and the Beach ("The Stump
+Falls"). No preview artifact: the user asked to build it straight in Unreal. The old primitive build (test 3, 2026-12-17/18)
+is kept in Git before commit `2f388216`.
+**Type:** combat room, wide clearing split by a shallow stream. The theme of test 3 is kept: stream, waterfall into a pool,
+arched bridge to a side pocket, two raised outcrops, giant stump.
+**Landmark:** a giant hollow stump (about 14 m across, 16 m tall) on the bank at the left wall, roots spilling down to the
+arena edge, a young tree growing out of its broken top.
+**View feature:** a waterfall falling about 22 m from a curved cliff into the pool at the right-hand corner.
+**Generator:** `SourceArt/Scripts/ClaudeTest2/` (kept in the project this time). `layout.py` holds the layout and writes
+the heightmap, the ground texture and `layout.json`; `meshes.py` builds every mesh in Blender 5.2 and exports FBX;
+`walkcheck.py` is the walk test. Run commands are at the top of each file.
+**Playtest result:** not played yet.
 
 ## Ground (Landscape)
 
 | Setting | Value |
 | --- | --- |
 | Heightmap | `SourceArt/Heightmaps/Forest_ClaudeTest2.png`, 16-bit grayscale, 127 x 127 |
-| Size | 127 x 127 vertices (Epic recommended size), 1 component, 2x2 sections of 63x63 quads |
+| Size | 127 x 127 vertices, 1 component, 2x2 sections of 63x63 quads |
 | Import values | Location 0, 0, 0 (center of the landscape); Rotation 0, 0, 0; Scale 100, 100, 100 |
-| Extent | 126 x 126 m, from -63 to +63 m on X and Y, 1 vertex per meter |
-| Height encoding | 32768 = 0 m; 128 units = 1 m (Z scale 100) |
-| Generator | Python script (kept outside the project); every height below comes from it and was checked with traces after import (11 points, all within 0.4 cm) |
+| Height encoding | 32768 = 0 m; 128 units = 1 m |
+| Check | 11 traces after import, all within 1 cm of the generator |
+| Material | `M_Blockout_FallsGround` (copy of the Beach one) with `/Game/Blockout/Falls/T_Falls_Ground`: grass bands, worn dirt path, flagstones on the terrace, pebbles in the stream bed, rock on steep ground, small flowers. A stand-in until real ground painting in the art pass |
 
-## Height levels
+## Layout
 
-| Level | Height | Where |
+The player enters from -X. The stream crosses the right (+Y) part of the clearing from the pool to the far right corner;
+the side pocket lies beyond it. The left wall holds the two outcrops with the stump between them.
+
+| Area | Height | Where |
 | --- | --- | --- |
-| Low | Stream bed and pool at -3.6 m (2.8 to 3.8 m below the banks) | Stream from the pool at (-12, 38) through (-6, 21), (4, 19), (14, 20), (24, 22), leaving the room at about (30, 25). Bed 6 m wide |
-| Main floor | Rolls between -0.9 and +1.3 m, steepest spot 11.7 degrees | Most of the 60 m circle; tilts up gently toward the stump side (-Y) |
-| Raised | Outcrop A +3.6 m (2.4 to 3.5 m above its surroundings), Outcrop B +3.4 m (2.5 to 3.4 m above) | A: top x -20..-10, y -21..-13. B: top x 12..22, y -21..-13. Each top 10 x 8 m |
-| Entrance terrace | +3.0 m | x -45..-31, y -6..6 (14 x 12 m) |
-| Behind the walls | Rises to +6 m over 8 m | Outside the playable area, under the cliffs |
+| Main floor | -0.9 to +1.3 m, rolling, higher toward the left wall | Rounded square about 62 m across (superellipse, "radius" 31 m) |
+| Entrance terrace | +3.0 m | x -46..-30, y -6..6. Ramp 8 m wide down to x -21, 18 degrees |
+| Outcrop A (raised) | +3.8 m, about 3 m above the floor | x -23..-13, y -28..-18, merged into the left wall. Ramps 7 m wide: east to x -5 (22 degrees), north to y -9 (21 degrees) |
+| Outcrop B (raised) | +3.6 m, about 3 m above the floor | x 15..25, y -28..-18, merged into the left wall. Ramps 7 m wide: west to x 7 (20 degrees), north to y -10 (21 degrees) |
+| Stream (low) | Bed -3.3 m, 6 m wide, 3 to 3.6 m below the banks | From the pool (-12, 38) through (-3, 21.5), (4, 20), (14, 21), (24, 23) and out of the room past (32, 26). Steep rock banks except three gentle banks (18 degrees, about 8 m long): arena side at x -3 and x 20, pocket side at x 20 (a ford) |
+| Pool (low) | Bed -3.5 m, radius 6.5 m | (-12, 38), under the waterfall |
+| Side pocket | About -0.6 m | x -4..30, y 25..41, across the stream. Reached by the bridge or the ford. Planned spot for a cursed chest or secret |
+| Worn path | Dirt | Terrace ramp to a fork at (2, -2), then to each exit; a faint branch to the bridge |
+| Exit A, far side | Doorway about 0 m | (30.5, 2). Passage goes forward, bends right, then forward; ends at (55, 8) |
+| Exit B, left side | Doorway +0.4 m | (4, -30), between the stump and outcrop B. Passage goes left, then bends forward; ends at (31, -43) |
+| Behind the walls | Rim rises about 7 m over 5 m | All around, covered by rock faces, then trees and cliffs |
 
-## Connections (ramps and slopes)
-
-| Connection | Width | Slope |
-| --- | --- | --- |
-| Outcrop A east ramp (x -10 to -2) | 6 m | about 23 degrees |
-| Outcrop A north ramp (y -13 to -4) | 6 m | about 24 degrees |
-| Outcrop B west ramp (x 12 to 4) | 6 m | about 22 degrees |
-| Outcrop B north ramp (y -13 to -5) | 6 m | about 20 degrees |
-| Entrance ramp (x -31 to -22) | 8 m | about 22 degrees |
-| Stream, gentle bank at x -4 (arena side) | 8 m | about 18 degrees |
-| Stream, gentle bank at x 20 (arena side) | 8 m | about 17 degrees |
-| Stream, gentle bank at x 18 (pocket side) | 8 m | about 14 degrees |
-| Bridge (arena to side pocket) | 6 m walkway | 15 degrees (south ramp), 24 degrees (north ramp) |
+Exits are 41 m apart on different sides and both passages leave facing +X (exit rule of 2026-12-18 is now met).
 
 ## Shapes placed on the Landscape
 
+Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`), all placed at 0, 0, 0 with
+`M_Blockout_VertexColor`. Solid meshes use complex collision as simple.
+
 | Part | Details |
 | --- | --- |
-| Rock faces | Dark boxes on every height step of 1 m or more: outcrop sides, ramp side walls, terrace front, steep stream banks, pool edge, ends of the gentle banks. Folders Blockout/Outcrops, Blockout/Entrance, Blockout/Stream |
-| Bridge | Arched: solid ramps 9 m long at each end, flat top 11 m long at +3.0 m (y 14 to 25), centered on x 8 m. Walkway 6 m between railings 1 m tall (8 m wide in total). Underside 6.0 m above the stream bed (checked with a trace) |
-| Side pocket | About 23 x 14 m across the stream (x -4..30, y 24..41), near 0 m. Reached by the bridge or by the gentle bank from the stream |
-| Water | Blue planes 0.1 m above the stream bed and in the pool (-3.5 m). They still have collision (see open points) |
-| Waterfall | Blue plane 6 m wide from +22 m down to the pool, in front of the north cliff at y 44.6 m |
-| Cliffs | 12 boxes on the +6 m ground behind the walls, tops at +18 to +30 m above the main floor (12 to 24 m above their base). Open sky above. Folder Blockout/Cliffs |
-| Giant stump | Cylinder 8 m across, top 6 m above the arena-side ground, at (3, -31), built into the edge |
-| Entrance | Doorway 6 x 5 m at x -45 m on the terrace (closed panel), rock masses flanking the terrace and behind the door |
-| Exits | Two lanes 7 m wide at y -7 and +7 m, from x 34 to 47 m, with a cliff divider and outer walls. Doorways 6 x 5 m at x 47 m. Portals at (44, -7) Index 0 and (44, 7) Index 1, on the ground, yaw 90 (height and rotation fixed 2026-12-18) |
-| Invisible walls | 82 BlockingVolumes, 13 m tall, along the edge of the playable area (including across the stream outflow and the lane ends). Block Pawn only; ignore Camera, Visibility and projectiles. Folder Gameplay/InvisibleWalls |
-| Materials | `/Game/Blockout/Materials/`: MI_Blockout_Rock, _Cliff, _Water, _Bridge, _Stump (children of BasicShapeMaterial) |
+| Rock faces | SM_Falls_Edge: a rocky skin with ledges over every slope steeper than 36 degrees (outcrop and terrace sides, ramp side walls, steep stream banks, the rim), plus 140 loose boulders just outside the floor. Solid. Folder Blockout/Rock |
+| Stump | SM_Falls_Stump: bark ridges and moss, broken jagged top with a hollow, nine roots that stop at the invisible wall, hanging moss, young tree on top. Folder Blockout/Landmark |
+| Waterfall | SM_Falls_FallsCliff (curved cliff with a notch, wet streak, solid) and SM_Falls_Water (falling curtain, foam, stream and pool surface 0.3 m over the bed, no collision). Folder Blockout/Waterfall |
+| Bridge | SM_Falls_Bridge: arched stone bridge at x 8, y 7..35. Walkway 6 m between parapets 1 m wide, posts every 3 m. Deck +3.3 m (crown +3.5), ramps 17 and 24 degrees. Underside 6.0 m or more above the stream bed. Solid. Folder Blockout/Bridge |
+| Doorways | SM_Falls_Gates, openings 6 x 5 m: stone arch with a closed plank door (entrance), stone arch (exit A), two twisted roots of the stump forming an arch (exit B). Solid. Folder Blockout/Exits |
+| Cover | SM_Falls_Rocks: 3 rock groups 3.0 to 3.4 m tall at (-13, 9), (23, 9), (25, -8). SM_Falls_TreeTrunks (solid) and SM_Falls_TreeCrowns (no collision, from 6.6 m up): 3 big trees at (-20, -6), (-11, 13), (11, -8). Folder Blockout/Cover |
+| Forest | 223 trees (SM_Lake_Tree_A, _B, _Pine, _Slim) between the rim and the cliffs; 7 near the terrace corners were removed for the entrance view. SM_Falls_Bushes (no collision) along the wall. Folder Blockout/Trees |
+| Cliffs | SM_Falls_Cliffs: soft strata 14 to 26 m above the floor, open behind the stump and where the stream leaves. No collision. Folder Blockout/Cliffs |
+| Backdrop | SM_Falls_Backdrop (forested hills 140 to 430 m out, 14 snowy mountains 560 to 720 m out) and SM_Falls_FarPines. No collision, no shadows. Folder Blockout/Backdrop |
+| Exit symbols | Cyan cubes (MI_Blockout_Interact) 7 m over each exit doorway, stand-ins for the floating symbols. Folder Blockout/ExitSymbols |
+| Invisible walls | SM_Falls_Walls: one strip along the edge of the playable area (59 corners), 24 m tall. Hidden (Visible off, Hidden in Game). Collision Custom: blocks Pawn only, ignores Camera, Visibility, EnemyAttack and the rest. Folder Gameplay/InvisibleWalls |
 
 ## Gameplay actors
 
 | Actor | Details |
 | --- | --- |
-| Spawn points (12) | (-18, 9), (-24, -9), (-5, -26), (11, -27), (25, -11), (28, 2), (27, 11) on the main floor; (-15, -17) and (17, -17) on the outcrop tops; (-3, 20.4) and (22, 21.6) in the stream bed; (18, 35) in the side pocket. Outcrop and stream points use Scatter Radius 1.5 m. All face the center |
-| Room director | (0, -5) |
-| Player start | (-40, 0) on the terrace, facing +X |
-| Nav mesh bounds | x -46..48 m, y -36..45 m, z -6..12 m |
-| Test enemies | 6 BP_EnemyBase in folder Test_NavCheck_DELETE (stream, pool, both outcrops, pocket, exit area). Remove after the nav test |
+| Player start | (-32.5, 0) near the front of the terrace, facing +X (moved forward so the waterfall and the left exit are in view) |
+| Room director | (-41, -4) on the terrace |
+| Spawn points (12) | Outcrop tops (-18, -23), (20, -23); edges (-26, 9), (-24, -15), (-6, -26), (12, -27), (27, -15), (28, 10), (16, 9); stream (-3, 20.5), (21, 22.5); pocket (18, 35). All face the center |
+| Portal Exit A | BP_BasePortal_ExitA_Far at (55, 8), yaw 90, Portal Index 0 |
+| Portal Exit B | BP_BasePortal_ExitB_Left at (31, -43), yaw 90, Portal Index 1 |
+| Nav mesh bounds | x -47..57, y -50..46, z -6..12 |
+| Lighting | Template sky, sun, fog, clouds and sky sphere in the Lighting folder |
 
-## Comparison with the rules (Docs/LevelDesignDecisions.md, section 3)
+## Comparison with the rules (Docs/LevelDesignDecisions.md)
 
 | Rule | This map |
 | --- | --- |
-| Fighting floor about 60 m across | 60 m circle, plus the side pocket and stream to about 70 m on Y |
-| Main floor rolls and tilts up to about 15 degrees | Up to 11.7 degrees, height range 2.2 m |
-| Three height levels: low 2 to 4 m down, raised 2 to 4 m up | Stream 2.8 to 3.8 m down; outcrops 2.4 to 3.5 m up |
-| Ramps at least 4 m wide, no steeper than about 30 degrees | 6 to 8 m wide, 14 to 24 degrees |
-| Every level has at least two ways in and out | Each outcrop 2 ramps; stream 3 gentle banks; pocket by bridge and bank |
-| Rock face on every height step of 1 m or more | Placed; 6 steep spots remain uncovered, all behind the invisible walls |
-| Bridge at least 6 m wide, railings, never the only route, 6 m above the floor it crosses | 6 m walkway, 1 m railings, second route by the bank, 6.0 m clearance |
-| Waterfall falls from high ground into the low area | From a 22 m cliff into the pool that feeds the stream |
-| Cliffs 15 to 30 m tall beyond the room edge, open sky | Tops +18 to +30 m above the floor, no overhangs |
-| Invisible walls at the edge; no drop over 4 m inside | Walls on the whole edge; deepest drop inside is 3.8 m (into the stream) |
-| 10 to 14 spawn points, spread, some on raised areas | 12, on every side, 2 on outcrops, 2 in the stream, 1 in the pocket |
-| Entrance overlooks the arena; two exits; enter and leave facing +X | Terrace at +3 m; exits at +X |
-| Nothing overhead below 6 m | Only the bridge passes overhead, at 6.0 m |
-| No World Partition; lighting grouped | No World Partition; template lighting kept together |
+| Arena about 60 m across | About 62 m; 62 x 72 m with the pocket and pool |
+| Three height levels: low 2 to 4 m below, raised 2 to 4 m above | Stream 3 to 3.6 m below; outcrops about 3 m above |
+| Ramps at least 4 m wide, about 30 degrees at most; two ways onto every level | 7 to 8 m wide, 17 to 24 degrees; each outcrop 2 ramps; stream 3 gentle banks; pocket by bridge and ford |
+| Drops inside the floor 4 m at most | Largest step inside the walls 3.3 m (walk test) |
+| Rock face on every step of 1 m or more | Rock skin on every slope over 36 degrees |
+| Every level reached on foot, no jumping | Walk test from the player start on a 0.5 m grid (30 degrees max): both outcrop tops, stream, pool, pocket, both exits and both portals reached; 98.7% of the playable area |
+| Exits on different sides; passages bend to the same direction | Far and left, 41 m apart; both passages leave facing +X |
+| From the entrance: arena, landmark, every exit | Traces from the player start: both exits, the stump and both outcrop tops clear; viewport check from the start shows the bridge, the stream and both exits |
+| Bridge at least 6 m wide, railings, 6 m clearance, never the only route | 6 m walkway, parapets, 6.0 m over the bed, ford as second route |
+| Solid objects at least 2.5 m tall, 4 m apart and from walls | Rocks 3.0 to 3.4 m, trunks 10 m; spacing kept in the layout (not yet checked with the real camera) |
+| Nothing overhead below 6 m | Tree crowns from 6.6 m, bridge 6.0 m over the bed |
+| Water walkable or blocked | Stream and pool 0.3 m deep, walkable, no water collision |
+| Red only for enemies; cyan for exits | No red in the scenery; cyan only on the exit symbols |
+| No World Partition; lighting grouped | Yes |
 
 ## Guesses
 
-- Stream path, outcrop positions, cliff heights and positions, rim height (+6 m).
-- Bridge length (29 m) follows from the 6 m clearance rule; it is a large object near the arena center.
-- Spawn point positions; the room director position.
-- Doorway size 6 x 5 m (still the standard from the first test).
+- Stump size and place, waterfall height, cliff heights, rim height (+7 m).
+- Cover rock and big tree positions (the first tree moved to (-20, -6) to clear the view to exit B).
+- Spawn point positions; player start moved forward to (-32.5, 0).
 
 ## Open points
 
-Unfinished as of 2026-12-18 (nav mesh and per-level work put on hold by choice):
-
-- **Exits break the exit rule of 2026-12-18.** Both exits are on the far side (+X), 14 m apart at the same height.
-  The new rule wants different sides (far, left or right), or the same side only when about 30 m apart or at clearly
-  different heights. Move one exit to the left or right side if this map is kept.
-- **Test enemies still in the map.** 6 BP_EnemyBase in the Outliner folder Test_NavCheck_DELETE (committed with the
-  map). Use them for the nav test, then delete the folder before the map is used for anything else.
-- **Nav mesh not built.** The editor did not build navigation automatically. Run Build > Build Paths, then press P to
-  check that green covers every level. Then run Play with the test enemies and check they reach the player.
-- **Water collision.** The water planes still block traces and movement at 0.1 m above the bed. Fix by hand:
-  select the BO_Water actors, Details > Collision > Collision Presets = NoCollision.
-- Rock faces are rough boxes; some stick up 0.3 m as curbs along ramps.
-- Not yet tested in play: camera near cliffs and walls, enemy pathing, all four classes.
-- No chests, health shards or secrets yet (later build steps).
-- No DT_RoomsCPP row, so no waves when pressing Play.
+- Nav mesh not built yet: run Build > Build Paths, then press P and check green on both outcrops, the stream, the pool,
+  the pocket, the bridge and both passages.
+- Not played yet with any class: camera near the cliffs, the stump roots and the bridge parapets.
+- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- From the player start one big tree trunk hides the top of outcrop B for a moment; the waterfall is seen from the
+  terrace front, not from the start.
+- Chests, health shards and secret spots are later build steps; the side pocket is empty.
+- Trees are separate actors; turn them into foliage in the art pass.

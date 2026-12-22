@@ -274,6 +274,12 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
   per room in `SourceArt/Scripts/Rooms/<Map>.py` (read `Rooms/README.md` first), `build.py` for ground, checks and
   meshes, and `editor_build.py` (sent to the MCP ProgrammaticToolset) for the Unreal side. Don't write a separate
   generator per room: extend the kit (new stage palettes, door or landmark styles) and keep ClaudeTest2 reproducing.
+- Dirt paths are desire lines, never a simple cross (user rule, 2026-12-21): they bend around cover, height and water,
+  split in staggered Y-forks (25 to 60 degrees, at most three arms, never one junction for every exit, never a T), vary
+  in width (wider near the entrance, narrower toward exits, faint trails to viewpoints), and leave the arena center as
+  grass rather than cutting it into quadrants. `build.py <Map> check` runs a PATH CHECK (no straight run over 12 m inside
+  the arena, junction shapes, no crossings): fix the PATHS until it passes. Existing rooms with a cross (e.g.
+  ClaudeTest2) fail it and get new paths when they are next touched.
 - Every room map has a description in `Docs/Levels/<MapName>.md` (index: `Docs/Levels/README.md`). Read it before
   changing a room; update it (layout, rules comparison, guesses, playtest notes) and commit it with the map.
 

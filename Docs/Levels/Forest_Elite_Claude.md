@@ -47,7 +47,12 @@ playable area reachable from the player start with a 30 degree limit; all exits,
 | B, left | (2, -30.5), between the two mounds | Root arch | BP_BasePortal_ExitB_Left at (31, -43), Portal Index 1 |
 | C, right | (-2, 30.5), past the bog | Root arch | BP_BasePortal_ExitC_Right at (31, 43), Portal Index 2 |
 
-**Paths:** a worn dirt path runs from the entrance to a fork in the middle of the arena, then to each exit.
+**Paths (redone 2026-12-21, after the user rejected a straight cross through the middle):** desire lines that pass
+the kit's path check. The main trail drifts across the entrance ramp, swings round the rock, threads between the indigo
+giant and the elite, and wanders past the rust giant to exit A, narrowing from 2 m to 1.3 m. Exit C forks off early at
+(-15, 1) and curls round the west rim of the bog; exit B forks 13 m later at (-3, -4) and weaves between the rock and the
+two mound ramps. A faint trail forks at (12, -3.6) up mound A's north ramp, the view of the Mother Cap. Longest straight
+stretch inside the arena: 11.2 m; all three junctions are Y-forks of 39 to 57 degrees.
 
 **Cover (solid):** three giant mushrooms on the floor, with solid stems and no collision on the caps: violet at (-11, 10), 8 m;
 indigo at (7, -9), 7.5 m; rust at (22, 6), 8.6 m. Caps are 4.2 to 5 m across, and their lowest edge is above 7 m. Three

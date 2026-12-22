@@ -55,11 +55,17 @@ LANES = {   # doorway first, portal last; all end facing +X
     "C": [(-2.0, 30.5), (-2.0, 37.0), (4.0, 43.0), (31.0, 43.0)],
 }
 LANE_HALF = 3.5
-PATHS = [   # worn dirt path: entrance to a fork in the middle, then to each exit
-    ([(-31, 0), (-21, 0), (-9, 0), (0, 0)], 1.7),
-    ([(0, 0), (12, -2), (24, -3.5), (30.5, -4), (37, -4), (43, 2), (56, 2)], 1.5),
-    ([(0, 0), (1, -14), (2, -24), (2, -37), (8, -43), (31, -43)], 1.5),
-    ([(0, 0), (-3, 12), (-2, 24), (-2, 37), (4, 43), (31, 43)], 1.5),
+PATHS = [   # desire lines (kit path check): staggered Y-forks, bends around cover and height, open grass center
+    # main trail to exit A: off the ramp, around the rock, between the indigo giant and the elite, past the rust giant
+    ([(-31, -0.5), (-26, 1.3), (-21, -0.4), (-15, 1), (-10, -0.5), (-6, -1), (-3, -4), (1, -6.5), (4.5, -4.5), (8, -4.8), (12, -3.6),
+      (15, -1), (17.5, -0.5), (22, -0.8), (26, -4.2), (30.5, -4),
+      (37, -4), (43, 2), (56, 2)], 2.0, 1.3),
+    # exit C: early fork to the right, curling round the west rim of the bog
+    ([(-15, 1), (-9, 4), (-5, 10), (-6.5, 16), (-5, 20.5), (-6, 24.5), (-3.5, 28), (-2, 30.5), (-2, 37), (4, 43), (31, 43)], 1.5, 1.1),
+    # exit B: later fork to the left, weaving between the rock and the two mound ramps
+    ([(-3, -4), (-1.5, -9.5), (1.5, -15), (-0.5, -20), (1, -25.5), (2, -30.5), (2, -37), (8, -43), (31, -43)], 1.5, 1.1),
+    # faint trail up mound A's north ramp (the view of the Mother Cap)
+    ([(12, -3.6), (15.5, -4.5), (17.5, -8), (16, -12), (17.5, -16), (17, -18.5)], 0.9, 0.5),
 ]
 
 # ---------------------------------------------------------------- meshes
@@ -150,7 +156,7 @@ def extra_meshes(K):
             shroom(mb, mb, x + dx, y + dy, h, h * rng.uniform(0.35, 0.6), kind or rng.choice(caps),
                    z0=None if z0 is None else z0 + rng.uniform(-0.1, 0.1), lean=h * 0.25)
 
-    paths = [p for p, _ in PATHS]
+    paths = [e[0] for e in PATHS]
     dps = [d["p"] for d in K.doors().values()]
     lanes = list(LANES.values())
 

@@ -245,8 +245,13 @@ class Ground:
         col = mix("pebble", low * smoothstep(0.35, 0.6, nz2))
         col = mix("wet", low * smoothstep(0.6, 0.35, nz2) * 0.7)
         # worn dirt paths with soft, wobbly edges
-        for pts, w in opt(cfg, "PATHS", []):
-            d = polyline_query(X, Y, catmull(pts, 1.5))[0]
+        for entry in opt(cfg, "PATHS", []):          # (points, width) or (points, width at start, width at end)
+            pts, w = entry[0], entry[1]
+            w_end = entry[2] if len(entry) > 2 else w
+            P = catmull(pts, 1.5)
+            d, _, _, _, s_at = polyline_query(X, Y, P)
+            L = float(np.sum(np.hypot(*np.diff(P, axis=0).T)))
+            w = w + (w_end - w) * np.clip(s_at / max(L, 1e-6), 0.0, 1.0)
             wob = w * (0.8 + 0.5 * nz2)
             col = mix("dirt", smoothstep(wob + 0.6, wob - 0.3, d) * 0.92)
             col = mix("dirt_dk", smoothstep(wob * 0.45, 0.0, d) * 0.35 * smoothstep(0.4, 0.7, nz))

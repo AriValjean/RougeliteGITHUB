@@ -8,7 +8,8 @@ Example: `Forest_ClaudeTest2.py`.
 
 1. Copy an existing room file, rename it to the map name, change `MAP`, `LEVEL`, `PREFIX` and the layout.
 2. `build.py <Map> ground` (Blender's Python): heightmap, ground texture, walls, probes, editor manifest.
-3. `build.py <Map> check`: walk test. Fix the layout until it says PASS.
+3. `build.py <Map> check`: walk test and path check. Fix the layout until both say PASS (the path check names every
+   straight run and bad junction with its position).
 4. The user imports the heightmap (Landscape mode, Manage, Import from File; 127 x 127, location 0, 0, 0, scale 100).
 5. `blender ... build.py -- <Map> meshes trees_new` the first time (all meshes + tree spots); later just `meshes`.
 6. In Unreal, with the map open: send `LevelKit/editor_build.py` with STEPS
@@ -32,7 +33,7 @@ Commands are at the top of `LevelKit/build.py`.
 | POOLS | Round low pools: center, radius, bed, rim_bed (the stream bed it joins) |
 | POCKETS | Side pockets: center, half size |
 | LANES, LANE_HALF | Exit passages, doorway first and portal spot last; they must end facing +X |
-| PATHS | Worn dirt path polylines with widths |
+| PATHS | Worn dirt paths: `(points, width)` or `(points, width at start, width at end)`. Desire lines, never a cross: staggered Y-forks (a branch starts on another path's points), bends around cover and height, open grass center. Must pass the PATH CHECK |
 | DOORS | entrance/A/B/C: position, yaw (walking direction), style stone, stone_closed, roots |
 | COVER_ROCKS, BIG_TREES | Solid cover: (x, y, height) and (x, y) |
 | BRIDGES | Arched bridges along +Y at x (optional yaw, mid, arch_half) |

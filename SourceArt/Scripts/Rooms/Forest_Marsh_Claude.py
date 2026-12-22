@@ -103,10 +103,19 @@ SNAGS = [   # the drowned grove: x, y, height, lean (m at the top), twin trunk
     (-1.5, -15.5, 14.5, 0.9, True), (2.0, 16.5, 16.0, 1.3, False), (21.5, 1.0, 15.0, 0.6, True)]
 CLIFFS = dict(level=9.5, height=(14.0, 24.0), open=[(50.0, 15.0, 24.0)], gorges=[(0, 28.0, 8.0)])
 TREES = dict(count=160, avoid=[(48.0, 15.0, 20.0)], pool_clear=0.0)
-TREE_CLEAR = [(-38.0, -24.0, -22.0, -5.0), (-38.0, -24.0, 5.0, 22.0)]   # entrance view (x0, x1, y0, y1)
+TREE_CLEAR = [(-38.0, -24.0, -22.0, -5.0), (-38.0, -24.0, 5.0, 22.0),   # entrance view (x0, x1, y0, y1)
+              (27.0, 47.0, 2.0, 23.0)]                                   # the view over the lake to the willow
 EXTRA_MESHES = [("Snags", True, "Blockout/Cover"), ("SnagCrowns", False, "Blockout/Cover"),
                 ("Willow", False, "Blockout/Landmark"), ("MarshForest", False, "Blockout/Trees"),
                 ("MarshPlants", False, "Blockout/Plants"), ("Puddles", False, "Blockout/Water")]
+
+
+def _willow_view(x, y, gap=9.0):
+    """True inside the corridor from the entrance to the willow, kept clear of trunks beyond the walls."""
+    return x > 24 and _seg_dist((x, y), [PLAYER_START_XY, WILLOW]) < gap
+
+
+PLAYER_START_XY = (-32.5, 0.0)
 
 
 def _seg_dist(p, pts):
@@ -137,7 +146,7 @@ def extra_meshes(K):
         c = mixc(c, P["lichen"], sm(0.25, 0.75, n3(seed + s * 2.5, t * 0.35, 3.1)) * 0.7 * sm(9.0, 2.0, t))
         return mixc(c, P["stain"], sm(max(WZ, z0) + 0.9, max(WZ, z0) + 0.2, zz) * 0.8)
 
-    def snag(trunks, crowns, x, y, h, lean, twin, r0=0.62, leaves=True):
+    def snag(trunks, crowns, x, y, h, lean, twin, r0=0.62, leaves=1.0):
         """Tall bare trunk, flared foot, roots into the mud, thin branches and sparse spring leaves above 8 m."""
         z0 = min(g1(x + dx, y + dy) for dx in (-1, 1) for dy in (-1, 1)) - 0.5
         la = rng.uniform(0, 6.283)
@@ -163,13 +172,16 @@ def extra_meshes(K):
                 ex, ey, ez = bx + math.cos(ba) * bl, by + math.sin(ba) * bl, bz + bl * rng.uniform(0.5, 1.0)
                 crowns.tube([(bx, by, bz), ((bx + ex) / 2, (by + ey) / 2, (bz + ez) / 2 + 0.2), (ex, ey, ez)],
                             [r * 0.3, r * 0.18, 0.05], lambda t, s: P["bark"], sides=5)
-                if leaves:
-                    for q in range(rng.randint(1, 2)):
-                        crowns.blob((ex + rng.uniform(-0.5, 0.5), ey + rng.uniform(-0.5, 0.5), ez + rng.uniform(-0.2, 0.5)),
-                                    rng.uniform(0.9, 1.6), mixc(P["leaf_lt"], P["leaf"], rng.random() * 0.5), P["leaf_dk"],
-                                    sub=1, squash=0.7, seed=ex + q)
-            if leaves:
-                crowns.blob((tx, ty, tz + 0.3), rng.uniform(1.0, 1.5), P["leaf_lt"], P["leaf_dk"], sub=1, squash=0.75, seed=tx)
+                if rng.random() < leaves:                         # leaves: share of branch tips with a spring tuft
+                    sz = rng.uniform(0.9, 1.6) * (0.55 if leaves < 0.6 else 1.0)
+                    crowns.blob((ex + rng.uniform(-0.3, 0.3), ey + rng.uniform(-0.3, 0.3), ez + rng.uniform(-0.1, 0.4)),
+                                sz, mixc(P["leaf_lt"], P["leaf"], rng.random() * 0.5), P["leaf_dk"], sub=1, squash=0.7, seed=ex)
+                for q in range(2):                                # bare twigs
+                    ta = ba + rng.uniform(-0.9, 0.9); tl = bl * 0.45
+                    crowns.tube([(ex, ey, ez), (ex + math.cos(ta) * tl, ey + math.sin(ta) * tl, ez + tl * rng.uniform(0.3, 0.8))],
+                                [0.05, 0.02], lambda t, s: P["bark"], sides=4, cap=False)
+            if rng.random() < leaves:
+                crowns.blob((tx, ty, tz + 0.3), rng.uniform(0.7, 1.2), P["leaf_lt"], P["leaf_dk"], sub=1, squash=0.75, seed=tx)
         for k in range(5):                                        # roots: soft, so they never trip the player
             a = k * 1.2566 + rng.uniform(-0.3, 0.3)
             p0 = (x + math.cos(a) * r0 * 0.8, y + math.sin(a) * r0 * 0.8, z0 + 1.2)
@@ -182,7 +194,7 @@ def extra_meshes(K):
     # ---- the drowned grove inside the arena: solid trunks, soft roots and crowns
     tr, cr = K.MB(), K.MB()
     for x, y, h, lean, twin in SNAGS:
-        snag(tr, cr, x, y, h, lean, twin)
+        snag(tr, cr, x, y, h, lean, twin, leaves=0.35)
     K.export(tr, "Snags")
     K.export(cr, "SnagCrowns", smooth=True)
 
@@ -262,11 +274,11 @@ def extra_meshes(K):
     tpath = os.path.join(K.KG.room_dir(K.R), "trees.json")
     trees = json.load(open(tpath))["trees"] if os.path.exists(tpath) else []
     spots, tries = [], 0
-    while len(spots) < 60 and tries < 30000:
+    while len(spots) < 50 and tries < 30000:
         tries += 1
         x, y = rng.uniform(-62, 62), rng.uniform(-62, 62)
         sd = sdp1(x, y)
-        if not (2.0 < sd < 14.0) or math.dist((x, y), WILLOW) < 11:
+        if not (2.0 < sd < 14.0) or math.dist((x, y), WILLOW) < 13 or _willow_view(x, y):
             continue
         if min(math.dist((x, y), d) for d in dps) < 7 or any(_seg_dist((x, y), ln) < 6 for ln in lanes):
             continue
@@ -274,7 +286,7 @@ def extra_meshes(K):
             continue
         spots.append((x, y))
         snag(fm, fm, x, y, rng.uniform(15, 23), rng.uniform(0.3, 1.8), rng.random() < 0.2,
-             r0=rng.uniform(0.4, 0.6), leaves=rng.random() < 0.8)
+             r0=rng.uniform(0.4, 0.6), leaves=rng.uniform(0.4, 0.8))
     print("ring trunks:", len(spots))
     K.export(fm, "MarshForest", smooth=True)
 
@@ -293,7 +305,7 @@ def extra_meshes(K):
                 mb.blob((bx + lx * 0.85, by + ly * 0.85, z + hb * 0.85), 0.07, P["cattail"], P["cattail"], sub=0, squash=3.0)
 
     nreed = ntus = nlily = nflow = 0
-    lin = np.arange(-60.0, 60.01, 1.6)
+    lin = np.arange(-60.0, 60.01, 1.25)
     for x in lin:
         for y in lin:
             jx, jy = x + rng.uniform(-0.7, 0.7), y + rng.uniform(-0.7, 0.7)
@@ -302,7 +314,7 @@ def extra_meshes(K):
                 continue
             inside = sd < -0.5
             if WZ - 0.3 < zg < WZ + 0.35:                         # the waterline
-                if rng.random() < (0.22 if inside else 0.55):
+                if rng.random() < (0.45 if inside else 0.85):
                     blades(pm, jx, jy, max(zg, WZ) - 0.1, rng.randint(7, 14), 0.9, 1.8 if inside else 2.3, 0.6,
                            P["reed"], mixc(P["reed_lt"], P["straw"], rng.random() * 0.6), cattails=0.18)
                     nreed += 1
@@ -318,7 +330,7 @@ def extra_meshes(K):
                         if rng.random() < 0.15:
                             pm.blob((lx, ly, WZ + 0.12), 0.16, P["lily_flower"], P["lily_flower"], sub=1, squash=0.6)
                     nlily += 1
-            elif WZ + 0.35 <= zg < WZ + 1.8 and rng.random() < (0.05 if inside else 0.25):    # damp ground: sedge
+            elif WZ + 0.35 <= zg < WZ + 1.8 and rng.random() < (0.08 if inside else 0.3):    # damp ground: sedge
                 pm.blob((jx, jy, zg + 0.05), rng.uniform(0.3, 0.45), P["sedge"], P["mud"], sub=1, squash=0.5, seed=jx)
                 blades(pm, jx, jy, zg + 0.1, rng.randint(9, 14), 0.45, 0.85, 0.3, P["sedge"], P["sedge_lt"])
                 ntus += 1
@@ -371,7 +383,7 @@ def extra_meshes(K):
 # ---------------------------------------------------------------- gameplay
 SPAWNS = [(16, -17), (-19, 19), (-23, -15), (-10, -26), (5, -22), (26, -18), (27, 3), (21, 23), (2, 25), (6, 8),
           (-11, 13), (13, -8)]
-ACTORS = dict(landscape="Landscape_0")
+ACTORS = dict(landscape="Landscape_1")
 PLAYER_START = (-32.5, 0.0)
 DIRECTOR = (-41.0, -4.0)
 PORTALS = {"A": dict(actor="BP_BasePortal_C_0", label="BP_BasePortal_ExitA_Far"),

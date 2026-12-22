@@ -11,7 +11,8 @@ Example: `Forest_ClaudeTest2.py`.
 3. `build.py <Map> check`: walk test and path check. Fix the layout until both say PASS (the path check names every
    straight run and bad junction with its position).
 4. The user imports the heightmap (Landscape mode, Manage, Import from File; 127 x 127, location 0, 0, 0, scale 100).
-5. `blender ... build.py -- <Map> meshes trees_new` the first time (all meshes + tree spots); later just `meshes`.
+5. The first time, `blender ... build.py -- <Map> meshes trees_new` (writes only the tree spots), then `... meshes`
+   (all meshes; it reads the tree spots). Later just `meshes`.
 6. In Unreal, with the map open: send `LevelKit/editor_build.py` with STEPS
    `ground, meshes, walls, trees, actors, symbols, sight, save` (ground only the first time).
 7. Two captures (overview, entrance view), then the level doc, then commit.
@@ -30,7 +31,9 @@ Commands are at the top of `LevelKit/build.py`.
 | OUTCROPS | Raised areas: center, half size, top, ramps (from top edge to floor) |
 | RAMP_W | Outcrop ramp width (rule: 4 m or more) |
 | STREAMS | Low area: points, bed, half width, steep bank slope, gentle banks `(x, side)`, where it leaves the room |
-| POOLS | Round low pools: center, radius, bed, rim_bed (the stream bed it joins) |
+| POOLS | Round low pools: center, radius, bed, rim_bed (the stream bed it joins), steep (bank slope), wobble (m, wavy shoreline instead of a circle) |
+| WATER_LEVEL | One flat water level for the whole room `dict(z, radius, cell)`: every dip below z fills with water, plus open water out to the backdrop; replaces the per-stream and per-pool water strips. Trees and bushes stay out of it |
+| OPEN_WATER | Lakes beyond the walls: `pts` (one point = circle), `r`, `bed`, `steep`, `shallow`. Cuts the rim down to a lake bed; inside the walls it only makes walkable shallows. Open the CLIFFS there |
 | POCKETS | Side pockets: center, half size |
 | LANES, LANE_HALF | Exit passages, doorway first and portal spot last; they must end facing +X |
 | PATHS | Worn dirt paths: `(points, width)` or `(points, width at start, width at end)`. Desire lines, never a cross: staggered Y-forks (a branch starts on another path's points), bends around cover and height, open grass center. Must pass the PATH CHECK |
@@ -47,6 +50,9 @@ Commands are at the top of `LevelKit/build.py`.
 | PROBES, WALK_TARGETS, SIGHTLINES | Checks: heights to print, places that must be reachable, lines of sight from the start |
 
 ## Known limits
+
+- `trace_world` (sightlines, probes) tests visible geometry, not collision: it stops on water surfaces, leaves and
+  invisible walls whatever their collision settings.
 
 - A partial mesh run (some jobs only) uses a different random sequence, so rocks and bushes come out different from
   a full run. Do full runs before committing.

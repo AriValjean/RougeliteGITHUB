@@ -119,6 +119,9 @@ def run():
             rv(S + 'set_actor_folder', {'actor': a, 'folder_path': me['folder']})
             if not me['shadow']:
                 rv(O + 'set_properties', {'instance': comp(a), 'values': json.dumps({'CastShadow': False})})
+            if not me['solid'] and not me['walls']:              # soft meshes: no collision on the component either
+                bi = body(comp(a)); bi['collisionProfileName'] = 'NoCollision'; bi['collisionEnabled'] = 'NoCollision'
+                rv(O + 'set_properties', {'instance': comp(a), 'values': json.dumps({'BodyInstance': bi})})
             done.append(name.split('_', 2)[2])
         out['meshes'] = done
 

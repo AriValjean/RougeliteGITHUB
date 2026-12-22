@@ -134,7 +134,7 @@ class Ground:
     """Height and playable-area functions built from a room file.
 
     Room file keys used here (see Rooms/README.md): ARENA, RIM, floor(), TERRACE, ENTRANCE_RAMP, OUTCROPS, RAMP_W,
-    STREAMS, POOLS, POCKETS, LANES, LANE_HALF, PATHS.
+    STREAMS, POOLS, POCKETS, LANES, LANE_HALF, PATHS, OPEN_WATER.
     """
     def __init__(self, cfg):
         self.cfg = cfg
@@ -145,7 +145,12 @@ class Ground:
                           exit_drop=0.0), **s)
             s["P"] = catmull(s["pts"], 1.5)
             self.streams.append(s)
-        self.pools = [dict(dict(steep=2.6), **p) for p in opt(cfg, "POOLS", [])]
+        self.pools = [dict(dict(steep=2.6, wobble=0.0), **p) for p in opt(cfg, "POOLS", [])]
+        self.lakes = []        # open water outside the walls: the rim is cut down to a lake bed
+        for lk in opt(cfg, "OPEN_WATER", []):
+            lk = dict(dict(r=10.0, bed=-3.5, steep=0.4, shallow=-2.4), **lk)
+            lk["P"] = catmull(lk["pts"], 1.5) if len(lk["pts"]) > 1 else None
+            self.lakes.append(lk)
         self.pockets = [dict(dict(r=4.0), **p) for p in opt(cfg, "POCKETS", [])]
         self.lanes = {k: catmull(v, 1.5) for k, v in cfg.LANES.items()}
         a = dict(dict(r=31.0, power=4.0, c=(0.0, 0.0)), **opt(cfg, "ARENA", {}))
@@ -154,6 +159,13 @@ class Ground:
                         **opt(cfg, "RIM", {}))
 
     # -------- shapes
+    def pool_d(self, pl, x, y):
+        """Distance from a pool center; wobble (m) makes the shoreline wavy instead of a circle."""
+        d = np.hypot(x - pl["c"][0], y - pl["c"][1])
+        if pl["wobble"]:
+            d = d - pl["wobble"] * (self.noise.fbm(x * 0.15 + 50.0, y * 0.15 - 20.0, 3) - 0.5) * 2.0
+        return d
+
     def floor(self, x, y):
         f = opt(self.cfg, "floor", None)
         return f(x, y) if f else np.zeros(np.shape(x))
@@ -171,7 +183,7 @@ class Ground:
         for pk in self.pockets:
             d = np.minimum(d, sd_round_rect(x, y, pk["c"], pk["h"], pk["r"]))
         for pl in self.pools:
-            d = np.minimum(d, np.hypot(x - pl["c"][0], y - pl["c"][1]) - pl["r"])
+            d = np.minimum(d, self.pool_d(pl, x, y) - pl["r"])
         for s in self.streams:
             ds, nx, ny, _, _ = polyline_query(x, y, s["P"])
             d = np.minimum(d, np.where(nx < s["inside_until_x"], ds - (s["half"] + 1.0), np.inf))
@@ -209,9 +221,18 @@ class Ground:
             bed = s["bed"] - np.where(nx > s["exit_x"], (nx - s["exit_x"]) * s["exit_drop"], 0.0)
             h = np.minimum(h, bed + np.maximum(ds - s["half"], 0) * k)
         for pl in self.pools:
-            dp = np.hypot(x - pl["c"][0], y - pl["c"][1])
+            dp = self.pool_d(pl, x, y)
             h = np.minimum(h, pl["bed"] + smoothstep(2, pl["r"] - 1, dp) * (pl["rim_bed"] - pl["bed"])
                            + np.maximum(dp - pl["r"], 0) * pl["steep"])
+        for lk in self.lakes:
+            if lk["P"] is None:
+                d = np.hypot(x - lk["pts"][0][0], y - lk["pts"][0][1])
+            else:
+                d = polyline_query(x, y, lk["P"])[0]
+            L = lk["bed"] + np.maximum(d - lk["r"], 0) * lk["steep"]
+            # inside the walls the lake only ever makes walkable shallows; it deepens smoothly beyond them
+            L = np.maximum(L, lk["shallow"] - (lk["shallow"] - lk["bed"]) * smoothstep(0.5, 6.0, sdp))
+            h = np.minimum(h, L)
         return h
 
     def h1(self, x, y):
@@ -361,7 +382,7 @@ def mesh_list(cfg):
     m.append(("Gates", True, "Blockout/Exits", True))
     if opt(cfg, "WATERFALLS", []):
         m.append(("FallsCliff", True, "Blockout/Waterfall", True))
-    if opt(cfg, "WATERFALLS", []) or opt(cfg, "STREAMS", []) or opt(cfg, "POOLS", []):
+    if opt(cfg, "WATERFALLS", []) or opt(cfg, "STREAMS", []) or opt(cfg, "POOLS", []) or opt(cfg, "WATER_LEVEL", None):
         m.append(("Water", False, "Blockout/Waterfall", True))
     m += [("Bushes", False, "Blockout/Trees", True), ("Backdrop", False, "Blockout/Backdrop", False),
           ("FarPines", False, "Blockout/Backdrop", False), ("Walls", False, "Gameplay/InvisibleWalls", False),

@@ -536,55 +536,110 @@ def water():
                      C["foam"], C["water_lt"], sub=1, squash=0.45, seed=k)
     if KG.opt(R, "WATERFALLS", []):
         export(cliff, "FallsCliff")
-    # stream surfaces, 0.3 m over the bed (walkable, no collision)
-    for s in G.streams:
-        S = stream_pts(s)
-        pts = [S[0]]
-        for p in S[1:]:
-            if np.linalg.norm(p - pts[-1]) > 0.8:
-                pts.append(p)
-        verts, cols, faces = [], [], []
-        for k, p in enumerate(pts):
-            q0 = pts[max(k - 1, 0)]; q1 = pts[min(k + 1, len(pts) - 1)]
-            t = (q1 - q0) / (np.linalg.norm(q1 - q0) + 1e-9); nrm = np.array([-t[1], t[0]])
-            z = s["bed"] + 0.3 - (max(0.0, p[0] - s["exit_x"]) * s["exit_drop"])
-            for o in (-4.0, -2.0, 0.0, 2.0, 4.0):
-                q = p + nrm * o
-                verts.append((q[0], q[1], z))
-                cols.append(mixc(C["water"], C["water_lt"], abs(o) / 4.0 * 0.8 + 0.15 * n3(q[0] * 0.5, q[1] * 0.5, 0)))
-        for k in range(len(pts) - 1):
-            for o in range(4):
-                a0 = k * 5 + o
-                faces.append((a0, a0 + 5, a0 + 6, a0 + 1))
-        wat.add(verts, faces, cols, mode="up")
-    # pool surfaces at the stream level
-    for pool in G.pools:
-        px, py = pool["c"]
-        zs = pool["rim_bed"] + 0.3
-        rings = 14
-        verts, cols, faces = [(px, py, zs)], [C["water"]], []
-        for r in range(1, 4):
-            for s_ in range(rings * r):
-                a = 2 * math.pi * s_ / (rings * r)
-                rr = (pool["r"] + 0.6) * r / 3
-                verts.append((px + math.cos(a) * rr, py + math.sin(a) * rr, zs))
-                cols.append(mixc(C["water"], C["water_lt"], (r / 3) ** 2 * 0.7))
-        start = [0, 1, 1 + rings, 1 + rings * 3]
-        for s_ in range(rings):
-            faces.append((0, 1 + (s_ + 1) % rings, 1 + s_))
-        for r in range(1, 3):
-            inner, outer = start[r], start[r + 1]
-            ni, no = rings * r, rings * (r + 1)
-            for s_ in range(no):
-                a = outer + s_; b = outer + (s_ + 1) % no
-                ci = inner + int(s_ * ni / no) % ni
-                faces.append((ci, b, a))
-                cj = inner + int((s_ + 1) * ni / no) % ni
-                if cj != ci:
-                    faces.append((ci, cj, b))
-        wat.add(verts, faces, cols, mode="up")
+    wl = KG.opt(R, "WATER_LEVEL", None)
+    if wl:          # one flat water level for the whole room (marshes, lakes): every dip below it fills
+        water_sheet(wat, wl["z"], -KG.HALF, KG.HALF, -KG.HALF, KG.HALF, wl.get("cell", 1.0))
+        outer_water(wat, wl["z"], wl.get("radius", 224.0))
+    else:
+        # stream surfaces, 0.3 m over the bed (walkable, no collision)
+        for s in G.streams:
+            S = stream_pts(s)
+            pts = [S[0]]
+            for p in S[1:]:
+                if np.linalg.norm(p - pts[-1]) > 0.8:
+                    pts.append(p)
+            verts, cols, faces = [], [], []
+            for k, p in enumerate(pts):
+                q0 = pts[max(k - 1, 0)]; q1 = pts[min(k + 1, len(pts) - 1)]
+                t = (q1 - q0) / (np.linalg.norm(q1 - q0) + 1e-9); nrm = np.array([-t[1], t[0]])
+                z = s["bed"] + 0.3 - (max(0.0, p[0] - s["exit_x"]) * s["exit_drop"])
+                for o in (-4.0, -2.0, 0.0, 2.0, 4.0):
+                    q = p + nrm * o
+                    verts.append((q[0], q[1], z))
+                    cols.append(mixc(C["water"], C["water_lt"], abs(o) / 4.0 * 0.8 + 0.15 * n3(q[0] * 0.5, q[1] * 0.5, 0)))
+            for k in range(len(pts) - 1):
+                for o in range(4):
+                    a0 = k * 5 + o
+                    faces.append((a0, a0 + 5, a0 + 6, a0 + 1))
+            wat.add(verts, faces, cols, mode="up")
+        # pool surfaces at the stream level
+        for pool in G.pools:
+            px, py = pool["c"]
+            zs = pool["rim_bed"] + 0.3
+            rings = 14
+            verts, cols, faces = [(px, py, zs)], [C["water"]], []
+            for r in range(1, 4):
+                for s_ in range(rings * r):
+                    a = 2 * math.pi * s_ / (rings * r)
+                    rr = (pool["r"] + 0.6) * r / 3
+                    verts.append((px + math.cos(a) * rr, py + math.sin(a) * rr, zs))
+                    cols.append(mixc(C["water"], C["water_lt"], (r / 3) ** 2 * 0.7))
+            start = [0, 1, 1 + rings, 1 + rings * 3]
+            for s_ in range(rings):
+                faces.append((0, 1 + (s_ + 1) % rings, 1 + s_))
+            for r in range(1, 3):
+                inner, outer = start[r], start[r + 1]
+                ni, no = rings * r, rings * (r + 1)
+                for s_ in range(no):
+                    a = outer + s_; b = outer + (s_ + 1) % no
+                    ci = inner + int(s_ * ni / no) % ni
+                    faces.append((ci, b, a))
+                    cj = inner + int((s_ + 1) * ni / no) % ni
+                    if cj != ci:
+                        faces.append((ci, cj, b))
+            wat.add(verts, faces, cols, mode="up")
     if wat.v:
         export(wat, "Water", smooth=True)
+
+
+def water_col(x, y, depth):
+    """Shallow water near the shore is lighter; slow streaks of sky reflection."""
+    c = mixc(C["water"], C["water_lt"], sm(0.6, 0.0, depth) * 0.55)
+    return mixc(c, C["water_lt"], sm(0.25, 0.7, n3(x * 0.06, y * 0.11, 0.5)) * 0.3)
+
+
+def water_sheet(mb, z, x0, x1, y0, y1, cell=1.0):
+    """Flat water at height z over every cell where the ground dips below it. The ground hides the parts of a cell
+    that are above it, so the visible shoreline is exactly where the water meets the terrain. No collision (walkable
+    shallows; deep water must sit outside the walls). Rooms use it for puddles too."""
+    xs = np.arange(x0, x1 + 1e-6, cell); ys = np.arange(y0, y1 + 1e-6, cell)
+    X, Y = np.meshgrid(xs, ys)
+    H = ground(X, Y)
+    below = H < z + 0.02
+    keep = below[:-1, :-1] | below[1:, :-1] | below[:-1, 1:] | below[1:, 1:]
+    used = np.zeros(X.shape, bool)
+    used[:-1, :-1] |= keep; used[1:, :-1] |= keep; used[:-1, 1:] |= keep; used[1:, 1:] |= keep
+    idx = -np.ones(X.shape, int)
+    vj, vi = np.nonzero(used)
+    idx[vj, vi] = np.arange(len(vj))
+    verts = [(X[j, i], Y[j, i], z) for j, i in zip(vj, vi)]
+    cols = [water_col(X[j, i], Y[j, i], z - H[j, i]) for j, i in zip(vj, vi)]
+    kj, ki = np.nonzero(keep)
+    faces = [(idx[j, i], idx[j, i + 1], idx[j + 1, i + 1], idx[j + 1, i]) for j, i in zip(kj, ki)]
+    if faces:
+        mb.add(verts, faces, cols, mode="up")
+
+
+def outer_water(mb, z, radius, cell=7.0):
+    """Open water from the Landscape edge out to the backdrop hills; only seen where the cliffs open."""
+    n = int(round(radius / cell))
+    lin = np.arange(-n, n + 1) * cell
+    inner = KG.HALF
+    verts, cols, faces, idx = [], [], [], {}
+
+    def v(i, j):
+        if (i, j) not in idx:
+            x, y = lin[i], lin[j]
+            idx[(i, j)] = len(verts)
+            verts.append((x, y, z)); cols.append(water_col(x, y, 3.0))
+        return idx[(i, j)]
+    for j in range(2 * n):
+        for i in range(2 * n):
+            cx, cy = (lin[i] + lin[i + 1]) / 2, (lin[j] + lin[j + 1]) / 2
+            if (abs(cx) < inner and abs(cy) < inner) or math.hypot(cx, cy) > radius:
+                continue
+            faces.append((v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j + 1)))
+    mb.add(verts, faces, cols, mode="up")
 
 
 # ------------------------------------------------------------------ cliffs ringing the room
@@ -693,6 +748,7 @@ def bushes():
     wl = resample(list(WALLS), 2.4)
     dps = [d["p"] for d in doors().values()]
     streams = [stream_pts(s) for s in G.streams]
+    wlev = KG.opt(R, "WATER_LEVEL", None)
     count = 0
     for row, off in enumerate((0.6, 2.4)):
         for (x, y) in wl:
@@ -701,6 +757,8 @@ def bushes():
             if any(np.min(np.hypot(S[:, 0] - x, S[:, 1] - y)) < 5 for S in streams):
                 continue
             if rng.random() < 0.25:
+                continue
+            if wlev and g1(x, y) < wlev["z"] + 0.3:
                 continue
             gxv = sdp1(x + 0.5, y) - sdp1(x - 0.5, y); gyv = sdp1(x, y + 0.5) - sdp1(x, y - 0.5)
             ln = math.hypot(gxv, gyv) + 1e-9
@@ -780,6 +838,7 @@ def tree_spots():
     """Writes Rooms/<Map>/trees.json. Only on request (build.py ... meshes trees_new), so a rebuild never moves the
     placed trees. TREES: count, avoid (circles x, y, r), pool_clear."""
     tc = dict(dict(count=230, avoid=[], pool_clear=12.0), **KG.opt(R, "TREES", {}))
+    wl = KG.opt(R, "WATER_LEVEL", None)
     spots = []
     lanes = [np.array(v) for v in R.LANES.values()]
     dps = [d["p"] for d in doors().values()]
@@ -797,6 +856,8 @@ def tree_spots():
         if any(min(math.dist((x, y), tuple(p)) for p in ln) < 6.0 for ln in lanes):
             continue
         if any(math.dist((x, y), p["c"]) < tc["pool_clear"] for p in G.pools):
+            continue
+        if wl and g1(x, y) < wl["z"] + 0.4:                  # never in the water
             continue
         if any(math.dist((x, y), (s["x"], s["y"])) < 3.2 for s in spots):
             continue

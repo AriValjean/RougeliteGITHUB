@@ -33,6 +33,7 @@ def init(cfg, ground):
         raise SystemExit("run the ground step first (no %s)" % wpath)
     WALLS = [tuple(q) for q in json.load(open(wpath))["walls"]]
     rng = random.Random(KG.opt(cfg, "MESH_SEED", 7))
+    C.update({k: hexc(v) for k, v in KG.opt(cfg, "MESH_COLORS", {}).items()})   # room palette overrides
     # the imported Landscape is the 1 m heightmap; sample it bilinearly so meshes sit on the real ground
     lin = np.linspace(-KG.HALF, KG.HALF, KG.N_HM)
     GX, GY = np.meshgrid(lin, lin)

@@ -39,6 +39,7 @@ Commands are at the top of `LevelKit/build.py`.
 | WATERFALLS | pool index, lip height, dir (0 = cliff on the pool's +Y side) |
 | CLIFFS | Backdrop cliffs: level outside the walls, height range, open circles, stream gorges |
 | TREES, TREE_CLEAR | Forest spot rules; boxes cleared of trees after placement |
+| GROUND_COLORS, MESH_COLORS | Optional palette overrides (hex) for the ground texture (kit_ground.GROUND_COLORS) and the meshes (kit_meshes.C), e.g. murky water |
 | EXTRA_MESHES, extra_meshes(K) | Room-specific meshes (landmarks), built with the kit helpers |
 | SPAWNS, PLAYER_START, DIRECTOR, PORTALS | Gameplay actors; PORTALS maps exit to the portal actor's object name and label |
 | ACTORS | Optional overrides of actor object names (defaults: PlayerStart_0, BP_RoomDirector_C_0, ...) |

@@ -1,15 +1,21 @@
 // WaveDirectorComponent.h
 // Lives on ARoomDirector (so every BP_RoomDirector has one). Runs Generated Waves in Combat rooms:
-//   - Each wave buys enemies with a credit budget: squads first, then single cards to use up what's left.
-//     Unspent credits carry over to the next wave.
-//   - Waves overlap (bullet-hell pacing): the next wave starts once the current wave is fully spawned and
-//     its living enemies are worth Next Wave Threshold or less of what the wave cost.
+//   - Each wave has the same budget and 6 to 8 enemies: more credits buy TOUGHER enemies, not a bigger crowd (WavePlanner.h).
+//   - Every room has at least one Rusher and one Ranged enemy (Required Roles). At most a few of each special role
+//     are alive at once (Max Alive Per Role); extra ones wait their turn.
+//   - Waves overlap: the next wave starts once the current wave is fully spawned and its living enemies are worth
+//     Next Wave Threshold or less of what the wave cost.
 //   - Never more than Max Alive Enemies at once. Spawns are staggered (Spawn Interval) and telegraphed (Telegraph Time).
+//   - Some rooms have one Champion (chance and first room are set per stage in DT_StagesCPP).
+//   - If the level has an Arena Trigger, nothing starts until the player enters the arena.
 //   - The room can't clear until every wave has spawned and every enemy is dead.
 //
-// Budget per wave = Base Credits Per Wave
-//                 x Difficulty Subsystem's Credit Multiplier (stage + rooms cleared, tuned in Project Settings → Game → Difficulty)
-//                 x the room row's Budget Multiplier
+// Budget per wave, rolled once per room:
+//   stage row has Room Budgets -> a random number in the range for this combat room x the room row's Budget Multiplier
+//   otherwise                  -> Base Credits Per Wave x Difficulty's Credit Multiplier x the room row's Budget Multiplier
+//
+// Testing: Waves.ForceCombatRoom 3 makes any room fight like the stage's third combat room (enter it afterwards);
+//          Waves.ForceChampion 1 puts a champion in every room; Room.KillEnemies kills everything alive.
 //
 // Cards / squads come from DT_EnemyCardsCPP / DT_SquadsCPP, filtered by the current stage.
 // Rolls use the run's seeded stream (Room Flow Subsystem), so a seed reproduces the waves too.
@@ -46,6 +52,8 @@ struct FWavePendingSpawn
 	FName CardId;
 	int32 GroupId = 0;
 	int32 WaveNumber = 0;
+	bool bChampion = false;
+	int32 Cost = 0;
 };
 
 /** An enemy this director spawned. */
@@ -54,6 +62,7 @@ struct FWaveSpawnedEnemy
 	TWeakObjectPtr<AActor> Actor;
 	int32 WaveNumber = 0;
 	int32 Cost = 0;
+	EEnemyRole Role = EEnemyRole::Melee;
 };
 
 UCLASS(ClassGroup = (Room), meta = (BlueprintSpawnableComponent))
@@ -65,8 +74,12 @@ public:
 	UWaveDirectorComponent();
 
 	/** Called by the Room Director once placed enemies are gathered.
-	 *  Starts waves only if this is a Combat room set to Generated Waves in DT_RoomsCPP. */
-	void TryStartEncounter();
+	 *  Starts waves only if this is a Combat room set to Generated Waves in DT_RoomsCPP.
+	 *  Wait For Arena: get everything ready, but hold the first wave until Notify Arena Entered. */
+	void TryStartEncounter(bool bWaitForArena = false);
+
+	/** The player entered the arena: start the first wave. */
+	void NotifyArenaEntered();
 
 	/** Called by the Room Director whenever a registered enemy dies. */
 	void NotifyEnemyDied();
@@ -74,6 +87,10 @@ public:
 	/** True from the start of the encounter until the last wave has fully spawned. The room can't clear while this is true. */
 	UFUNCTION(BlueprintPure, Category = "Waves")
 	bool IsEncounterActive() const { return bEncounterActive; }
+
+	/** True while everything is ready but the player hasn't entered the arena yet. */
+	UFUNCTION(BlueprintPure, Category = "Waves")
+	bool IsWaitingForArena() const { return bWaitingForArena; }
 
 	/** 1-based wave currently running (0 before the first wave). */
 	UFUNCTION(BlueprintPure, Category = "Waves")
@@ -106,16 +123,36 @@ public:
 
 	// ---------- Budget ----------
 
-	/** Credits each wave gets at Difficulty Level 1 (first room of the run).
+	/** Credits each wave gets at Difficulty Level 1. Only used by stages without Room Budgets in DT_StagesCPP.
 	 *  Scaling by stage / room now lives in Project Settings → Game → Difficulty (Credits Per Level). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Budget", meta = (ClampMin = "1"))
 	int32 BaseCreditsPerWave = 60;
 
+	// ---------- Wave make-up ----------
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Make-up", meta = (ClampMin = "1"))
+	int32 MinEnemiesPerWave = 6;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Make-up", meta = (ClampMin = "1"))
+	int32 MaxEnemiesPerWave = 8;
+
+	/** Most enemies of a role alive at once. Roles that aren't listed have no limit of their own. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Make-up")
+	TMap<EEnemyRole, int32> MaxAlivePerRole;
+
+	/** Roles every room must have. They are bought in the first wave. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Make-up")
+	TArray<EEnemyRole> RequiredRoles;
+
+	/** What a Champion costs compared with the normal enemy. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Make-up", meta = (ClampMin = "1.0"))
+	float ChampionCostMultiplier = 2.5f;
+
 	// ---------- Pacing ----------
 
-	/** Next wave starts when the current wave's living enemies are worth this fraction of its cost or less (0.3 = 30% left). */
+	/** Next wave starts when the current wave's living enemies are worth this fraction of its cost or less (0.5 = half left). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Pacing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float NextWaveThreshold = 0.3f;
+	float NextWaveThreshold = 0.5f;
 
 	/** Waves never start closer together than this (seconds), so they can't all dump at once. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Pacing", meta = (ClampMin = "0.0"))
@@ -123,7 +160,7 @@ public:
 
 	/** Most enemies alive (plus telegraphing) at once. Extra spawns wait until there's room. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Pacing", meta = (ClampMin = "1"))
-	int32 MaxAliveEnemies = 20;
+	int32 MaxAliveEnemies = 10;
 
 	/** Seconds between individual spawns, so a wave pours in instead of popping in on one frame. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves|Pacing", meta = (ClampMin = "0.01"))
@@ -163,7 +200,15 @@ private:
 	int32 BuyWave(int32 WaveNumber);
 
 	void ProcessQueue();
-	void FinishSpawn(FName CardId, int32 WaveNumber, FVector Location);
+	void FinishSpawn(FWavePendingSpawn Entry, FVector Location);
+
+	/** Alive plus telegraphing enemies of a role. */
+	int32 GetFieldCount(EEnemyRole Role);
+
+	/** Index of the first queued enemy whose role still has room on the field, or INDEX_NONE. */
+	int32 FindSpawnableIndex();
+
+	EEnemyRole GetRole(FName CardId) const;
 
 	/** Picks the spawn point for a group. The one function the EQS upgrade will replace. */
 	ASpawnPoint* ChooseSpawnPoint(ESpawnPointType Type);
@@ -178,12 +223,14 @@ private:
 
 	bool bEncounterActive = false;
 	bool bClassesLoaded = false;
+	bool bWaitingForArena = false;
 
 	int32 WaveCount = 0;
 	int32 CurrentWave = 0;
 	int32 CurrentWaveSpent = 0;
-	int32 CarriedCredits = 0;
+	int32 ChampionWave = 0; // 0 = no champion in this room
 	int32 Telegraphing = 0;
+	TMap<EEnemyRole, int32> TelegraphingRoles;
 	int32 NextGroupId = 0;
 	float WaveBudget = 0.f;
 	float LastWaveStartTime = 0.f;

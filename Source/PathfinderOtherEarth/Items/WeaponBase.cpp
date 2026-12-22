@@ -1025,6 +1025,7 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	Info.HitstopDuration = Slot.Hitstop > 0.f ? Slot.Hitstop : (bMelee ? DefaultMeleeHitstop : 0.f);
 	Info.bHitstopInstigator = bMelee;
 	Info.bIsMelee = bMelee;
+	Info.bBlockableShot = !bMelee && Slot.Delivery == EAttackDelivery::Hitscan;
 	Info.Instigator = GetOwner();
 
 	if (!Health->TakeDamage(Info, FinalDamage))

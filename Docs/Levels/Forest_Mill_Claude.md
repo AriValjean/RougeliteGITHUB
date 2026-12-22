@@ -59,6 +59,7 @@ Imported meshes in `/Game/Blockout/Mill/` (source files in `SourceArt/Meshes/Mil
 | --- | --- |
 | Player start | (-41.5, 0), facing +X |
 | Room director | (-41, -4) |
+| Arena trigger | BP_ArenaTrigger at (-24, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points | 13 BP_SpawnPoint: 10 Ground (2 of them in the river bed) and 3 Ledge (1 on the outcrop, 2 on the mill floor) |
 | Portal Exit A | BP_BasePortal_ExitA_Mill at (40, 5.5), yaw 90, Portal Index 0 |
 | Portal Exit B | BP_BasePortal_ExitB_Woods at (-8, -40), yaw 0, Portal Index 1 |
@@ -94,3 +95,5 @@ Imported meshes in `/Game/Blockout/Mill/` (source files in `SourceArt/Meshes/Mil
 - Only slimes were tested. Nav mesh coverage was not checked point by point, and nobody has fought here yet.
 - Main chest spots, health shard spots and secret spots are not placed yet.
 - Trees are separate actors; turn them into foliage in the art pass.
+
+**Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

@@ -66,6 +66,7 @@ Imported meshes in `/Game/Blockout/Lake/` (source files in `SourceArt/Meshes/Lak
 | --- | --- |
 | Player start | (-46.5, 0), facing +X |
 | Room director | (-46, -4) |
+| Arena trigger | BP_ArenaTrigger at (-29, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points | 13 BP_SpawnPoint: 10 Ground (3 of them on the bench) and 3 Ledge (on the forest shelf) |
 | Portal Exit A | BP_BasePortal_ExitA_ForestTrail at (49, 26.5), yaw 90, Portal Index 0 |
 | Portal Exit B | BP_BasePortal_ExitB_UpperWoods at (49, 46.5), yaw 90, Portal Index 1 |
@@ -100,3 +101,5 @@ Imported meshes in `/Game/Blockout/Lake/` (source files in `SourceArt/Meshes/Lak
 - Only slimes were tested. The invisible wall at the beach has not been tried with the player.
 - Main chest spots, health shard spots and secret spots are not placed yet. The beach is a good candidate for one.
 - Trees are separate actors; turn them into foliage in the art pass.
+
+**Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

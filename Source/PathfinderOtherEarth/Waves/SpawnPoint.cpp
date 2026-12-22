@@ -57,16 +57,27 @@ bool ASpawnPoint::FindSpawnLocation(FRandomStream& Stream, FVector& OutLocation)
 		return true;
 	}
 
-	// Try a few random spots; snap each onto the navmesh (searches 500cm up/down for uneven ground).
+	// The point itself, snapped onto the navmesh (searches 500cm up/down for uneven ground).
 	const FVector QueryExtent(100.f, 100.f, 500.f);
-	for (int32 Try = 0; Try < 5; ++Try)
+	FNavLocation Center;
+	if (NavSys->ProjectPointToNavigation(Origin, Center, QueryExtent))
 	{
-		FNavLocation NavLocation;
-		if (NavSys->ProjectPointToNavigation(Origin + RandomOffset(), NavLocation, QueryExtent))
+		// Try a few random spots around it. The navmesh continues behind the room's invisible walls, so a spot only counts
+		// if an enemy could walk there from the point in a straight line. Otherwise it could spawn outside the room, where
+		// nobody can reach it and the room never clears.
+		for (int32 Try = 0; Try < 5; ++Try)
 		{
-			OutLocation = NavLocation.Location;
-			return true;
+			FNavLocation Spot;
+			FVector Hit;
+			if (NavSys->ProjectPointToNavigation(Origin + RandomOffset(), Spot, QueryExtent)
+				&& !UNavigationSystemV1::NavigationRaycast(GetWorld(), Center.Location, Spot.Location, Hit))
+			{
+				OutLocation = Spot.Location;
+				return true;
+			}
 		}
+		OutLocation = Center.Location;
+		return true;
 	}
 
 	UE_LOG(LogSpawnPoint, Warning, TEXT("%s: couldn't find navmesh near this point. Move it onto the navmesh (press P in the viewport to see it)."), *GetName());

@@ -1,7 +1,7 @@
 # Forest_CaveRoom2_Claude
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_CaveRoom2_Claude`
-**Status:** blockout. Built on 2026-12-19 from the Basic template, no World Partition. Nav mesh not checked yet (run Build > Build Paths).
+**Status:** blockout. Built on 2026-12-19 from the Basic template, no World Partition. Nav mesh built on 2026-12-22.
 **Type:** cave combat room for cave levels 1 to 3, "the Mirror Cavern". Closest to the wide clearing arena type.
 **Landmark:** one huge daylight opening high in the far right wall, reflected in the water (reflection comes in the art pass).
 **Playtest result:** played once on 2026-12-19: the camera gets stuck in the pillars (see Open points). To be polished later.
@@ -64,6 +64,7 @@ Models are in `/Game/Blockout/CaveRoom2`, all placed at 0, 0, 0. Source files: `
 | Invisible walls | 71 BlockingVolumes. Block Pawn only. They keep the player out of the opening and the carved homes |
 | Player start | (-41.5, 0), facing +X |
 | Room director | (-41, -4) |
+| Arena trigger | BP_ArenaTrigger at (-26, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points | 12: 2 on the shelf, 4 in the low area, 6 on the main floor. At least 2.3 m from any rock |
 | Portals | Exit A at (36, 6), yaw 90, Portal Index 0. Exit B at (0, -36), yaw 0, Portal Index 1 |
 | Nav mesh bounds | x -45..60.5, y -45.5..40.5, z -8..5.5 |
@@ -96,7 +97,7 @@ Models are in `/Game/Blockout/CaveRoom2`, all placed at 0, 0, 0. Source files: `
 - The light only looks right with shadows on. At Low shadow quality the sun shines straight through the roof.
 - The reflecting water needs a water material in the art pass, and reflections need a higher quality level than Low.
 - No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
-- Nav mesh coverage is not checked, and enemies have not been tested here. The nav mesh may also cover part of the
+- Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand. The nav mesh may also cover part of the
   valley outside the opening, where nobody can go.
 - Cave rewards, difficulty and healing are still open in the design doc.
 - Plain blockout ground and colors (art pass).

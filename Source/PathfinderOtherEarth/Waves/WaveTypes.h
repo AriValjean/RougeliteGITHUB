@@ -21,7 +21,8 @@ enum class EEncounterMode : uint8
 	Authored  UMETA(DisplayName = "Authored")         // reserved: hand-made wave list (not built yet)
 };
 
-/** What an enemy does in a fight. Squads mix roles; EQS later uses it to pick good spawn spots. */
+/** What an enemy does in a fight. Squads mix roles, and the wave director limits how many of a role are alive at once.
+ *  New values are only ever added at the END. */
 UENUM(BlueprintType)
 enum class EEnemyRole : uint8
 {
@@ -29,7 +30,9 @@ enum class EEnemyRole : uint8
 	Ranged UMETA(DisplayName = "Ranged"),
 	Tank   UMETA(DisplayName = "Tank"),
 	Swarm  UMETA(DisplayName = "Swarm"),
-	Flying UMETA(DisplayName = "Flying")
+	Flying UMETA(DisplayName = "Flying"),
+	Rusher UMETA(DisplayName = "Rusher"), // closes the gap fast, then strikes
+	Bomber UMETA(DisplayName = "Bomber")  // marks the ground from far away
 };
 
 /** Where an enemy may spawn. Must match the type set on a Spawn Point in the level. */
@@ -39,6 +42,19 @@ enum class ESpawnPointType : uint8
 	Ground UMETA(DisplayName = "Ground"),
 	Ledge  UMETA(DisplayName = "Ledge"),
 	Air    UMETA(DisplayName = "Air")
+};
+
+/** A room's strength is rolled between these two, once per room. All its waves use the same number. */
+USTRUCT(BlueprintType)
+struct PATHFINDEROTHEREARTH_API FRoomBudgetRange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Budget", meta = (ClampMin = "1"))
+	int32 MinCredits = 55;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Budget", meta = (ClampMin = "1"))
+	int32 MaxCredits = 65;
 };
 
 /** One enemy type the director can buy. Row name = Card ID, e.g. Slime. */
@@ -63,12 +79,16 @@ struct PATHFINDEROTHEREARTH_API FEnemySpawnCard : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Card")
 	TArray<FName> Stages;
 
-	/** Rooms that must be cleared in the stage before it can appear (0 = from the first room). Holds tough enemies back. */
+	/** COMBAT rooms that must be cleared in the stage before it can appear (0 = from the first one). Holds tough enemies back. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Card", meta = (ClampMin = "0"))
 	int32 MinRoomInStage = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Card")
 	EEnemyRole Role = EEnemyRole::Melee;
+
+	/** May appear as a Champion (tougher, bigger, more gold) for a higher price. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Card")
+	bool bCanBeChampion = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Card")
 	ESpawnPointType SpawnPointType = ESpawnPointType::Ground;
@@ -106,7 +126,7 @@ struct PATHFINDEROTHEREARTH_API FSquadCard : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Squad")
 	TArray<FName> Stages;
 
-	/** Rooms that must be cleared in the stage before it can appear (0 = from the first room). */
+	/** COMBAT rooms that must be cleared in the stage before it can appear (0 = from the first one). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Squad", meta = (ClampMin = "0"))
 	int32 MinRoomInStage = 0;
 };

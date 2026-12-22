@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Combat/StatusEffectComponent.cpp
 
 #include "Combat/StatusEffectComponent.h"
+#include "EnemyAI/EnemyCharacterBase.h"
 #include "Combat/StatusEffectSettings.h"
 #include "Combat/HealthComponent.h"
 #include "GameFramework/Character.h"
@@ -409,6 +410,11 @@ void UStatusEffectComponent::InterruptCurrentAction(bool bPlayStagger)
 	if (!Character)
 	{
 		return;
+	}
+	// Enemy attacks can also run on timers (shots, ground marks), which stopping the montage wouldn't cancel.
+	if (AEnemyCharacterBase* Enemy = Cast<AEnemyCharacterBase>(Character))
+	{
+		Enemy->CancelAttack();
 	}
 	// Cancels a wind-up / attack montage mid-swing.
 	Character->StopAnimMontage();

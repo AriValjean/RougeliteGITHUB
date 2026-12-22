@@ -5,6 +5,9 @@
 //
 // Logic starts in OnPossess, not BeginPlay: spawned enemies create their controller before it possesses them,
 // so a StateTree started at BeginPlay would have no pawn yet (this is why the old AIC needed a 0.2s Delay).
+//
+// Movement uses Unreal's Detour Crowd: enemies steer around each other. Without it, a melee enemy walks into a shooter
+// that stands still at its firing distance and stays stuck behind it.
 
 #pragma once
 
@@ -22,7 +25,7 @@ class PATHFINDEROTHEREARTH_API AEnemyAIController : public AAIController
 	GENERATED_BODY()
 
 public:
-	AEnemyAIController();
+	AEnemyAIController(const FObjectInitializer& ObjectInitializer);
 
 	/** Who this enemy is fighting. Read by the StateTree tasks (move to, face, attack).
 	 *  While taunted (Status Effect component) this returns the taunter instead. */

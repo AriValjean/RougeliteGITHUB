@@ -1,6 +1,7 @@
 // RoomDirector.cpp
 
 #include "RoomFlow/RoomDirector.h"
+#include "RoomFlow/ArenaTrigger.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "RoomFlow/RoomPlaytestSubsystem.h"
 #include "Waves/WaveDirectorComponent.h"
@@ -9,6 +10,7 @@
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
@@ -65,7 +67,15 @@ void ARoomDirector::GatherPlacedEnemies()
 	// Generated Waves (Combat rooms only). While waves are running the room can't clear.
 	if (WaveDirector)
 	{
-		WaveDirector->TryStartEncounter();
+		bool bHasArenaTrigger = false;
+		for (TActorIterator<AArenaTrigger> It(GetWorld()); It; ++It)
+		{
+			if (It->GetLevel() == GetLevel())
+			{
+				bHasArenaTrigger |= !It->HasBeenEntered();
+			}
+		}
+		WaveDirector->TryStartEncounter(bHasArenaTrigger);
 	}
 
 	bGathered = true;
@@ -120,6 +130,14 @@ void ARoomDirector::HandleEnemyDeath(AActor* Killer)
 
 	// On Death only tells us the killer, not who died, so just recount who is still alive.
 	CheckCleared();
+}
+
+void ARoomDirector::NotifyArenaEntered()
+{
+	if (WaveDirector)
+	{
+		WaveDirector->NotifyArenaEntered();
+	}
 }
 
 void ARoomDirector::NotifyWavesFinished()

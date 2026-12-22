@@ -9,6 +9,8 @@
 //   Run.StartAtStage <N>   Starts a new run at the Start room of stage N (e.g. 3 = the subclass stage).
 //                          Use it from camp, like the Start Run portal (the player's run state isn't reset).
 //
+//   Room.KillEnemies       Kills every enemy alive right now (the player gets the rewards). The next wave still comes.
+//
 //   Subclass.Reset         Forgets this run's subclass pick / decline and goes back to the base kit,
 //                          so the subclass NPC offers again.
 //
@@ -20,10 +22,12 @@
 
 #include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Combat/HealthComponent.h"
+#include "EnemyAI/EnemyCharacterBase.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "Skills/SkillComponent.h"
 
@@ -82,6 +86,26 @@ static FAutoConsoleCommandWithWorldAndArgs GPathfinderStartAtStageCommand(
        const int32 Stage = FCString::Atoi(*Args[0]);
        UE_LOG(LogPathfinderDebug, Log, TEXT("Run.StartAtStage: starting a run at stage %d."), Stage);
        RoomFlow->StartRunAtStage(Stage);
+    }),
+    ECVF_Cheat);
+
+static FAutoConsoleCommandWithWorld GPathfinderKillEnemiesCommand(
+    TEXT("Room.KillEnemies"),
+    TEXT("Debug: kills every living enemy in the level."),
+    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+    {
+       APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+       if (!World)
+       {
+          return;
+       }
+       for (TActorIterator<AEnemyCharacterBase> It(World); It; ++It)
+       {
+          if (UHealthComponent* Health = It->IsDead() ? nullptr : UHealthComponent::FindHealthComponent(*It))
+          {
+             Health->Kill(PC ? PC->GetPawn() : nullptr);
+          }
+       }
     }),
     ECVF_Cheat);
 

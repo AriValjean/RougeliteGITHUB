@@ -1,7 +1,7 @@
 # Forest_CaveEntrance_Claude
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_CaveEntrance_Claude`
-**Status:** blockout. Built on 2026-12-18 from the Basic template, no World Partition. Nav mesh not checked yet (run Build > Build Paths).
+**Status:** blockout. Built on 2026-12-18 from the Basic template, no World Partition. Nav mesh built on 2026-12-22.
 **Type:** combat room, ledge arena, with one exit into the cave system (Forest_Cave_Entrance in
 `Docs/LevelDesignDecisions.md`). Takes that name once approved.
 **Landmark:** a tall carved cliff with windows and doors along the far and right sides (Ghar il-Kbir and Cappadocia look).
@@ -53,6 +53,7 @@ Ramps are 21 to 24 degrees. The exits are on different sides and about 7 m apart
 | --- | --- |
 | Player start | (-41.5, 0), facing +X |
 | Room director | (-40, -4) |
+| Arena trigger | BP_ArenaTrigger at (-27, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points | 12 BP_SpawnPoint: 2 on the ledge, 3 in the basin, 7 on the main floor |
 | Portal Exit A | BP_BasePortal_ExitA_Cave at (40, 10.5), yaw 90, Portal Index 0 |
 | Portal Exit B | BP_BasePortal_ExitB_Surface at (4, -33), yaw 0, Portal Index 1 |
@@ -82,6 +83,6 @@ Ramps are 21 to 24 degrees. The exits are on different sides and about 7 m apart
 
 - No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
 - Nothing in the code makes Exit A always lead to a cave room yet.
-- Nav mesh coverage is not checked, and enemies have not been tested on the ramps.
+- Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
 - Not decided: is this the Forest ledge room, or an extra room on top of the planned five?
 - Ground, path and cliff are plain blockout (art pass).

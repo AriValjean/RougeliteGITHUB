@@ -67,6 +67,10 @@ struct PATHFINDEROTHEREARTH_API FDamageInfo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
 	bool bIsMelee = false;
 
+	/** A normal weapon shot (hitscan or a projectile that doesn't pierce). A Tank's front shield stops these. Skills, melee and piercing shots leave it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	bool bBlockableShot = false;
+
 	/** Who dealt the damage (the player character or the enemy). Passed on to On Death as the killer. */
 	UPROPERTY(BlueprintReadWrite, Category = "Damage")
 	TObjectPtr<AActor> Instigator = nullptr;

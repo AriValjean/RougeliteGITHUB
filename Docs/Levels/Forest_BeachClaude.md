@@ -71,6 +71,7 @@ Imported meshes in `/Game/Blockout/Beach/` (source files in `SourceArt/Meshes/Be
 | --- | --- |
 | Player start | (-41, 0) on the terrace, facing +X |
 | Room director | (-41, -4) on the terrace |
+| Arena trigger | BP_ArenaTrigger at (-28, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points (12) | Ridge top (-18, -25); edges (-25, -14), (-4, -28), (18, -24), (27, -10), (-25, 8), (14, -14), (4, 20), (8, 0); bluff top (22, 25); channel (-12, 22), (-20, 27). All face the center |
 | Portal Exit A | BP_BasePortal_ExitA_Shore at (55, 15), yaw 90, Portal Index 0 |
 | Portal Exit B | BP_BasePortal_ExitB_Woods at (29, -44), yaw 90, Portal Index 1 |
@@ -108,3 +109,5 @@ Imported meshes in `/Game/Blockout/Beach/` (source files in `SourceArt/Meshes/Be
 
 - None from the blockout: playtested and fixed by the user on 2026-12-21.
 - Later build steps, not part of the blockout: main chest, health shard and secret spots; trees into foliage in the art pass.
+
+**Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

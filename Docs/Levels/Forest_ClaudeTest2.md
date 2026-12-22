@@ -71,6 +71,7 @@ Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`
 | --- | --- |
 | Player start | (-32.5, 0) near the front of the terrace, facing +X (moved forward so the waterfall and the left exit are in view) |
 | Room director | (-41, -4) on the terrace |
+| Arena trigger | BP_ArenaTrigger at (-22, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points (12) | Outcrop tops (-18, -23), (20, -23); edges (-26, 9), (-24, -15), (-6, -26), (12, -27), (27, -15), (28, 10), (16, 9); stream (-3, 20.5), (21, 22.5); pocket (18, 35). All face the center |
 | Portal Exit A | BP_BasePortal_ExitA_Far at (55, 8), yaw 90, Portal Index 0 |
 | Portal Exit B | BP_BasePortal_ExitB_Left at (31, -43), yaw 90, Portal Index 1 |
@@ -112,3 +113,5 @@ Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`
   terrace front, not from the start.
 - Chests, health shards and secret spots are later build steps; the side pocket is empty.
 - Trees are separate actors; turn them into foliage in the art pass.
+
+**Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

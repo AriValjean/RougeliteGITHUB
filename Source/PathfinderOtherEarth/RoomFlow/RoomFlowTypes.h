@@ -77,6 +77,23 @@ struct PATHFINDEROTHEREARTH_API FStageRow : public FTableRowBase
 	/** Chance (0-1) that Portal B is an Elite before the guarantee kicks in (so it isn't always at the same spot). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Elite", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float EliteChance = 0.35f;
+
+	// ---------- Waves ----------
+
+	/**
+	 * Credits per wave: entry 0 = the stage's first combat room, 1 = the second, and so on (the last entry repeats).
+	 * Each room rolls a number in its range. Empty = Base Credits Per Wave (BP_RoomDirector) x the difficulty multiplier.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Waves")
+	TArray<FRoomBudgetRange> RoomBudgets;
+
+	/** Chance (0-1) that a combat room has a Champion. 0 = never in this stage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Waves", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ChampionChance = 0.f;
+
+	/** Combat rooms that must be cleared in this stage before Champions can appear (1 = from the second one). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Waves", meta = (ClampMin = "0"))
+	int32 ChampionMinRoom = 1;
 };
 
 /** One handcrafted room map. Row name = Room ID, e.g. Forest_Beach. */

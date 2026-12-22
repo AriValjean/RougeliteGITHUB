@@ -1,7 +1,7 @@
 # Forest_CaveRoom1_Claude
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_CaveRoom1_Claude`
-**Status:** blockout. Built on 2026-12-19 from the Basic template, no World Partition. Nav mesh not checked yet (run Build > Build Paths).
+**Status:** blockout. Built on 2026-12-19 from the Basic template, no World Partition. Nav mesh built on 2026-12-22.
 **Type:** cave combat room for cave levels 1 to 3, "the Sunken Village". Closest to the rocks and trees arena type.
 **Landmark:** an old fig tree growing toward the collapsed roof opening.
 **Playtest result:** played once on 2026-12-19 (no waves, no feedback noted yet). No Blueprint errors in the log.
@@ -64,6 +64,7 @@ The rock is too curved for simple shapes, so it is imported as models in `/Game/
 | Invisible walls | 72 BlockingVolumes. Block Pawn only. They keep the player out of the carved homes |
 | Player start | (-41.5, 0), facing +X |
 | Room director | (-41, -4) |
+| Arena trigger | BP_ArenaTrigger at (-26, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points | 12: 2 on the terrace, 3 in the hollow, 7 on the main floor. At least 3 m from any rock |
 | Portals | Exit A at (0, 36), yaw 0, Portal Index 0. Exit B at (35, -10), yaw 90, Portal Index 1 |
 | Nav mesh bounds | x -45..60.5, y -39..45.5, z -8..6.5 |
@@ -92,6 +93,6 @@ The rock is too curved for simple shapes, so it is imported as models in `/Game/
   2026-12-19) the sun shines straight through the roof, so there is no sunlit patch and the cave looks evenly bright.
   Final brightness still has to be judged with shadows on, and players on Low settings would see the same problem.
 - No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
-- Nav mesh coverage is not checked, and enemies have not been tested here.
+- Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
 - Cave rewards, difficulty and healing are still open in the design doc.
 - Plain blockout ground and colors (art pass).

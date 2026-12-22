@@ -253,6 +253,7 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 	Info.PoiseDamage = SlotData.StaggerPower;
 	Info.HitstopDuration = SlotData.Hitstop;   // ranged: only the target freezes, and only if the slot sets it
 	Info.bHitstopInstigator = false;
+	Info.bBlockableShot = !bPierceTargets;
 	Info.Instigator = GetOwner();
 
 	float FinalDamage = 0.f;

@@ -33,7 +33,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn Point")
 	bool bEnabled = true;
 
-	/** Picks a spot inside Scatter Radius. Ground / Ledge spots are snapped onto the navmesh.
+	/** Picks a spot inside Scatter Radius. Ground / Ledge spots are snapped onto the navmesh and never lie behind a wall.
 	 *  Returns false if no navmesh spot was found (the point is probably off the navmesh). */
 	bool FindSpawnLocation(FRandomStream& Stream, FVector& OutLocation) const;
 

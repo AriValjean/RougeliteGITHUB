@@ -93,6 +93,7 @@ plants), gold (rewards), cyan (exits) or glowing white (health shards). Lily flo
 | --- | --- |
 | Player start | (-32.5, 0) on the entrance terrace, facing +X |
 | Room director | (-41, -4) |
+| Arena trigger | BP_ArenaTrigger at (-22, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points (12) | Both knoll tops, (-23, -15), (-10, -26), (5, -22), (26, -18), (27, 3), (21, 23), (2, 25), in the mere (6, 8), (-11, 13), (13, -8) |
 | Exit symbols | Cyan cubes 7 m above each doorway |
 | Nav mesh bounds | Center (6.7, 0, 3.5) m, size 107 x 96 x 17 m. The nav mesh must be rebuilt in the editor (Build → Build Paths) |
@@ -139,3 +140,5 @@ branches too, so it reports the line as blocked by the near trunks' crowns).
 - No DT_RoomsCPP row yet, like the other test maps.
 - No chests, health shard spots or exploding plants yet (systems not built).
 - Water is opaque vertex color: reflections and a wading splash are for the art pass.
+
+**Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

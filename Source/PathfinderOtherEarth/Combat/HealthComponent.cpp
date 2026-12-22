@@ -7,6 +7,7 @@
 #include "Stats/StatsManagerComponent.h"
 #include "Skills/SkillComponent.h"
 #include "Combat/DamageDebug.h"
+#include "EnemyAI/EnemyShieldComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -212,6 +213,16 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	{
 		OnDamageBlocked.Broadcast(DamageInfo, WouldBeDamage);
 		return false;
+	}
+
+	// Tank shield: stops normal shots from the front. Heavy hits break it and go through.
+	if (UEnemyShieldComponent* Shield = GetOwner() ? GetOwner()->FindComponentByClass<UEnemyShieldComponent>() : nullptr)
+	{
+		if (Shield->HandleIncomingHit(DamageInfo))
+		{
+			OnDamageBlocked.Broadcast(DamageInfo, WouldBeDamage);
+			return false;
+		}
 	}
 
 	FinalDamage = WouldBeDamage;

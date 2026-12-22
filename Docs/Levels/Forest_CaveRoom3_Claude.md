@@ -1,7 +1,7 @@
 # Forest_CaveRoom3_Claude
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_CaveRoom3_Claude`
-**Status:** blockout. Built on 2026-12-19 from the Basic template, no World Partition. Nav mesh not checked yet (run Build > Build Paths).
+**Status:** blockout. Built on 2026-12-19 from the Basic template, no World Partition. Nav mesh built on 2026-12-22.
 **Type:** cave combat room for cave levels 1 to 3, "the Sunken Shrine". Closest to the wide clearing arena type.
 **Landmark:** an 11 m statue of the god on the far wall, pouring water from a bowl.
 **Story:** the people who lived in these caves worshipped a god here. It is shown as a water god, hooded and faceless, whose sign is a ring with a drop of water.
@@ -65,6 +65,7 @@ Models are in `/Game/Blockout/CaveRoom3`. Source files: `SourceArt/Meshes/CaveRo
 | Invisible walls | 72 BlockingVolumes. Block Pawn only. They keep the player out of the wall niches |
 | Player start | (-41.5, 0), facing +X |
 | Room director | (-41, -4) |
+| Arena trigger | BP_ArenaTrigger at (-27, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points | 12: 2 on the gallery, 3 in the pool, 7 on the main floor. At least 2.9 m from any rock |
 | Portals | Exit A at (10, -31), yaw 0, Portal Index 0. Exit B at (2, 31), yaw 0, Portal Index 1 |
 | Nav mesh bounds | x -45..33, y -40..40, z -6.5..6 |
@@ -93,6 +94,6 @@ Models are in `/Game/Blockout/CaveRoom3`. Source files: `SourceArt/Meshes/CaveRo
 - The camera goes inside pillars in every map (cause and fix in [Forest_CaveRoom2_Claude](Forest_CaveRoom2_Claude.md), not applied yet).
 - Fire light through walls: point lights cast no shadows in the blockout, so some light leaks around pillars.
 - No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
-- Nav mesh coverage is not checked, and enemies have not been tested here.
+- Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
 - Cave rewards, difficulty and healing are still open in the design doc.
 - Plain blockout ground and colors (art pass).

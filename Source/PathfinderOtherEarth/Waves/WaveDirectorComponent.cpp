@@ -2,6 +2,8 @@
 
 #include "Waves/WaveDirectorComponent.h"
 #include "Waves/SpawnPoint.h"
+#include "Waves/WavePlanner.h"
+#include "EnemyAI/EnemyCharacterBase.h"
 #include "Difficulty/DifficultySubsystem.h"
 #include "RoomFlow/RoomDirector.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
@@ -14,51 +16,27 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWaveDirector, Log, All);
 
-namespace WaveDirector
-{
-	/** Weighted random pick. Returns INDEX_NONE if nothing has any weight. */
-	template <typename T, typename FWeightFn>
-	int32 PickWeighted(const TArray<T>& Items, FRandomStream& Stream, FWeightFn GetWeight)
-	{
-		float Total = 0.f;
-		for (const T& Item : Items)
-		{
-			Total += FMath::Max(0.f, GetWeight(Item));
-		}
-		if (Total <= 0.f)
-		{
-			return INDEX_NONE;
-		}
+static TAutoConsoleVariable<int32> CVarForceChampion(
+	TEXT("Waves.ForceChampion"), 0,
+	TEXT("1 = every room with generated waves has a Champion (testing)."), ECVF_Cheat);
 
-		float Roll = Stream.FRandRange(0.f, Total);
-		int32 LastValid = INDEX_NONE;
-		for (int32 i = 0; i < Items.Num(); ++i)
-		{
-			const float W = FMath::Max(0.f, GetWeight(Items[i]));
-			if (W <= 0.f)
-			{
-				continue;
-			}
-			LastValid = i;
-			Roll -= W;
-			if (Roll <= 0.f)
-			{
-				return i;
-			}
-		}
-		return LastValid;
-	}
-}
+static TAutoConsoleVariable<int32> CVarForceCombatRoom(
+	TEXT("Waves.ForceCombatRoom"), 0,
+	TEXT("1, 2, 3...: the next room uses the budget and enemies of that combat room in the stage (testing). 0 = off."), ECVF_Cheat);
 
 UWaveDirectorComponent::UWaveDirectorComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+
+	MaxAlivePerRole = { { EEnemyRole::Ranged, 3 }, { EEnemyRole::Tank, 1 }, { EEnemyRole::Bomber, 1 } };
+	RequiredRoles = { EEnemyRole::Rusher, EEnemyRole::Ranged };
 }
 
 URoomFlowSubsystem* UWaveDirectorComponent::GetRoomFlow() const
@@ -81,7 +59,7 @@ FRandomStream& UWaveDirectorComponent::GetStream()
 // Start
 // ======================================================================
 
-void UWaveDirectorComponent::TryStartEncounter()
+void UWaveDirectorComponent::TryStartEncounter(bool bWaitForArena)
 {
 	URoomFlowSubsystem* RoomFlow = GetRoomFlow();
 	if (!RoomFlow)
@@ -113,18 +91,36 @@ void UWaveDirectorComponent::TryStartEncounter()
 
 	// ---- Budget ----
 	WaveCount = FMath::Max(1, Room.WaveCount);
-	const int32 RoomInStage = FMath::Max(0, RoomFlow->RoomsCompletedThisStage); // still used to filter the pools below
+	const int32 ForcedRoom = CVarForceCombatRoom.GetValueOnGameThread();
+	const int32 RoomInStage = ForcedRoom > 0 ? ForcedRoom - 1 : FMath::Max(0, RoomFlow->CombatRoomsCompletedThisStage);
+	const FName StageId = RoomFlow->GetCurrentStageId();
+	FStageRow Stage;
+	RoomFlow->GetStageData(StageId, Stage);
 
-	// Stage + room scaling comes from the Difficulty Subsystem (single source of truth for every system).
-	const UDifficultySubsystem* Difficulty = UDifficultySubsystem::Get(this);
-	const float CreditMultiplier = Difficulty ? Difficulty->GetCreditMultiplier() : 1.f;
-	WaveBudget = BaseCreditsPerWave * CreditMultiplier * Room.BudgetMultiplier;
+	// One roll per room. The stage's ranges already get harder room by room, so the difficulty multiplier
+	// (which also grows per room) is only used by stages that have no ranges yet.
+	if (Stage.RoomBudgets.Num() > 0)
+	{
+		const FRoomBudgetRange& Range = Stage.RoomBudgets[FMath::Min(RoomInStage, Stage.RoomBudgets.Num() - 1)];
+		WaveBudget = GetStream().RandRange(FMath::Min(Range.MinCredits, Range.MaxCredits), FMath::Max(Range.MinCredits, Range.MaxCredits));
+	}
+	else
+	{
+		const UDifficultySubsystem* Difficulty = UDifficultySubsystem::Get(this);
+		WaveBudget = BaseCreditsPerWave * (Difficulty ? Difficulty->GetCreditMultiplier() : 1.f);
+	}
+	WaveBudget *= Room.BudgetMultiplier;
 
-	UE_LOG(LogWaveDirector, Log, TEXT("%s: difficulty level %.2f, credits x%.2f, room budget x%.2f."),
-		*GetNameSafe(GetOwner()), Difficulty ? Difficulty->GetDifficultyLevel() : 1.f, CreditMultiplier, Room.BudgetMultiplier);
+	// At most one champion per room, in a random wave.
+	const bool bChampionRoom = CVarForceChampion.GetValueOnGameThread() > 0
+		|| (RoomInStage >= Stage.ChampionMinRoom && GetStream().FRand() < Stage.ChampionChance);
+	ChampionWave = bChampionRoom ? GetStream().RandRange(1, WaveCount) : 0;
+
+	UE_LOG(LogWaveDirector, Log, TEXT("%s: combat room %d of stage '%s', %.0f credits per wave, champion: %s."),
+		*GetNameSafe(GetOwner()), RoomInStage + 1, *StageId.ToString(), WaveBudget,
+		ChampionWave > 0 ? *FString::Printf(TEXT("wave %d"), ChampionWave) : TEXT("none"));
 
 	// ---- Enemy pools for this stage ----
-	const FName StageId = RoomFlow->GetCurrentStageId();
 	BuildPools(StageId, RoomInStage);
 	if (SingleCards.Num() == 0 && Squads.Num() == 0)
 	{
@@ -161,6 +157,7 @@ void UWaveDirectorComponent::TryStartEncounter()
 
 	// From here on the room can't clear until the waves are done.
 	bEncounterActive = true;
+	bWaitingForArena = bWaitForArena;
 
 	// ---- Load the enemy classes (async, so a big pool doesn't hitch) ----
 	TArray<FSoftObjectPath> ToLoad;
@@ -276,7 +273,27 @@ void UWaveDirectorComponent::OnClassesLoaded()
 	UE_LOG(LogWaveDirector, Log, TEXT("%s: %d waves, %.0f credits per wave, %d single cards, %d squads, %d spawn points."),
 		*GetNameSafe(GetOwner()), WaveCount, WaveBudget, SingleCards.Num(), Squads.Num(), SpawnPoints.Num());
 
+	if (bWaitingForArena)
+	{
+		UE_LOG(LogWaveDirector, Log, TEXT("%s: ready, waiting for the player to enter the arena."), *GetNameSafe(GetOwner()));
+		return;
+	}
 	StartNextWave();
+}
+
+void UWaveDirectorComponent::NotifyArenaEntered()
+{
+	if (!bWaitingForArena)
+	{
+		return;
+	}
+	bWaitingForArena = false;
+
+	// If the enemies are still loading, On Classes Loaded starts the first wave as soon as they're ready.
+	if (bEncounterActive && bClassesLoaded)
+	{
+		StartNextWave();
+	}
 }
 
 // ======================================================================
@@ -297,8 +314,9 @@ void UWaveDirectorComponent::StartNextWave()
 	CurrentWaveSpent = BuyWave(CurrentWave);
 	LastWaveStartTime = World->GetTimeSeconds();
 
-	UE_LOG(LogWaveDirector, Log, TEXT("%s: wave %d/%d bought %d enemies for %d credits (%d carried over)."),
-		*GetNameSafe(GetOwner()), CurrentWave, WaveCount, Queue.Num(), CurrentWaveSpent, CarriedCredits);
+	UE_LOG(LogWaveDirector, Log, TEXT("%s: wave %d/%d bought %d enemies for %d of %.0f credits%s."),
+		*GetNameSafe(GetOwner()), CurrentWave, WaveCount, Queue.Num(), CurrentWaveSpent, WaveBudget,
+		CurrentWave == ChampionWave ? TEXT(", with a champion") : TEXT(""));
 
 	OnWaveStarted.Broadcast(CurrentWave, WaveCount);
 
@@ -319,64 +337,35 @@ void UWaveDirectorComponent::StartNextWave()
 
 int32 UWaveDirectorComponent::BuyWave(int32 WaveNumber)
 {
-	FRandomStream& Stream = GetStream();
-	int32 Credits = FMath::FloorToInt(WaveBudget) + CarriedCredits;
-	int32 Spent = 0;
-
-	// Squads first (designed groups), then single cards to use up what's left.
-	for (int32 Safety = 0; Safety < 200; ++Safety)
+	TArray<FWavePlanCard> PlanCards;
+	for (const TPair<FName, FEnemySpawnCard>& Pair : Cards)
 	{
-		TArray<const FWaveSquadEntry*> AffordableSquads;
-		for (const FWaveSquadEntry& Squad : Squads)
-		{
-			if (Squad.Cost <= Credits)
-			{
-				AffordableSquads.Add(&Squad);
-			}
-		}
-
-		const int32 SquadPick = WaveDirector::PickWeighted(AffordableSquads, Stream, [](const FWaveSquadEntry* S) { return S->Weight; });
-		if (SquadPick != INDEX_NONE)
-		{
-			const FWaveSquadEntry& Squad = *AffordableSquads[SquadPick];
-			const int32 GroupId = NextGroupId++;
-			for (const TPair<FName, int32>& Member : Squad.Members)
-			{
-				for (int32 i = 0; i < Member.Value; ++i)
-				{
-					Queue.Add({ Member.Key, GroupId, WaveNumber });
-				}
-			}
-			Credits -= Squad.Cost;
-			Spent += Squad.Cost;
-			continue;
-		}
-
-		TArray<FName> AffordableCards;
-		for (const FName& Id : SingleCards)
-		{
-			const FEnemySpawnCard* Card = Cards.Find(Id);
-			if (Card && Card->Cost <= Credits)
-			{
-				AffordableCards.Add(Id);
-			}
-		}
-
-		const int32 CardPick = WaveDirector::PickWeighted(AffordableCards, Stream, [this](const FName& Id) { return Cards.FindChecked(Id).Weight; });
-		if (CardPick == INDEX_NONE)
-		{
-			break; // can't afford anything else
-		}
-
-		const FName Id = AffordableCards[CardPick];
-		const int32 Cost = Cards.FindChecked(Id).Cost;
-		Queue.Add({ Id, NextGroupId++, WaveNumber });
-		Credits -= Cost;
-		Spent += Cost;
+		PlanCards.Add({ Pair.Key, Pair.Value.Cost, Pair.Value.Weight, Pair.Value.Role, SingleCards.Contains(Pair.Key), Pair.Value.bCanBeChampion });
+	}
+	TArray<FWavePlanSquad> PlanSquads;
+	for (const FWaveSquadEntry& Squad : Squads)
+	{
+		PlanSquads.Add({ Squad.Id, Squad.Members, Squad.Weight });
 	}
 
-	CarriedCredits = Credits;
-	return Spent;
+	FWavePlanRules Rules;
+	Rules.MinEnemies = FMath::Min(MinEnemiesPerWave, MaxEnemiesPerWave);
+	Rules.MaxEnemies = MaxEnemiesPerWave;
+	Rules.MaxPerRole = MaxAlivePerRole;
+	Rules.bWantChampion = WaveNumber == ChampionWave;
+	Rules.ChampionCostMultiplier = ChampionCostMultiplier;
+	if (WaveNumber == 1)
+	{
+		Rules.RequiredRoles = RequiredRoles;
+	}
+
+	const FWavePlan Plan = WavePlanner::PlanWave(PlanCards, PlanSquads, FMath::FloorToInt(WaveBudget), Rules, GetStream());
+	for (const FWavePlanEnemy& Enemy : Plan.Enemies)
+	{
+		Queue.Add({ Enemy.CardId, NextGroupId + Enemy.Group, WaveNumber, Enemy.bChampion, Enemy.Cost });
+	}
+	NextGroupId += Plan.GroupCount;
+	return Plan.Cost;
 }
 
 // ======================================================================
@@ -403,8 +392,14 @@ void UWaveDirectorComponent::ProcessQueue()
 		return;
 	}
 
-	const FWavePendingSpawn Entry = Queue[0];
-	Queue.RemoveAt(0);
+	// Skip past roles that are at their limit (e.g. three shooters still alive from the last wave).
+	const int32 Index = FindSpawnableIndex();
+	if (Index == INDEX_NONE)
+	{
+		return; // the timer tries again; room opens up when one of them dies
+	}
+	const FWavePendingSpawn Entry = Queue[Index];
+	Queue.RemoveAt(Index);
 
 	const FEnemySpawnCard* Card = Cards.Find(Entry.CardId);
 
@@ -429,6 +424,7 @@ void UWaveDirectorComponent::ProcessQueue()
 	}
 
 	++Telegraphing;
+	++TelegraphingRoles.FindOrAdd(Card->Role);
 
 	if (TelegraphEffect)
 	{
@@ -445,21 +441,23 @@ void UWaveDirectorComponent::ProcessQueue()
 	if (TelegraphTime > 0.f)
 	{
 		FTimerHandle Handle;
-		const FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UWaveDirectorComponent::FinishSpawn, Entry.CardId, Entry.WaveNumber, Location);
+		const FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UWaveDirectorComponent::FinishSpawn, Entry, Location);
 		World->GetTimerManager().SetTimer(Handle, Delegate, TelegraphTime, false);
 	}
 	else
 	{
-		FinishSpawn(Entry.CardId, Entry.WaveNumber, Location);
+		FinishSpawn(Entry, Location);
 	}
 }
 
-void UWaveDirectorComponent::FinishSpawn(FName CardId, int32 WaveNumber, FVector Location)
+void UWaveDirectorComponent::FinishSpawn(FWavePendingSpawn Entry, FVector Location)
 {
 	Telegraphing = FMath::Max(0, Telegraphing - 1);
+	int32& RoleTelegraphing = TelegraphingRoles.FindOrAdd(GetRole(Entry.CardId));
+	RoleTelegraphing = FMath::Max(0, RoleTelegraphing - 1);
 
 	UWorld* World = GetWorld();
-	const FEnemySpawnCard* Card = Cards.Find(CardId);
+	const FEnemySpawnCard* Card = Cards.Find(Entry.CardId);
 	UClass* EnemyClass = Card ? Card->EnemyClass.Get() : nullptr;
 	if (!World || !EnemyClass)
 	{
@@ -509,7 +507,15 @@ void UWaveDirectorComponent::FinishSpawn(FName CardId, int32 WaveNumber, FVector
 			UE_LOG(LogWaveDirector, Warning, TEXT("%s has no Health Component, so it can't die or count toward the room."), *Enemy->GetName());
 		}
 
-		Spawned.Add({ Enemy, WaveNumber, Card->Cost });
+		if (Entry.bChampion)
+		{
+			if (AEnemyCharacterBase* Champion = Cast<AEnemyCharacterBase>(Enemy))
+			{
+				Champion->MakeChampion();
+			}
+		}
+
+		Spawned.Add({ Enemy, Entry.WaveNumber, Entry.Cost, Card->Role });
 
 		if (ARoomDirector* Director = Cast<ARoomDirector>(GetOwner()))
 		{
@@ -518,6 +524,37 @@ void UWaveDirectorComponent::FinishSpawn(FName CardId, int32 WaveNumber, FVector
 	}
 
 	CheckProgress();
+}
+
+EEnemyRole UWaveDirectorComponent::GetRole(FName CardId) const
+{
+	const FEnemySpawnCard* Card = Cards.Find(CardId);
+	return Card ? Card->Role : EEnemyRole::Melee;
+}
+
+int32 UWaveDirectorComponent::GetFieldCount(EEnemyRole Role)
+{
+	GetAliveCount(); // prunes the dead
+	int32 Count = TelegraphingRoles.FindRef(Role);
+	for (const FWaveSpawnedEnemy& E : Spawned)
+	{
+		Count += E.Role == Role ? 1 : 0;
+	}
+	return Count;
+}
+
+int32 UWaveDirectorComponent::FindSpawnableIndex()
+{
+	for (int32 i = 0; i < Queue.Num(); ++i)
+	{
+		const EEnemyRole Role = GetRole(Queue[i].CardId);
+		const int32* Max = MaxAlivePerRole.Find(Role);
+		if (!Max || *Max <= 0 || GetFieldCount(Role) < *Max)
+		{
+			return i;
+		}
+	}
+	return INDEX_NONE;
 }
 
 ASpawnPoint* UWaveDirectorComponent::ChooseSpawnPoint(ESpawnPointType Type)

@@ -10,6 +10,7 @@
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "StateTreeExecutionContext.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "NavigationSystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEnemyTasks, Log, All);
 
@@ -23,6 +24,113 @@ namespace
 	AEnemyCharacterBase* GetEnemy(const AAIController* Controller)
 	{
 		return Controller ? Cast<AEnemyCharacterBase>(Controller->GetPawn()) : nullptr;
+	}
+
+	/** How far one back-away step goes, and how often a new spot may be picked. */
+	constexpr float RetreatStep = 600.f;
+	constexpr double RepositionInterval = 0.6;
+
+	/** Best spot to back away to: walkable, farther from the target, preferably still with a view of it. */
+	bool FindRetreatSpot(const AEnemyCharacterBase& Enemy, const AActor& Target, FVector& OutSpot)
+	{
+		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Enemy.GetWorld());
+		const FVector From = Enemy.GetActorLocation();
+		const FVector TargetLocation = Target.GetActorLocation();
+		FVector Away = (From - TargetLocation).GetSafeNormal2D();
+		if (!Nav)
+		{
+			return false;
+		}
+		if (Away.IsNearlyZero())
+		{
+			Away = -Enemy.GetActorForwardVector();
+		}
+
+		// Straight back first, then more and more sideways, so a wall behind it makes it slip past instead of getting stuck.
+		const float CurrentDistance = FVector::Dist2D(From, TargetLocation);
+		float BestDistance = CurrentDistance + 50.f;
+		bool bFound = false;
+		for (const float Angle : { 0.f, 35.f, -35.f, 70.f, -70.f })
+		{
+			const FVector Wanted = From + Away.RotateAngleAxis(Angle, FVector::UpVector) * RetreatStep;
+			FNavLocation OnNav;
+			if (!Nav->ProjectPointToNavigation(Wanted, OnNav, FVector(150.f, 150.f, 300.f), &Enemy.GetNavAgentPropertiesRef()))
+			{
+				continue;
+			}
+			const float Distance = FVector::Dist2D(OnNav.Location, TargetLocation);
+			if (Distance > BestDistance)
+			{
+				BestDistance = Distance;
+				OutSpot = OnNav.Location;
+				bFound = true;
+			}
+		}
+		return bFound;
+	}
+
+	/** Walking but getting nowhere for this long = snagged on something: step aside for a moment, then try again. */
+	constexpr double StuckTime = 1.5;
+	constexpr double SidestepTime = 0.8;
+
+	/** Returns true while the enemy is stepping aside (leave its movement alone then). */
+	bool UpdateStuckCheck(AEnemyAIController& AI, const AEnemyCharacterBase& Enemy, FVector& ProgressLocation, double& ProgressTime, double& SidestepUntil)
+	{
+		const double Now = Enemy.GetWorld()->GetTimeSeconds();
+		if (Now < SidestepUntil)
+		{
+			return true;
+		}
+
+		const FVector Location = Enemy.GetActorLocation();
+		if (AI.GetMoveStatus() != EPathFollowingStatus::Moving || FVector::Dist2D(Location, ProgressLocation) > 50.f)
+		{
+			ProgressLocation = Location;
+			ProgressTime = Now;
+			return false;
+		}
+		if (Now - ProgressTime < StuckTime)
+		{
+			return false;
+		}
+
+		ProgressTime = Now;
+		FNavLocation Spot;
+		const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Enemy.GetWorld());
+		if (Nav && Nav->GetRandomReachablePointInRadius(Location, 300.f, Spot))
+		{
+			UE_LOG(LogEnemyTasks, Verbose, TEXT("%s was stuck, stepping aside."), *Enemy.GetName());
+			AI.MoveToLocation(Spot.Location, 20.f);
+			SidestepUntil = Now + SidestepTime;
+			return true;
+		}
+		return false;
+	}
+
+	/** Holds the enemy between its Preferred Distances. */
+	void UpdateKeepDistance(AEnemyAIController& AI, AEnemyCharacterBase& Enemy, AActor& Target, float AcceptanceRadius, double& NextRepositionTime)
+	{
+		const double Now = Enemy.GetWorld()->GetTimeSeconds();
+		if (Now < NextRepositionTime)
+		{
+			return;
+		}
+		NextRepositionTime = Now + RepositionInterval;
+
+		const float Distance = FVector::Dist2D(Enemy.GetActorLocation(), Target.GetActorLocation());
+		if (Distance > Enemy.GetPreferredMaxDistance() || !Enemy.HasClearShot(&Target))
+		{
+			AI.MoveToActor(&Target, AcceptanceRadius);
+			return;
+		}
+
+		FVector Spot;
+		if (Distance < Enemy.GetPreferredMinDistance() && FindRetreatSpot(Enemy, Target, Spot))
+		{
+			AI.MoveToLocation(Spot, 50.f);
+			return;
+		}
+		AI.StopMovement(); // in position (or cornered): wait for the next shot
 	}
 }
 
@@ -54,7 +162,19 @@ EStateTreeRunStatus FEnemyChaseTargetTask::EnterState(FStateTreeExecutionContext
 	}
 
 	AI->SetFocus(Target);
-	AI->MoveToActor(Target, Data.AcceptanceRadius);
+	AEnemyCharacterBase* Enemy = GetEnemy(AI);
+	Data.ProgressLocation = Enemy->GetActorLocation();
+	Data.ProgressTime = Enemy->GetWorld()->GetTimeSeconds();
+	Data.SidestepUntil = 0.0;
+	if (Enemy->KeepsDistance())
+	{
+		Data.NextRepositionTime = 0.0;
+		UpdateKeepDistance(*AI, *Enemy, *Target, Data.AcceptanceRadius, Data.NextRepositionTime);
+	}
+	else
+	{
+		AI->MoveToActor(Target, Data.AcceptanceRadius);
+	}
 	return EStateTreeRunStatus::Running;
 }
 
@@ -83,13 +203,39 @@ EStateTreeRunStatus FEnemyChaseTargetTask::Tick(FStateTreeExecutionContext& Cont
 	if (AI->GetFocusActor() != Target)
 	{
 		AI->SetFocus(Target);
-		AI->MoveToActor(Target, Data.AcceptanceRadius);
+		Data.NextRepositionTime = 0.0;
+		if (!Enemy->KeepsDistance())
+		{
+			AI->MoveToActor(Target, Data.AcceptanceRadius);
+		}
 	}
 
 	// An attack is ready and in range: hand over to the Attack state.
 	if (Enemy->ChooseAttack(Target) != INDEX_NONE)
 	{
 		return EStateTreeRunStatus::Succeeded;
+	}
+
+	const bool bWasSidestepping = Data.SidestepUntil > 0.0;
+	if (UpdateStuckCheck(*AI, *Enemy, Data.ProgressLocation, Data.ProgressTime, Data.SidestepUntil))
+	{
+		return EStateTreeRunStatus::Running;
+	}
+	if (bWasSidestepping)
+	{
+		// Done stepping aside: back to the chase.
+		Data.SidestepUntil = 0.0;
+		Data.NextRepositionTime = 0.0;
+		if (!Enemy->KeepsDistance())
+		{
+			AI->MoveToActor(Target, Data.AcceptanceRadius);
+		}
+	}
+
+	if (Enemy->KeepsDistance())
+	{
+		UpdateKeepDistance(*AI, *Enemy, *Target, Data.AcceptanceRadius, Data.NextRepositionTime);
+		return EStateTreeRunStatus::Running;
 	}
 
 	// Path finished or was dropped (e.g. after a stun) but we still can't attack: keep closing in.
@@ -134,7 +280,8 @@ EStateTreeRunStatus FEnemyAttackTask::EnterState(FStateTreeExecutionContext& Con
 	const int32 AttackIndex = Enemy->ChooseAttack(Target);
 	if (AttackIndex == INDEX_NONE)
 	{
-		UE_LOG(LogEnemyTasks, Warning, TEXT("Attack failed on %s: no attack ready and in range."), *Enemy->GetName());
+		// Normal: another enemy took the last attack turn, or the target just moved. Chase again.
+		UE_LOG(LogEnemyTasks, Verbose, TEXT("Attack skipped on %s: no attack ready, in range and allowed."), *Enemy->GetName());
 		return EStateTreeRunStatus::Failed;
 	}
 	if (!Enemy->StartAttack(AttackIndex))
@@ -158,7 +305,7 @@ EStateTreeRunStatus FEnemyAttackTask::Tick(FStateTreeExecutionContext& Context, 
 	// Target vanished mid-swing (player went into stealth): cancel the attack, like a stun would.
 	if (Enemy->IsAttacking() && AI && !AI->GetAttackTarget())
 	{
-		Enemy->StopAnimMontage();
+		Enemy->CancelAttack();
 		AI->ClearFocus(EAIFocusPriority::Gameplay);
 		return EStateTreeRunStatus::Succeeded;
 	}

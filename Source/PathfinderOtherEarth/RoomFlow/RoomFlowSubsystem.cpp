@@ -99,6 +99,7 @@ void URoomFlowSubsystem::EndRun(bool bTravelToCamp)
 void URoomFlowSubsystem::ResetStageState()
 {
 	RoomsCompletedThisStage = 0;
+	CombatRoomsCompletedThisStage = 0;
 	OptionalShopsThisStage = 0;
 	ElitesOfferedThisStage = 0;
 	bCurrentRoomCleared = false;
@@ -184,6 +185,10 @@ void URoomFlowSubsystem::NotifyRoomCleared()
 		if (CurrentRoomType != ERoomType::Boss)
 		{
 			++RoomsCompletedThisStage;
+		}
+		if (CurrentRoomType == ERoomType::Combat)
+		{
+			++CombatRoomsCompletedThisStage;
 		}
 	}
 
@@ -475,6 +480,18 @@ int32 URoomFlowSubsystem::GetOverallStageNumber() const
 		}
 	}
 	return StagesBefore + GetStageNumber();
+}
+
+bool URoomFlowSubsystem::GetStageData(FName StageId, FStageRow& OutRow) const
+{
+	UDataTable* StagesTable = RoomFlow::Stages();
+	const FStageRow* Row = StagesTable ? StagesTable->FindRow<FStageRow>(StageId, TEXT("GetStageData"), false) : nullptr;
+	if (!Row)
+	{
+		return false;
+	}
+	OutRow = *Row;
+	return true;
 }
 
 FName URoomFlowSubsystem::GetStageIdAt(int32 Index) const

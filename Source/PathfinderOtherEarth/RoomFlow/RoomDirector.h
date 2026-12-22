@@ -6,6 +6,7 @@
 // Enemies already placed in the level are found automatically (by Enemy Class) one tick after BeginPlay.
 // Combat rooms set to Generated Waves (DT_RoomsCPP) are filled by the Wave Director component,
 // which registers each enemy it spawns. The room can't clear until every wave has spawned and died.
+// If the level has an Arena Trigger, the waves wait until the player enters the arena.
 // A room with no enemies (Start, Shop, NPC) clears right away and gives no rewards.
 
 #pragma once
@@ -41,6 +42,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Room")
 	UWaveDirectorComponent* GetWaveDirector() const { return WaveDirector; }
+
+	/** Called by an Arena Trigger when the player enters the arena: the waves start. */
+	void NotifyArenaEntered();
 
 	/** Called by the Wave Director once its last wave has fully spawned, so the room can clear when they die. */
 	void NotifyWavesFinished();

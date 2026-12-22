@@ -121,6 +121,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	bool GetRoomData(FName RoomId, FRoomRow& OutRow) const;
 
+	/** Looks up a row in DT_StagesCPP. */
+	UFUNCTION(BlueprintPure, Category = "Room Flow")
+	bool GetStageData(FName StageId, FStageRow& OutRow) const;
+
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	bool IsCurrentRoomCleared() const { return bCurrentRoomCleared; }
 
@@ -145,6 +149,10 @@ public:
 	/** Rooms cleared in this stage (Start and Boss rooms don't count). Compared against MinRoomsBeforeBoss. */
 	UPROPERTY(BlueprintReadOnly, Category = "Room Flow|State")
 	int32 RoomsCompletedThisStage = 0;
+
+	/** Combat rooms cleared in this stage (shops, elites and the start room don't count). Drives wave budgets and which enemies can appear. */
+	UPROPERTY(BlueprintReadOnly, Category = "Room Flow|State")
+	int32 CombatRoomsCompletedThisStage = 0;
 
 	/** Rooms cleared this run, all stages (Start rooms don't count). For difficulty scaling later. */
 	UPROPERTY(BlueprintReadOnly, Category = "Room Flow|State")

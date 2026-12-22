@@ -42,10 +42,16 @@ pixel art still become 3D stylized assets). See "Art direction" in Docs/LevelDes
 - `Combat/`: Health, Status Effects (slow, stun, root, stagger, taunt, armor break, weaken, knockback/pull
   immunities), Hit Reaction (poise), Hit Feedback (hitstop, flash), camera shake, Input Buffer, damage debug.
 - `RoomFlow/`: `URoomFlowSubsystem` (World → Stage → Room, seeded run), `ARoomDirector` (one per room level;
-  room clears when its enemies die), `ARoomPortal`, settings in Project Settings.
+  room clears when its enemies die), `AArenaTrigger` (waves wait until the player enters the arena), `ARoomPortal`,
+  settings in Project Settings.
 - `Waves/`: `UWaveDirectorComponent` (on the room director; credit-based overlapping waves from
-  DT_EnemyCardsCPP / DT_SquadsCPP), `ASpawnPoint`.
-- `Enemies/`, `EnemyAI/` (StateTree + C++ tasks), `Stats/`, `Accessory/`, `Loot/`, `Inventory/`, `Crafting/`,
+  DT_EnemyCardsCPP / DT_SquadsCPP), `WavePlanner` (what one wave is made of; plain C++), `ASpawnPoint`.
+- `EnemyAI/`: StateTree + C++ tasks, melee / projectile / ground mark attacks (`AEnemyProjectile`,
+  `AEnemyGroundStrike`), `UEnemyShieldComponent` (tank), `UEnemyAttackLimitSubsystem` (turns to attack). Attack limits
+  and champion strength: Project Settings → Game → Enemy Combat.
+- `Story/`: NPC dialogue, lore items and run history (see "Dialogue and lore").
+- `Tests/`: `Pathfinder.*` = rule tests, run in the editor. `PathfinderStory.*` = real conversations, game mode only.
+- `Enemies/`, `Stats/`, `Accessory/`, `Loot/`, `Inventory/`, `Crafting/`,
   `Currency/`, `Meta/` (save, Memoria meta-progression), `Difficulty/`, `Shop/`, `UI/` (CommonUI layers),
   `Core/` (run subsystem, game mode, debug console commands), `Balance/`.
 
@@ -77,6 +83,25 @@ pixel art still become 3D stylized assets). See "Art direction" in Docs/LevelDes
   repeat in a run. Death → camp (materials and weapons kept, gold/accessories/level reset).
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
+
+## Dialogue and lore (built 2026-12-22)
+
+Full write-up: https://claude.ai/artifact/2R8xiS339bL4wPnRWb9J2h. Story so far: https://claude.ai/artifact/7kn9cb9A3ujtmgumh7tsvV.
+
+- User rules: listening only, NEVER player choices; the player character talks back. Player portrait on the left with
+  the box to its right, NPC portrait on the right with the box to its left. Whoever isn't speaking has no portrait.
+- Tables in `Content/Systems/Dialogue`: `DT_DialogueCPP` (one row per conversation: NPC, conditions, priority, repeat
+  rule, lines), `DT_DialogueSpeakersCPP` (name, title, portrait), `DT_LoreItemsCPP`. Settings: Project Settings → Game → Story.
+- Interact on an actor with a **Dialogue** component (`BP_NPCBASE` has one; set its Speaker) plays the conversation first, then
+  its normal Event Interact (the menu). Highest priority wins. One new conversation per NPC per level visit; only
+  reactions to lore from the latest run don't wait. Skipping counts as heard.
+- Priorities: 100 first meeting, 80 lore, 60 to 70 last run, 40 milestones, 20 other, 0 small talk (off by default).
+- Lore items are kept for good, also after death. Give one with **Grant Lore Item** (Lore Subsystem). NPCs react on the
+  first return to camp: conditions At Camp + Lore Item Found In Latest Run.
+- Run history, heard conversations and lore are in the meta save (`FStoryProgress`). Giving up or closing the game
+  mid-run counts as Abandoned, not as a death.
+- Placeholders: all lines, names and portraits. Not built: real lore items and pickups, collection menu, "lore found" popup.
+  Gamepad buttons are untested.
 
 ## Level design decisions (decided 2026-12-16)
 
@@ -230,12 +255,20 @@ Pacing (section 8). Numbers are starting points.
   4 m ramps (no stairs/ladders), a collapsed roof opening lighting the arena center. First build: three cave rooms, a
   level 4 room, the elite room. Rewards, difficulty and cave healing (shards or cave shop) are still open.
 
-Decided but NOT BUILT yet (the code still opens a new map at every portal and starts waves when the room loads):
+BUILT 2026-12-22 for Forest, passed automatic tests, NOT yet playtested by hand for feel and class fairness. Full
+write-up: https://claude.ai/artifact/W54BmGewG3uwy1ttFxUHAX. The "not built" list in the decisions doc may still name these.
 
-- Waves start when the player enters the arena.
+- Waves start when the player enters the arena (`BP_ArenaTrigger`). Rooms without one start when the room loads.
+- Melee, rusher, tank and bomber (`Content/Characters/Enemies/Forest`), slime and shooter (`BP_Enemy_Slime` and
+  `BP_Enemy_ThornSpite` in `Standard_Enemy`). All use placeholder bodies.
+- Champions (any normal enemy; purple glow), limits per role, attack limits, squads.
+- Random room strength: Room Budgets and Champion Chance in `DT_StagesCPP`, row `Forest`. Enemy numbers:
+  `DT_EnemyStatsCPP`, `DT_EnemyRewards`, `DT_EnemyCardsCPP`.
+
+Decided but NOT BUILT yet (the code still opens a new map at every portal):
+
 - Compass, off-screen attack arrows, floating exit symbols.
-- Rusher, shooter, tank and bomber enemies, champions, per-role limits, attack limits.
-- Health shards, shop potion, quiet room, random room strength.
+- Health shards, shop potion, quiet room.
 - Choice and Cursed chests, secret accessory pool, story pieces, random chest spots.
 - Exploding plants, secret spot activation, curses, enemy highlights and foliage that fades near the camera.
 - The next room streams in while the player walks the passage, then the old room unloads. Portals stay only for
@@ -246,13 +279,13 @@ Forest build plan (finish each step before the next):
 1. Forest_Room1 without World Partition (commit to Git first).
 2. Blockout: sculpted Landscape ground, then simple shapes for cliffs, raised areas, bridge, entrance, exits,
    landmark and spawn points.
-3. Arena trigger starts the waves.
-4. Rusher and shooter, plus limits on wave size and roles.
+3. Arena trigger starts the waves. (Built)
+4. Rusher and shooter, plus limits on wave size and roles. (Built)
 5. Playtest with all four classes until the fight is fun.
 6. Second room blockout + streaming test, including enemy navigation.
 7. Compass, exit symbols, screen-edge attack arrow.
 8. One chest per room with random spots, health shards, shop potion.
-9. Other three combat rooms, with tank, bomber and champions.
+9. Other three combat rooms, with tank, bomber and champions. (Enemies and champions built)
 10. Exploding plants, Choice and Cursed chests, quiet room, secrets.
 11. Art pass: foliage, ground painting, lighting, enemy highlights.
 
@@ -266,6 +299,8 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
   component runs generated waves when the room's DT_RoomsCPP row uses Generated Waves.
 - Place several **BP_SpawnPoint** actors around the arena (same folder); their Spawn Point Type must match the
   enemy cards. Spawns snap to the navmesh, so the room needs a **NavMeshBoundsVolume** covering the floor.
+- Combat rooms need a **BP_ArenaTrigger** (same folder) across the whole way into the arena, right after the safe
+  entrance. Never in Shop, Start or Boss rooms.
 - Portals: **BP_BasePortal** (child of C++ `ARoomPortal`), placed where the player exits (still used until
   passages are built). Player start: a PlayerStart.
 - Enemies must be child Blueprints of BP_EnemyBase (AI = AIC_EnemyBase + ST_EnemyMelee StateTree).
@@ -287,8 +322,13 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
 
 `Run.StartAtStage <N>`, `Run.ReturnToCamp`, `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
+Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
+0 = normal), `Room.KillEnemies`.
+Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]
+[stage]` (camp only), `Lore.Give <row>`, `Lore.Reset`.
 Room playtest stats (`RoomFlow/URoomPlaytestSubsystem`, debug builds only): every combat room played appends a row to
 `Saved/Playtest/RoomPlaytest.csv` (map, class, fight time, kills, hits taken/avoided, damage, lowest health, result).
 `Playtest.Stats` prints the current room, `Playtest.Label <tag>` tags rows for A/B tests, `Playtest.Enabled 0/1`.
 Log category: LogRoomPlaytest.
-Useful log categories: LogWeaponManager, LogWeaponBase, LogEnemyTasks, LogEnemy, LogRoomFlow.
+Useful log categories: LogWeaponManager, LogWeaponBase, LogEnemyTasks, LogEnemy, LogRoomFlow,
+LogWaveDirector, LogArenaTrigger, LogDialogue, LogLore.

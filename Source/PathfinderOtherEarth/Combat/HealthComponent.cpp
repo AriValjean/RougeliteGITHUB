@@ -9,6 +9,9 @@
 #include "Combat/DamageDebug.h"
 #include "EnemyAI/EnemyShieldComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
+#include "RoomFlow/RoomFlowSubsystem.h"
+#include "Enemies/EnemyInfoComponent.h"
+#include "GameFramework/Pawn.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -278,6 +281,7 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	{
 		bIsDead = true;
 		ClearModifiersOnDeath(); // marks, armor break, weaken end on death
+		ReportPlayerDeath(DamageInfo.Instigator, false);
 		OnDeath.Broadcast(DamageInfo.Instigator);
 	}
 
@@ -295,7 +299,18 @@ void UHealthComponent::Kill(AActor* Killer)
 	bIsDead = true;
 	ClearModifiersOnDeath();
 	BroadcastHealthChanged();
+	ReportPlayerDeath(Killer, !UEnemyInfoComponent::FindEnemyInfo(Killer)); // the pause menu's Abandon Run ends up here
 	OnDeath.Broadcast(Killer);
+}
+
+void UHealthComponent::ReportPlayerDeath(const AActor* Killer, bool bGaveUp) const
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const UGameInstance* GI = Pawn && Pawn->IsPlayerControlled() ? Pawn->GetGameInstance() : nullptr;
+	if (URoomFlowSubsystem* RoomFlow = GI ? GI->GetSubsystem<URoomFlowSubsystem>() : nullptr)
+	{
+		RoomFlow->NotifyPlayerDied(Killer, bGaveUp);
+	}
 }
 
 bool UHealthComponent::TryDeathDefiance()

@@ -267,6 +267,9 @@ private:
 	/** Called when health hits 0. Uses a charge and revives if possible; returns true if death was prevented. */
 	bool TryDeathDefiance();
 
+	/** If this is the player: tells Room Flow how the run ended, before anything reacts to the death. */
+	void ReportPlayerDeath(const AActor* Killer, bool bGaveUp) const;
+
 	void EndDefianceInvulnerability();
 
 	/** Barrier fade tick (every Barrier Decay Interval once the delay has passed). */

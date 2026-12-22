@@ -7,6 +7,7 @@
 #include "GameFramework/SaveGame.h"
 #include "Items/WeaponManagerComponent.h"
 #include "Inventory/InventoryTypes.h"
+#include "Story/StoryTypes.h"
 #include "PathfinderMetaSave.generated.h"
 
 UCLASS()
@@ -15,9 +16,9 @@ class PATHFINDEROTHEREARTH_API UPathfinderMetaSave : public USaveGame
 	GENERATED_BODY()
 
 public:
-	/** 1 = Memoria + upgrades. 2 = + weapons, class, materials. 3 = + elite/boss defeats. Older saves still load. */
+	/** 1 = Memoria + upgrades. 2 = + weapons, class, materials. 3 = + elite/boss defeats. 4 = + story (runs, conversations, lore). Older saves still load. */
 	UPROPERTY()
-	int32 SaveVersion = 3;
+	int32 SaveVersion = 4;
 
 	/** Only currencies that do NOT reset each run (e.g. Memoria). */
 	UPROPERTY()
@@ -42,4 +43,8 @@ public:
 	/** Elite / Boss enemy ID -> times defeated. */
 	UPROPERTY()
 	TMap<FName, int32> EnemyDefeats;
+
+	/** Run history, conversations heard and lore items found. */
+	UPROPERTY()
+	FStoryProgress Story;
 };

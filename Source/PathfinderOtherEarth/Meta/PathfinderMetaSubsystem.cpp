@@ -95,6 +95,13 @@ void UPathfinderMetaSubsystem::LoadMeta()
 
 	Currencies = Save->Currencies;
 	EnemyDefeats = Save->EnemyDefeats;
+	Story = Save->Story;
+
+	// The game was closed during a run: that run is over.
+	if (Story.Runs.StageInProgress > 0)
+	{
+		RecordRunEnded(ERunResult::Abandoned);
+	}
 
 	// Copy ranks, dropping upgrades that no longer exist and clamping to the table's current max rank.
 	UpgradeRanks.Reset();
@@ -149,6 +156,7 @@ void UPathfinderMetaSubsystem::SaveMeta(bool bAsync)
 	}
 	Save->UpgradeRanks = UpgradeRanks;
 	Save->EnemyDefeats = EnemyDefeats;
+	Save->Story = Story;
 
 	if (const UPathfinderRunSubsystem* Run = GetRunSubsystem())
 	{
@@ -177,6 +185,43 @@ void UPathfinderMetaSubsystem::RecordEnemyDefeated(FName EnemyId)
 	const int32 Count = ++EnemyDefeats.FindOrAdd(EnemyId);
 	UE_LOG(LogMeta, Log, TEXT("Defeated '%s' (%d time(s))."), *EnemyId.ToString(), Count);
 	RequestSave();
+}
+
+// ======================= Story =======================
+
+FStoryProgress& UPathfinderMetaSubsystem::EditStoryProgress()
+{
+	RequestSave();
+	return Story;
+}
+
+void UPathfinderMetaSubsystem::RecordRunStarted(int32 StageNumber)
+{
+	FRunHistory& Runs = EditStoryProgress().Runs;
+	++Runs.RunsStarted;
+	Runs.StageInProgress = FMath::Max(1, StageNumber);
+}
+
+void UPathfinderMetaSubsystem::RecordRunStage(int32 StageNumber)
+{
+	EditStoryProgress().Runs.StageInProgress = FMath::Max(1, StageNumber);
+}
+
+void UPathfinderMetaSubsystem::RecordRunEnded(ERunResult Result, FName KillerId, const FString& KillerName)
+{
+	FRunHistory& Runs = EditStoryProgress().Runs;
+	Runs.LastResult = Result;
+	Runs.LastStageNumber = Runs.StageInProgress;
+	Runs.StageInProgress = 0;
+	Runs.LastKillerId = KillerId;
+	Runs.LastKillerName = KillerName;
+	Runs.Deaths += Result == ERunResult::Died ? 1 : 0;
+	Runs.Wins += Result == ERunResult::Won ? 1 : 0;
+
+	UE_LOG(LogMeta, Log, TEXT("Run %d ended: %s in stage %d%s. Total: %d deaths, %d wins."), Runs.RunsStarted,
+		*StaticEnum<ERunResult>()->GetNameStringByValue(static_cast<int64>(Result)), Runs.LastStageNumber,
+		KillerId.IsNone() ? TEXT("") : *FString::Printf(TEXT(", killed by %s (%s)"), *KillerName, *KillerId.ToString()),
+		Runs.Deaths, Runs.Wins);
 }
 
 void UPathfinderMetaSubsystem::RequestSave()
@@ -618,6 +663,7 @@ void UPathfinderMetaSubsystem::ResetAllProgress()
 	BroadcastAllCurrencies();
 
 	EnemyDefeats.Reset();
+	Story = FStoryProgress();
 
 	// Weapons, class and materials back to defaults. Living components reset themselves on On Save Reset.
 	if (UPathfinderRunSubsystem* Run = GetRunSubsystem())

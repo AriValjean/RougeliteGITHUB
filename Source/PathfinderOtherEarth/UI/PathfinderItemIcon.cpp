@@ -3,6 +3,7 @@
 #include "CommonLazyImage.h"
 #include "CommonTextBlock.h"
 #include "Components/Image.h"
+#include "Styling/SlateBrush.h"
 #include "UI/PathfinderUIStyleLibrary.h"
 
 void UPathfinderItemIcon::NativePreConstruct()
@@ -37,7 +38,21 @@ void UPathfinderItemIcon::Refresh()
 {
 	if (FrameImage)
 	{
-		FrameImage->SetColorAndOpacity(UPathfinderUIStyleLibrary::GetRarityFrameColor(Rarity));
+		const FLinearColor FrameColor = UPathfinderUIStyleLibrary::GetRarityFrameColor(Rarity);
+		FSlateBrush FrameBrush = FrameImage->GetBrush();
+
+		if (FrameBrush.DrawAs == ESlateBrushDrawType::RoundedBox)
+		{
+			// Slate only tints a Rounded Box's fill with Color and Opacity. The outline has its own color in the brush,
+			// so the rarity color has to be written there.
+			FrameBrush.OutlineSettings.Color = FSlateColor(FrameColor);
+			FrameImage->SetBrush(FrameBrush);
+		}
+		else
+		{
+			// A frame texture is tinted the normal way.
+			FrameImage->SetColorAndOpacity(FrameColor);
+		}
 	}
 
 	if (IconImage)

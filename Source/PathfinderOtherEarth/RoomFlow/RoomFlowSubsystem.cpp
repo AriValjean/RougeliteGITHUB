@@ -7,6 +7,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Enemies/EnemyInfoComponent.h"
+#include "Meta/PathfinderMetaSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRoomFlow, Log, All);
 
@@ -51,6 +53,7 @@ bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32
 	RunSeed = (Seed != 0) ? Seed : FMath::Rand();
 	Stream.Initialize(RunSeed);
 
+	const bool bWasInRun = bRunActive;
 	bRunActive = true;
 	CurrentWorld = WorldId;
 	CurrentStageIndex = StageNumber - 1;
@@ -67,12 +70,68 @@ bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32
 		return false;
 	}
 
+	if (UPathfinderMetaSubsystem* Meta = GetMeta())
+	{
+		if (bWasInRun)
+		{
+			Meta->RecordRunEnded(ERunResult::Abandoned); // a new run started without ending the old one
+		}
+		Meta->RecordRunStarted(GetOverallStageNumber());
+	}
+	PendingResult = ERunResult::Abandoned;
+
 	UE_LOG(LogRoomFlow, Log, TEXT("Run started: World '%s', stage %d ('%s'), seed %d."), *CurrentWorld.ToString(), StageNumber, *StageId.ToString(), RunSeed);
 	return OpenRoom(StartRoom);
 }
 
+UPathfinderMetaSubsystem* URoomFlowSubsystem::GetMeta() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	return GI ? GI->GetSubsystem<UPathfinderMetaSubsystem>() : nullptr;
+}
+
+void URoomFlowSubsystem::NotifyPlayerDied(const AActor* Killer, bool bGaveUp)
+{
+	if (!bRunActive)
+	{
+		return;
+	}
+
+	PendingResult = bGaveUp ? ERunResult::Abandoned : ERunResult::Died;
+	PendingKillerId = NAME_None;
+	PendingKillerName.Reset();
+
+	if (const UEnemyInfoComponent* Enemy = UEnemyInfoComponent::FindEnemyInfo(Killer))
+	{
+		PendingKillerId = Enemy->GetEnemyId();
+		PendingKillerName = Enemy->GetDisplayName().ToString();
+		if (PendingKillerName.IsEmpty())
+		{
+			// No Display Name set on the enemy: BP_Enemy_ThornSpite_C -> Thorn Spite.
+			PendingKillerName = PendingKillerId.ToString();
+			PendingKillerName.RemoveFromEnd(TEXT("_C"));
+			PendingKillerName.RemoveFromStart(TEXT("BP_"));
+			PendingKillerName.RemoveFromStart(TEXT("Enemy_"));
+			PendingKillerName = FName::NameToDisplayString(PendingKillerName, false);
+		}
+		if (Enemy->GetTier() == EEnemyTier::Standard)
+		{
+			const bool bVowel = FString(TEXT("AEIOU")).Contains(PendingKillerName.Left(1));
+			PendingKillerName = (bVowel ? TEXT("an ") : TEXT("a ")) + PendingKillerName;
+		}
+	}
+}
+
 void URoomFlowSubsystem::EndRun(bool bTravelToCamp)
 {
+	if (UPathfinderMetaSubsystem* Meta = GetMeta(); Meta && bRunActive)
+	{
+		Meta->RecordRunEnded(PendingResult, PendingKillerId, PendingKillerName);
+	}
+	PendingResult = ERunResult::Abandoned;
+	PendingKillerId = NAME_None;
+	PendingKillerName.Reset();
+
 	bRunActive = false;
 	CurrentWorld = NAME_None;
 	CurrentStageIndex = 0;
@@ -403,6 +462,7 @@ bool URoomFlowSubsystem::TravelToPortal(const FPortalOption& Option)
 
 	if (Option.bEndsRun)
 	{
+		PendingResult = ERunResult::Won;
 		EndRun(true);
 		return true;
 	}
@@ -411,6 +471,10 @@ bool URoomFlowSubsystem::TravelToPortal(const FPortalOption& Option)
 	{
 		++CurrentStageIndex;
 		ResetStageState();
+		if (UPathfinderMetaSubsystem* Meta = GetMeta())
+		{
+			Meta->RecordRunStage(GetOverallStageNumber());
+		}
 		UE_LOG(LogRoomFlow, Log, TEXT("Advancing to stage %d ('%s')."), GetStageNumber(), *GetCurrentStageId().ToString());
 	}
 
@@ -576,6 +640,12 @@ void URoomFlowSubsystem::EnsureRunForCurrentLevel()
 	{
 		VisitedRooms.Add(FoundRoom);
 	}
+
+	if (UPathfinderMetaSubsystem* Meta = GetMeta())
+	{
+		Meta->RecordRunStarted(GetOverallStageNumber());
+	}
+	PendingResult = ERunResult::Abandoned;
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Debug run started from level '%s' (room '%s', stage '%s')."),
 		*CurrentPackage, *FoundRoom.ToString(), *FoundRow->Stage.ToString());

@@ -51,6 +51,9 @@ public:
 	/** Every accessory held this run and its stack count. Used by the Skill Component. */
 	const TMap<FName, int32>& GetAccessoryCounts() const { return AccessoryCounts; }
 
+	/** Every row ID in the accessory table, held or not. Used by the Accessory.Give / Accessory.List debug commands. */
+	TArray<FName> GetAllAccessoryIDs() const;
+
 	// ------------------------------------------------------------------
 	// Requirements (class-specific + conditional accessories)
 	// ------------------------------------------------------------------

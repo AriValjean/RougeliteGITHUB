@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Meta/MetaTypes.h"
+#include "Story/StoryTypes.h"
 #include "TimerManager.h"
 #include "PathfinderMetaSubsystem.generated.h"
 
@@ -128,6 +129,25 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Meta|Defeats")
 	bool HasDefeated(FName EnemyId) const { return EnemyDefeats.FindRef(EnemyId) > 0; }
 
+	UFUNCTION(BlueprintPure, Category = "Meta|Defeats")
+	const TMap<FName, int32>& GetAllDefeats() const { return EnemyDefeats; }
+
+	// ---------- Story (run history, conversations heard, lore found) ----------
+
+	/** Runs, deaths, wins and how the latest run ended. */
+	UFUNCTION(BlueprintPure, Category = "Meta|Story")
+	const FRunHistory& GetRunHistory() const { return Story.Runs; }
+
+	const FStoryProgress& GetStoryProgress() const { return Story; }
+
+	/** For the dialogue and lore systems: change the story progress. Saves about a second later. */
+	FStoryProgress& EditStoryProgress();
+
+	/** Room Flow calls these three when a run starts, reaches a stage and ends. */
+	void RecordRunStarted(int32 StageNumber);
+	void RecordRunStage(int32 StageNumber);
+	void RecordRunEnded(ERunResult Result, FName KillerId = NAME_None, const FString& KillerName = FString());
+
 	// ---------- Save ----------
 
 	/** The save slot actually used: the Project Settings name, with "_PIE" added when playing in the editor. */
@@ -194,6 +214,9 @@ private:
 
 	UPROPERTY()
 	TMap<FName, int32> UpgradeRanks;
+
+	UPROPERTY()
+	FStoryProgress Story;
 
 	int32 DeathDefianceRemaining = 0;
 

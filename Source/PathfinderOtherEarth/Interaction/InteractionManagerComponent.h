@@ -81,6 +81,7 @@ private:
 	void SetFocus(AActor* NewFocus);
 	void UpdatePrompt(bool bForce);
 	void PerformInteract();
+	void FinishInteract(TWeakObjectPtr<AActor> Target, bool bInteract);
 	void CancelHold();
 	void SetHoldProgress(float Percent);
 
@@ -100,5 +101,8 @@ private:
 	FTimerHandle FocusRefreshTimer;
 
 	bool bIsHolding = false;
+
+	/** True while an NPC conversation started by this component is on screen. */
+	bool bInConversation = false;
 	float HoldElapsed = 0.f;
 };

@@ -85,6 +85,11 @@ bool UAccessoryManagerComponent::GetAccessoryData(FName AccessoryID, FAccessoryD
 	return false;
 }
 
+TArray<FName> UAccessoryManagerComponent::GetAllAccessoryIDs() const
+{
+	return AccessoryTable ? AccessoryTable->GetRowNames() : TArray<FName>();
+}
+
 const FAccessoryData* UAccessoryManagerComponent::FindAccessoryRow(FName AccessoryID) const
 {
 	if (!AccessoryTable)

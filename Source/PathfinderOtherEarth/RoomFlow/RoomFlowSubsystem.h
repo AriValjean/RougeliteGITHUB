@@ -23,6 +23,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RoomFlow/RoomFlowTypes.h"
+#include "Story/StoryTypes.h"
 #include "RoomFlowSubsystem.generated.h"
 
 class UDataTable;
@@ -98,6 +99,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	void EndRun(bool bTravelToCamp = true);
 
+	/** The player died in a run: remembers what killed them, so Run Ended can be recorded with it. Called by the Health
+	 *  component. Giving up from the pause menu also kills the player, but without a killer: that counts as abandoned. */
+	void NotifyPlayerDied(const AActor* Killer, bool bGaveUp);
+
 	/** 1-based stage number within the current World (Forest = 1). Use this for stage scaling. */
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	int32 GetStageNumber() const { return CurrentStageIndex + 1; }
@@ -170,6 +175,13 @@ private:
 
 	FName GetStageIdAt(int32 Index) const;
 	int32 GetStageCount() const;
+
+	class UPathfinderMetaSubsystem* GetMeta() const;
+
+	/** How the current run will be recorded when End Run is called. */
+	ERunResult PendingResult = ERunResult::Abandoned;
+	FName PendingKillerId;
+	FString PendingKillerName;
 
 	bool bRunActive = false;
 	bool bCurrentRoomCleared = false;

@@ -3,6 +3,7 @@
 #include "InteractionManagerComponent.h"
 #include "InteractableInterface.h"
 #include "InteractionPromptWidget.h"
+#include "Story/DialogueComponent.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -246,7 +247,7 @@ void UInteractionManagerComponent::UpdatePrompt(bool bForce)
 	}
 
 	AActor* Focus = FocusedActor.Get();
-	if (!Focus)
+	if (!Focus || bInConversation)
 	{
 		PromptWidgetComponent->SetVisibility(false);
 		return;
@@ -274,7 +275,7 @@ void UInteractionManagerComponent::UpdatePrompt(bool bForce)
 void UInteractionManagerComponent::BeginInteract()
 {
 	AActor* Focus = FocusedActor.Get();
-	if (!Focus || bIsHolding)
+	if (!Focus || bIsHolding || bInConversation)
 	{
 		return;
 	}
@@ -357,8 +358,31 @@ void UInteractionManagerComponent::PerformInteract()
 		return;
 	}
 
-	IInteractableInterface::Execute_Interact(Target, GetOwner());
-	OnInteracted.Broadcast(Target);
+	// An NPC with something to say talks first; what they normally do (open their menu) follows when they're done.
+	if (UDialogueComponent* Dialogue = Target->FindComponentByClass<UDialogueComponent>())
+	{
+		const bool bInteractAfter = Dialogue->ShouldInteractAfterTalking();
+		if (Dialogue->TryTalk(GetOwner(), FSimpleDelegate::CreateUObject(this, &ThisClass::FinishInteract, MakeWeakObjectPtr(Target), bInteractAfter)))
+		{
+			bInConversation = true;
+			UpdatePrompt(false);
+			return;
+		}
+	}
+
+	FinishInteract(Target, true);
+}
+
+void UInteractionManagerComponent::FinishInteract(TWeakObjectPtr<AActor> WeakTarget, bool bInteract)
+{
+	bInConversation = false;
+
+	AActor* Target = WeakTarget.Get();
+	if (Target && bInteract)
+	{
+		IInteractableInterface::Execute_Interact(Target, GetOwner());
+		OnInteracted.Broadcast(Target);
+	}
 
 	// The target may now be gone (pickup) or unavailable (opened chest).
 	RefreshFocus();

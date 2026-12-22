@@ -15,6 +15,7 @@ public class PathfinderOtherEarth : ModuleRules
 			"Core", "CoreUObject", "Engine", "InputCore", "Niagara", "DeveloperSettings", "UMG","AIModule", "GameplayTasks","NavigationSystem"
 			,"StateTreeModule", "GameplayStateTreeModule"
 			,"CommonUI", "CommonInput", "GameplayTags"
+			,"ModelViewViewModel", "FieldNotification"
 		});
 		PublicIncludePaths.Add(ModuleDirectory);
 

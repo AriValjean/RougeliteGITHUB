@@ -35,8 +35,9 @@ UPathfinderPrimaryLayout* UPathfinderUISubsystem::InitializeLayout(APlayerContro
 	UPathfinderPrimaryLayout* NewLayout = CreateWidget<UPathfinderPrimaryLayout>(PlayerController, LayoutClass);
 	if (NewLayout)
 	{
-		// High Z order so menus draw above the older AddToViewport widgets (HUD, inventory).
-		NewLayout->AddToPlayerScreen(1000);
+		// Add To Viewport, not Add To Player Screen: the player screen section draws below everything in the viewport,
+		// whatever its Z order, so the HUD would cover the menus. High Z order keeps menus above the HUD.
+		NewLayout->AddToViewport(1000);
 		Layout = NewLayout;
 	}
 

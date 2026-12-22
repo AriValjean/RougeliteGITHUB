@@ -906,4 +906,5 @@ def main():
         render(base, lid, hinge, img, orm, kind, fast)
 
 
-main()
+if __name__ == "__main__":
+    main()

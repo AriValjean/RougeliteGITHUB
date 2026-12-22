@@ -268,6 +268,7 @@ def extra_meshes(K):
 # ---------------------------------------------------------------- gameplay
 SPAWNS = [(-17, -19), (17, -19), (-24, 10), (-22, -8), (-6, -26), (10, -27), (26, -12),
           (27, 8), (20, -2), (10, 16), (-12, 24), (14, 26)]
+ACTORS = dict(landscape="Landscape_0")
 PLAYER_START = (-32.5, 0.0)
 DIRECTOR = (-41.0, -4.0)
 ELITE = (6.0, 0.0)                    # Elite_EnemyTest stand-in, facing the entrance (placed by hand)

@@ -1,4 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions" (rev 61, Dec 18, 2026). The Claude Doc is the source of truth. Do not edit this copy.
+> Snapshot of the Claude Doc "Level design decisions" (rev 129, Dec 23, 2026). The Claude Doc is the source of truth. Do not edit this copy.
 
 # Level design decisions
 
@@ -18,7 +18,7 @@ This is the source of truth for how levels are designed in Pathfinder: Other Ear
 **Decided (Dec 18, 2026):** the game is 3D stylized, with an overall anime and fantasy theme. Every room, prop and effect is built to fit that look.
 
 - **Style:** 3D stylized, not realistic. DragonSword: Awakening and Genshin Impact are the references for the overall look.
-- **Theme:** anime and fantasy, which matches the game's isekai story and its item names.
+- **Theme:** anime and fantasy, which matches the game’s isekai story and its item names.
 - **Never pixel art.** All assets are 3D stylized, or 2D stylized for icons and UI.
 - **Using references:** a reference image gives its shape, color palette and shading, not its rendering style. A realistic photo, such as the Malta and Cappadocia caves, or a pixel-art image still becomes a 3D stylized asset.
 
@@ -33,6 +33,39 @@ This is the source of truth for how levels are designed in Pathfinder: Other Ear
 | 7. Exploration and rewards | Decided |
 | 8. Level pacing | Decided |
 | 9. Unreal systems to learn | Decided |
+
+### Art pass process
+
+**Guidance (2026-12-20):** the art pass replaces a room’s blockout layer by layer with real assets, without changing anything the gameplay depends on. It comes after the room’s playtests (Forest build plan step 11), because art makes layout changes slow. The start room has no fights, so it is the room to practice on.
+
+Order of work, large to small:
+
+1. **Lighting and atmosphere:** sky, sun, fog and post-processing. They set the colors everything else is judged against. Keep them grouped for the shared stage lighting level.
+2. **Ground:** a Landscape material with paint layers (dirt, grass, sand, rock), painted in Landscape mode → Paint. The blockout’s painted color map shows where the bands go.
+3. **Large shapes:** cliffs, banks and hero pieces. Art collision stays close to the blockout shapes, so walls, ramps and the nav mesh do not change.
+4. **Medium scatter:** trees and boulders, placed with the Foliage tool or PCG. Both use instancing: cheap to draw, and each instance can still be edited.
+5. **Small details:** bushes, grass, flowers, decals and props. Grass and bushes get no collision.
+6. **Effects:** particles, light shafts, the glow at the exits.
+7. **Check from the game camera** after each layer: exits stay the brightest thing near them, enemies and attack warnings read against the scenery, and the nav mesh still covers the floor.
+
+Working habits:
+
+- Keep the blockout until each layer is done. New art goes in its own Outliner folders (for example Art/Rocks); hide the matching blockout folder to compare, and delete a blockout piece only when its replacement is finished.
+- Hero pieces (landmarks such as the Fallen Warden) are custom models, not pack assets. The blockout mesh is their size and silhouette guide and stays in as a proxy until the model exists.
+- One master material plus material instances, so every asset shares the same stylized shading and palette. Mixing packs without this gives an “asset flip” look.
+- Reused clusters (a rock with bushes and flowers) become Level Instances or Packed Level Actors.
+- Blockout meshes merge many objects into one (all bushes of a room in one mesh): fast to build, but no per-object editing, culling or LODs. Final art uses instancing instead (Foliage tool, PCG, instanced static meshes).
+
+Packs in the project for the art pass (contents not reviewed yet):
+
+| Need | Pack in Content |
+| --- | --- |
+| Sky and clouds | FAB\_PACKS/GoodSky, FAB\_PACKS/StylizedVolClouds |
+| Shading and post-processing | FAB\_PACKS/SimpleCelShading, FAB\_PACKS/PostProcess\_FX, StylizedShadersPack |
+| Ground surfaces | FAB\_PACKS/StylizedSurface\_Lite |
+| Rocks and cliffs | Stylized\_LowPoly\_Rocks\_JayantChakradhariAssets |
+| Trees, bushes and plants | FAB\_PACKS/VRS\_LowPolyNatureEssentials, Environment/SM\_LowPolyPine\_01 |
+| Effects | RPGEnvironmentVFX, FAB\_PACKS/Vefects |
 
 ## 1. Level approach
 
@@ -62,7 +95,7 @@ Every choice in this section comes from these four preferences:
 
 1. **Entrance:** a short, safe spot that overlooks the arena. The player gets about 3 to 5 seconds to read the space.
 2. **Arena:** one main fighting space. Crossing into it starts the waves.
-3. **Side pockets:** zero to two small detours for a cursed chest or a secret. Each takes 20 seconds or less.
+3. **Side pockets:** zero to two small detours for a secret. Each takes 20 seconds or less.
 4. **One to three exits:** visible from the arena, closed during the fight, and open once the room is cleared. Each exit should feel like it leads somewhere different, and where they sit changes from room to room. Usually they are on different sides, and with three exits there is usually one on each side (left, far and right). Two exits on the same side are fine when they are far apart (about 30 meters or more) or at clearly different heights, such as one heading down toward a cave and one climbing toward the surface. They are never close together at the same height.
 5. **Passage:** a short walk to the next room.
 
@@ -171,7 +204,7 @@ A secret in a fixed place is only a surprise once, and players will see the same
 
 ### Risk
 
-- The price is gold or a curse. Health is the price of the Blood chest, whose rules are still open (section 7). A curse is a temporary handicap for the next few rooms.
+- The price is gold, or health for the Blood chest (section 7). A pact, still an idea, would cost a temporary handicap.
 - The player always sees the price before paying, and can always walk away.
 - Paying a price can never kill the player.
 
@@ -216,6 +249,8 @@ All sizes below are starting points to confirm in playtests. One meter is 100 Un
 ### Sizes
 
 **Updated Dec 17, 2026:** the first test room was 40 meters across and felt small, enclosed and flat. The baseline is now 60 meters.
+
+**Exception (Dec 20, 2026):** the Mountain Lake room (`Forest_Lake_Claude`) is about 70 meters across. The baseline for every other combat room stays 60 meters.
 
 At 10 meters a second, a sprinting player crosses a 60 meter arena in about 6 seconds.
 
@@ -482,6 +517,8 @@ Later stages reuse the same roles with a new look and one new twist each. This k
 
 ### Changes needed to the wave system
 
+Built (Dec 22, 2026) and not yet playtested by hand. The list below is what was needed.
+
 The budget, squads, overlapping waves, spawn warnings and stage scaling already work. These parts are missing:
 
 - The system buys at random until the budget is spent, so a bigger budget means a bigger crowd. It needs a limit on enemies per wave and a preference for tougher ones.
@@ -492,6 +529,8 @@ The budget, squads, overlapping waves, spawn warnings and stage scaling already 
 - Champions need a way to upgrade a normal enemy when it spawns.
 
 ### Build order
+
+All built (Dec 22, 2026), with placeholder bodies.
 
 1. Rusher and shooter, before judging Forest\_Room1.
 2. Tank.
@@ -588,8 +627,7 @@ All numbers below are starting points to confirm in playtests.
 
 | Source | How often | Accessories per run |
 | --- | --- | --- |
-| Main chest | One in every combat room | About 12 |
-| Cursed chest | One room in five | 2 to 3, if the player accepts the curse |
+| Main chest | One or two in most combat rooms, rarely none | About 12 |
 | Strange accessory from a secret | About once per run | 0 to 1 |
 | Shop | Guaranteed before each boss | Depends on gold left over |
 
@@ -602,8 +640,8 @@ Chests and secrets together give about 12 to 15 accessories in a run.
 | Basic | One random accessory | Gold | 60% | Built |
 | Enchanted | One random accessory, never Common | More gold | 20% | Built |
 | Choice | Shows three accessories, and the player takes one | 1.5 times a Basic chest | 20% | New |
-| Cursed | Rare or better | A curse, no gold | Extra chest, not a main chest | New |
-| Blood | Not decided yet | Health, amount not decided yet | Not decided yet | New, rules open |
+| Cursed | Rare or better | A curse, no gold | None | Dropped, becomes a pact |
+| Blood | Rare or better. With less health than the price, the player can still open it: that leaves 1 health and gives Unique or better | 25% of max health, never kills | About 10% | New |
 
 - Every chest shows its price before it is opened, and the player can always walk away.
 - Chests stay locked until the room is cleared, so looting is a calm moment.
@@ -611,11 +649,13 @@ Chests and secrets together give about 12 to 15 accessories in a run.
 
 ### Where chests appear
 
-- Each room has four hand-placed chest spots, and the run picks one for the main chest.
+- Each room has four hand-placed chest spots. The run rolls one or two chests, never two of the same type, and picks a spot for each.
 - Main chests sit at the edge of the arena, never in the middle of the fight.
-- Cursed chests sit in a side pocket, so taking the risk is a deliberate detour.
+- Only combat rooms have chests. Shops, bosses and elites do not.
 
 ### Curses
+
+**Changed (Dec 22, 2026):** there is no Cursed chest. The idea continues as a pact, like Chaos in Hades: a handicap for three combats, then a reward. How the player gets one is still open. The rules below were written for the chest.
 
 - A curse lasts for the next three fights, including elites and bosses.
 - The player sees the exact curse before opening the chest.
@@ -635,21 +675,22 @@ First three curses:
 - About every second combat room has one active secret, so a run has about six.
 - Most secrets hold a short piece of the story and a little gold. It can be read in about five seconds. Until story pieces are made, these secrets hold only gold.
 - About one secret per run holds a strange accessory that chests and the shop never offer. It changes how the player fights, instead of just raising a stat.
+- A secret can also hold crafting materials. It can only be picked up after the room is cleared.
 - Story pieces are kept after death and never repeat until all of them have been found.
 - Forest starts with ten story pieces and three strange accessories.
 
 ### Left out for now
 
-- **Crafting materials** are not placed in rooms until crafting has a purpose. Boss material drops are not changed by this.
+- **Crafting materials** are not placed openly in rooms until crafting has a purpose. Secrets can hold them. Boss material drops are not changed by this.
 - **Puzzles** are not planned for Forest.
 - **Optional bosses** are already covered by elite rooms.
-- **Blood chest rules** are still open, so it is not built or placed in rooms yet.
+- **Blood chest rules** are decided and built (Dec 22, 2026). Still to playtest: whether it gives a random accessory or a choice of three.
 
 ### What needs to be built
 
-- The Choice and Cursed chest types.
-- Random chest spots, and chests that unlock when the room is cleared.
-- Curses, using the same removable stat changes that skills already use.
+- Built (Dec 22, 2026): the Basic, Enchanted, Choice and Blood chests, random chest spots, and locking until the room is cleared. Not playtested yet.
+- Chest and health shard spots placed by hand in every combat room, and real models for the new chests.
+- Pacts, once it is decided how the player gets one.
 - A separate accessory pool for secrets.
 - Story pieces, and a place at camp to read them again.
 - **To check:** real gold per room compared with the current Basic chest price.
@@ -708,12 +749,12 @@ Each room rolls its strength as a wave budget. All three waves in the room use t
 
 | Source | Amount | Where |
 | --- | --- | --- |
-| Health shards | 10% of maximum health each | Two to four spots per room, with zero to two active |
+| Health shards | 10% of maximum health (small) or 25% (large) | Two to four spots per room, at most one shard |
 | Shop potion | 40% of maximum health | One per shop visit, for gold |
 | Rest spot | 40% of maximum health, if chosen as the bonus | Quiet room |
 | After clearing a room | A small amount | Possible meta upgrade later, not part of the base game |
 
-- Shards can be picked up during the fight. They sit away from the center, so grabbing one is a decision.
+- A room has at most one shard. It is used with the interact key, also during the fight, and heals at once without slowing the player. Walking into it does nothing. They sit away from the center, so grabbing one is a decision.
 - Shards stay where they are if the player is at full health.
 - Shards are not on the compass. They glow white, because green would disappear into the forest.
 
@@ -739,14 +780,14 @@ At the rest spot, the player picks one:
 - **Size:** about 25 to 30 meters across. There is no fight, so the 60 meter arena size does not apply.
 - **Ground:** mainly flat, with gentle slopes at most. Like boss arenas, it is an exception to the three height levels. Height can stay in the scenery around the edge.
 - **Path:** the entrance leads straight to the merchant, and the exits sit just past the merchant, so the player cannot walk by without seeing the shop.
-- **Landmark:** the merchant's camp, with a wagon or tent, lanterns and a campfire. It is visible from the entrance.
-- **Light and sound:** warmer and softer than combat rooms, with the merchant's camp as the brightest spot. A calmer music track plays.
+- **Landmark:** the merchant’s camp, with a wagon or tent, lanterns and a campfire. It is visible from the entrance.
+- **Light and sound:** warmer and softer than combat rooms, with the merchant’s camp as the brightest spot. A calmer music track plays.
 - **Colors:** the merchant gets the cyan floating symbol. Nothing in the room is red.
 - **No enemies:** the room counts as cleared on arrival, so the exits open right away. No arena trigger is placed.
 - **Healing:** the potion is sold in the shop window, so the room needs nothing extra for it.
 - **Exits:** the map has three doorway spots that follow the same exit rules as combat rooms. When the shop comes right before the boss, only the boss exit opens. When the shop appears earlier in the stage, one to three open, like any room.
 - **Everything else** follows the rules for building rooms in section 1: the standard doorway size, bending passages, grouped sky and lighting, no World Partition and no gameplay logic in the Level Blueprint.
-- Forest's shop map is named Forest_Shop.
+- Forest’s shop map is named Forest\_Shop.
 
 ### Cave system
 
@@ -754,7 +795,7 @@ At the rest spot, the player picks one:
 
 **How it is reached**
 
-- Forest_Cave_Entrance is a surface combat room in the normal random pool, so it does not appear in every run.
+- Forest\_Cave\_Entrance is a surface combat room in the normal random pool, so it does not appear in every run.
 - One of its exits is the cave entrance. It sits lower than the other exits and looks like a cave mouth, so the player can tell it apart before choosing. The other exits lead to normal surface rooms.
 - The passage behind the cave exit warns that the caves are harder.
 
@@ -786,11 +827,11 @@ Rooms never repeat in a run, and one visit uses four cave rooms plus the elite. 
 
 ### What needs to be built
 
-- Health shards and their random spots.
+- Health shards: built (Dec 22, 2026), but no room has spots for them yet.
 - The shop potion.
 - The quiet room type, its map and the rest spot choice.
-- A random strength roll for each combat room.
-- The Forest_Shop map, and a room director setting that clears the shop room on arrival and opens the right exits.
+- A random strength roll for each combat room (built, Dec 22, 2026).
+- The Forest\_Shop map, and a room director setting that clears the shop room on arrival and opens the right exits.
 
 ## 9. Unreal systems to learn
 
@@ -838,16 +879,16 @@ This puts the work from every section into one order. Each step is finished befo
 5. **Playtest:** play it with all four classes until the fight is fun. Adjust the sizes and numbers in this document.
 6. **Streaming test:** block out a second room, then walk between the two with enemies navigating correctly.
 7. **Finding your way:** compass, exit symbols and the screen-edge attack arrow.
-8. **Basic rewards:** one chest per room with random spots, health shards and the shop potion.
+8. **Basic rewards:** chest and health shard spots in every combat room (the chests and shards are built), and the shop potion.
 9. **The rest of Forest:** the other three combat rooms, with the tank, bomber and champions.
-10. **Extras:** exploding plants, Choice and Cursed chests, the quiet room and secrets.
+10. **Extras:** exploding plants, the quiet room, secrets and pacts.
 11. **Art pass:** foliage, ground painting, lighting and enemy highlights across all Forest rooms.
 
 The enemy highlight can move earlier if enemies are hard to see in step 5.
 
 ### Still open
 
-- [ ] Rules for the Blood chest
+- [ ] Whether the Blood chest gives a random accessory or a choice of three, and how the player gets a pact
 - [ ] Whether a cleared room earns enough gold for a Basic chest at current prices
 - [ ] Whether streaming works with enemy navigation, or the portal fallback is needed
 - [ ] Final name for champions
@@ -855,24 +896,105 @@ The enemy highlight can move earlier if enemies are hard to see in step 5.
 
 ## Room drafts by Claude Code
 
-Every map with Claude in its name is a blockout made by Claude Code. Each map also has a description file in the project at `Docs/Levels/<map name>.md`. Five of them have a review page, and every map has an editor picture under Reference pictures in the live doc. Updated Dec 19, 2026.
+Every map with Claude in its name is a blockout made by Claude Code. Each map also has a description file in the project at `Docs/Levels/<map name>.md`. Seven of them have a review page, and every map has an editor picture under Reference pictures. Updated Dec 20, 2026.
 
 | Map | What it is | Review page |
 | --- | --- | --- |
-| `Forest_RoomClaudeTest` | Test 1: 40 m blockout. Playtested: too small and enclosed | None yet (picture in the live doc) |
-| `Forest_ClaudeTest1` | Test 2: 50 m size test with a sloped bank | None yet (picture in the live doc) |
-| `Forest_ClaudeTest2` | Test 3: 60 m sculpted Landscape with three height levels. Draft approved | None yet (picture in the live doc) |
-| `Forest_BeachClaude` | Combat room where the forest turns into a beach | None yet (picture in the live doc) |
-| `Forest_Shop_Claude` | Shop room with the merchant's camp | None yet (picture in the live doc) |
-| `Forest_Boss_Claude` | 70 m boss arena, mainly flat | None yet (picture in the live doc) |
+| `Forest_RoomClaudeTest` | Test 1: 40 m blockout. Playtested: too small and enclosed | None yet (picture below) |
+| `Forest_ClaudeTest1` | Test 2: 50 m size test with a sloped bank | None yet (picture below) |
+| `Forest_ClaudeTest2` | Test 3: 60 m sculpted Landscape with three height levels. Draft approved | None yet (picture below) |
+| `Forest_BeachClaude` | Combat room where the forest turns into a beach | None yet (picture below) |
+| `Forest_Shop_Claude` | Shop room with the merchant’s camp | None yet (picture below) |
+| `Forest_Boss_Claude` | 70 m boss arena, mainly flat | None yet (picture below) |
 | `Forest_CaveEntrance_Claude` | Combat room with one exit into the caves, carved cliff landmark | [Forest cave entrance](https://claude.ai/artifact/9gM8JJRYC7y8FxFGcGUMM3) |
 | `Forest_CaveRoom1_Claude` | Cave room 1, the Sunken Village | [Sunken Village](https://claude.ai/artifact/1d2Ueqei9MdgmWKF4BguDM) |
 | `Forest_CaveRoom2_Claude` | Cave room 2, the Mirror Cavern | [Mirror Cavern](https://claude.ai/artifact/BSQgEDwn8gcFJ8c7Po6wgg) |
 | `Forest_CaveRoom3_Claude` | Cave room 3, the Sunken Shrine | [Sunken Shrine](https://claude.ai/artifact/P1Sutn8Nk7CihcLsDE8TJ4) |
 | `Forest_CaveShop_Claude` | Cave shop, the Last Hearth | [The Last Hearth](https://claude.ai/artifact/TwGq7zdfmc2s1FcqduEN7V) |
-| `Forest_CaveElite_Claude` | Elite cave room, the Empty Cistern | None yet (picture in the live doc) |
+| `Forest_CaveElite_Claude` | Elite cave room, the Empty Cistern | None yet (picture below) |
+| `Forest_Mill_Claude` | Combat room on a rocky plain under shallow water, with a ruined mill to fight in and three exits | [Ruined Mill](https://claude.ai/artifact/VGyrjfhi3oTh6T75kJbxjr) |
+| `Forest_Lake_Claude` | Rocks and trees combat room, about 70 m: a grassy hillside above a lake with snowy mountains as a backdrop, two forest exits | [Mountain Lake](https://claude.ai/artifact/WSJ3sZoibjiCFvpLQENDMp) |
+| `Forest_Start_Claude` | Start room, the Fallen Warden: stone ring on a knoll at dawn, a fallen stone giant and his planted sword, one carved gate. No enemies | [The Fallen Warden](https://claude.ai/artifact/PobTpBidpEGgLRFoRPiYeB) |
+| `Forest_Elite_Claude` | Elite room, the Spore Hollow: round 60 m clearing in a mushroom forest, murky bog bowl, two root mounds, the Mother Cap (a 30 m giant mushroom) as landmark, three exits. Replaces Forest\_EliteRoom1 once approved | None (no preview, picture below) |
+| `Forest_Marsh_Claude` | Combat room (rocks and trees), the Drowned Grove: 62 m marsh hollow with a shallow walkable mere, nine drowned silver trunks and four boulders as cover, a granite and a peat knoll, an ancient weeping willow on a lake island as landmark, three exits. Mostly low vegetation: reeds, sedge, lily pads, lilac | None (no preview, picture below) |
 
-None of these maps has a row in DT_RoomsCPP yet, so a run never picks them, and pressing Play in them spawns no waves.
+None of these maps has a row in DT\_RoomsCPP yet, so a run never picks them, and pressing Play in them spawns no waves.
+
+### Reference pictures
+
+Editor screenshots from Dec 19 and 20, 2026. The left half is the view from the entrance; the right half is a second view of the same room.
+
+#### Test 1: `Forest_RoomClaudeTest`
+
+*Image: Test 1: flat 40 m blockout with a stump, three rocks and two exits side by side*
+
+#### Test 2: `Forest_ClaudeTest1`
+
+*Image: Test 2: 50 m arena with a sloped bank and tree trunks around it*
+
+#### Test 3: `Forest_ClaudeTest2`
+
+*Image: Test 3: 60 m sculpted arena with raised outcrops, a stream, a bridge and a waterfall*
+
+#### Beach: `Forest_BeachClaude`
+
+*Image: Beach room: forest ground with a shipwreck and the sea on the right*
+
+#### The Wreck Cove: `Forest_BeachClaude`, rebuilt Dec 21, 2026 (replaces the picture above)
+
+*Image: The Wreck Cove from the entrance: a path through grass toward the shore exit, a sandstone bluff with windswept pines on the right, and a broken ship with a torn sail in the turquoise surf*
+
+#### Forest shop: `Forest_Shop_Claude`
+
+*Image: Forest shop: covered wagon, lanterns and campfire among trees*
+
+#### Boss arena: `Forest_Boss_Claude`
+
+*Image: Boss arena: wide flat clearing with a giant broken trunk behind the exit*
+
+#### Forest cave entrance: `Forest_CaveEntrance_Claude`
+
+*Image: Forest cave entrance: tall carved cliff with windows and a lit cave mouth*
+
+#### Cave room 1, Sunken Village: `Forest_CaveRoom1_Claude`
+
+*Image: Sunken Village: carved homes, a fig tree and an open roof*
+
+#### Cave room 2, Mirror Cavern: `Forest_CaveRoom2_Claude`
+
+*Image: Mirror Cavern: blue cave with a huge daylight opening and water*
+
+#### Cave room 3, Sunken Shrine: `Forest_CaveRoom3_Claude`
+
+*Image: Sunken Shrine: carved hall with a sacred pool, pillars and the statue of a god*
+
+#### Cave shop, The Last Hearth: `Forest_CaveShop_Claude`
+
+*Image: The Last Hearth: dark hall with violet crystals and a cooking fire by the old woman's home*
+
+#### Elite cave room, Empty Cistern: `Forest_CaveElite_Claude`
+
+*Image: Empty Cistern: drained basin lit from above, with a great root hanging over the last puddle*
+
+#### Ruined Mill: `Forest_Mill_Claude`
+
+*Image: Ruined Mill: rocky plain under shallow water, with a roofless brick mill and its arch exit*
+
+#### Mountain Lake: `Forest_Lake_Claude`
+
+*Image: Mountain Lake: grassy hillside with pines and boulders above a blue lake, a snowy peak, and a path down to a small beach*
+
+#### The Fallen Warden: `Forest_Start_Claude`
+
+*Image: The Fallen Warden: view from the standing stones at dawn over a glade, with a giant sword planted on the left, a fallen stone giant on the right and a carved stone gate ahead*
+
+#### The Spore Hollow: `Forest_Elite_Claude`
+
+*Image: Forest\_Elite\_Claude overview from behind the entrance: mushroom forest, winding dirt paths splitting in two Y-forks, bog on the right, root mounds on the left, the Mother Cap beyond the far-left wall*
+
+#### The Drowned Grove: `Forest_Marsh_Claude`
+
+*Image: Forest\_Marsh\_Claude overview from behind the entrance: drowned silver trunks around a shallow mere, forked dirt paths, granite knoll on the left, peat knoll on the right, the weeping willow on its island beyond the far wall*
 
 ## Future ideas
 
@@ -904,9 +1026,17 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 22, 2026 | The Blood chest costs part of max health for Rare or better. It never kills: with too little health it leaves the player at 1 and gives Unique or better |
+| Dec 22, 2026 | The Cursed chest is dropped. Its idea becomes a pact: a handicap for three combats, then a reward |
+| Dec 22, 2026 | Every number that may need tuning is editable in a data table |
+| Dec 22, 2026 | Combat rooms get one or two chests, never two of the same type, in four possible spots. Rarely a room has none. Shops, bosses and elites never have chests |
+| Dec 22, 2026 | A room has at most one health shard, small or large. The player uses it with the interact key, and it heals at once without slowing them |
+| Dec 22, 2026 | Secrets can hold special accessories, lore items and crafting materials, are hinted at by the room, and can only be picked up after it is cleared |
+| Dec 22, 2026 | A sound plays when a room is cleared |
+| Dec 20, 2026 | The Mountain Lake room is about 70 meters across, as an exception. The 60 meter baseline for combat rooms does not change |
 | Dec 19, 2026 | A cleared room can offer one to three exits, not always two, and a single exit is used only where the run needs it. Proposed: every room map has three doorway spots, and unused ones stay sealed |
 | Dec 18, 2026 | Art direction: 3D stylized with an overall anime and fantasy theme, never pixel art. References give shape, color palette and shading, not their rendering style |
-| Dec 18, 2026 | Forest gets an optional cave branch, entered from the Forest_Cave_Entrance room: four harder cave rooms that count toward the boss, then a choice between the surface and an elite cave room. Caves look like the carved dwellings of Għar il-Kbir and Cappadocia, with large chambers lit from a roof opening |
+| Dec 18, 2026 | Forest gets an optional cave branch, entered from the Forest\_Cave\_Entrance room: four harder cave rooms that count toward the boss, then a choice between the surface and an elite cave room. Caves look like the carved dwellings of Għar il-Kbir and Cappadocia, with large chambers lit from a roof opening |
 | Dec 18, 2026 | The shop room is a small (about 25 to 30 meters), mainly flat safe room with no enemies, and is an exception to the three height levels. Its map has two exits, and only the boss exit opens when it comes right before the boss |
 | Dec 18, 2026 | The two exits must feel like different directions: usually on different sides; on the same side only when far apart or at clearly different heights (one down toward a cave, one up toward the surface). Passages bend so rooms still line up without rotating |
 | Dec 18, 2026 | Boss arenas are mainly flat and do not need the three height levels; scenery height stays outside the fighting floor |
@@ -921,10 +1051,10 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Dec 17, 2026 | Healing comes from health shards, the shop and the rest spot. Healing after each room may become a meta upgrade. |
 | Dec 17, 2026 | A new quiet room offers a rest spot and sometimes a visiting character |
 | Dec 17, 2026 | A Blood chest joins the chest types, with its rules left open for now |
-| Dec 17, 2026 | Every combat room has one main chest, for 12 to 15 accessories in a run |
-| Dec 17, 2026 | New chests are the Choice chest (pick one of three) and the Cursed chest (great loot for a temporary curse) |
+| Dec 17, 2026 | Replaced: every combat room has one main chest, for 12 to 15 accessories in a run. Combat rooms now get one or two chests |
+| Dec 17, 2026 | Replaced in part: new chests are the Choice chest (pick one of three) and the Cursed chest (great loot for a temporary curse). The Cursed chest is dropped |
 | Dec 17, 2026 | Secrets hold story pieces, and about once per run a strange accessory found nowhere else |
-| Dec 17, 2026 | Crafting materials stay out of rooms until crafting has a purpose |
+| Dec 17, 2026 | Replaced in part: crafting materials stay out of rooms until crafting has a purpose. Secrets can now hold them |
 | Dec 17, 2026 | Only Forest is being worked on until it feels right |
 | Dec 17, 2026 | There is no map. A compass at the top of the screen points to chests, exits and enemies, but never to secrets. |
 | Dec 17, 2026 | A floating symbol above each exit shows the room type |

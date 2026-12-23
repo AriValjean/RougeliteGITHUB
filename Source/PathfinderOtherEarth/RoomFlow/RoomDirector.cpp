@@ -2,9 +2,11 @@
 
 #include "RoomFlow/RoomDirector.h"
 #include "RoomFlow/ArenaTrigger.h"
+#include "RoomFlow/RoomFlowSettings.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "RoomFlow/RoomPlaytestSubsystem.h"
 #include "Waves/WaveDirectorComponent.h"
+#include "Loot/RoomRewardsComponent.h"
 #include "Difficulty/DifficultySubsystem.h"
 #include "Combat/HealthComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
@@ -12,6 +14,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRoomDirector, Log, All);
@@ -21,6 +24,7 @@ ARoomDirector::ARoomDirector()
 	PrimaryActorTick.bCanEverTick = false;
 
 	WaveDirector = CreateDefaultSubobject<UWaveDirectorComponent>(TEXT("WaveDirector"));
+	RoomRewards = CreateDefaultSubobject<URoomRewardsComponent>(TEXT("RoomRewards"));
 }
 
 void ARoomDirector::BeginPlay()
@@ -77,6 +81,8 @@ void ARoomDirector::GatherPlacedEnemies()
 		}
 		WaveDirector->TryStartEncounter(bHasArenaTrigger);
 	}
+
+	RoomRewards->SpawnRewards();
 
 	bGathered = true;
 
@@ -204,6 +210,13 @@ void ARoomDirector::ClearRoom()
 
 	UE_LOG(LogRoomDirector, Log, TEXT("%s: room cleared."), *GetName());
 	OnRoomCleared.Broadcast();
+	RoomRewards->UnlockChests();
+
+	// Rooms that never had enemies (Start, Shop) clear on arrival: no sound there.
+	if (USoundBase* Sound = bHadEnemies ? GetDefault<UPathfinderRoomFlowSettings>()->RoomClearedSound.LoadSynchronous() : nullptr)
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
 
 	if (URoomPlaytestSubsystem* Playtest = URoomPlaytestSubsystem::Get(this))
 	{

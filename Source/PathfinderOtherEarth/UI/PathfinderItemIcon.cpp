@@ -3,6 +3,7 @@
 #include "CommonLazyImage.h"
 #include "CommonTextBlock.h"
 #include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "Styling/SlateBrush.h"
 #include "UI/PathfinderUIStyleLibrary.h"
 
@@ -18,6 +19,18 @@ void UPathfinderItemIcon::SetItem(TSoftObjectPtr<UTexture2D> InIcon, EItemRarity
 	Rarity = InRarity;
 	Count = FMath::Max(0, InCount);
 	Refresh();
+}
+
+void UPathfinderItemIcon::SetItemFromDefinition(TSubclassOf<UItemDefinition> InDefinition, int32 InCount)
+{
+	const UItemDefinition* Definition = InDefinition ? InDefinition.GetDefaultObject() : nullptr;
+	if (!Definition || InCount <= 0)
+	{
+		ClearItem();
+		return;
+	}
+
+	SetItem(TSoftObjectPtr<UTexture2D>(Definition->ItemIcon.Get()), Definition->Rarity, InCount);
 }
 
 void UPathfinderItemIcon::ClearItem()

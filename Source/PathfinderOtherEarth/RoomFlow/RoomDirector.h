@@ -8,6 +8,7 @@
 // which registers each enemy it spawns. The room can't clear until every wave has spawned and died.
 // If the level has an Arena Trigger, the waves wait until the player enters the arena.
 // A room with no enemies (Start, Shop, NPC) clears right away and gives no rewards.
+// Its Room Rewards component puts chests and health shards on the level's Reward Spots.
 
 #pragma once
 
@@ -17,6 +18,7 @@
 
 class UHealthComponent;
 class UWaveDirectorComponent;
+class URoomRewardsComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRoomClearedSignature);
 
@@ -43,6 +45,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room")
 	UWaveDirectorComponent* GetWaveDirector() const { return WaveDirector; }
 
+	UFUNCTION(BlueprintPure, Category = "Room")
+	URoomRewardsComponent* GetRoomRewards() const { return RoomRewards; }
+
 	/** Called by an Arena Trigger when the player enters the arena: the waves start. */
 	void NotifyArenaEntered();
 
@@ -59,6 +64,10 @@ protected:
 	/** Spawns Generated Waves in Combat rooms. Set its data tables and tuning on BP_RoomDirector. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Room")
 	TObjectPtr<UWaveDirectorComponent> WaveDirector;
+
+	/** Chests and health shards. Tuned in Project Settings > Game > Room Rewards. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Room")
+	TObjectPtr<URoomRewardsComponent> RoomRewards;
 
 	/** Enemies of this class already in the level are registered automatically. Set to BP_EnemyBase. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Room")

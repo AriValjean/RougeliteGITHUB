@@ -35,6 +35,13 @@ public:
 	void SetItemDetails(const FText& InName, EItemRarity InRarity, const FText& InDescription,
 		const TArray<FPathfinderStatLine>& InStats, TSoftObjectPtr<UTexture2D> InIcon);
 
+	/**
+	 * Fills the tooltip straight from an item definition: name, rarity, description and icon, no stat lines.
+	 * Returns false and changes nothing when there is no definition, so the caller can hide the panel.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Pathfinder|Tooltip")
+	bool SetDetailsFromDefinition(TSubclassOf<UItemDefinition> InDefinition);
+
 protected:
 	virtual void NativePreConstruct() override;
 
@@ -66,4 +73,9 @@ protected:
 
 private:
 	void ApplyNameAndRarity(const FText& InName, EItemRarity InRarity);
+
+	/** Last name and rarity set at runtime, so the rarity colors can be applied again once the text widgets exist on screen. */
+	FText CurrentName;
+	EItemRarity CurrentRarity = EItemRarity::None;
+	bool bHasDetails = false;
 };

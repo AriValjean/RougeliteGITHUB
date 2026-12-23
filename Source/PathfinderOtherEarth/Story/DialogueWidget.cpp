@@ -23,40 +23,13 @@
 #include "Sound/SoundBase.h"
 #include "Story/DialogueSubsystem.h"
 #include "Story/StorySettings.h"
+#include "UI/PathfinderCodeLook.h"
 
 namespace DialogueLook
 {
-	// UI style guide (hex codes are sRGB).
-	FLinearColor Panel()  { return FLinearColor(FColor::FromHex(TEXT("313531"))); }
-	FLinearColor Raised() { return FLinearColor(FColor::FromHex(TEXT("393E41"))); }
-	FLinearColor Border() { return FLinearColor(FColor::FromHex(TEXT("565E5C"))); }
-	FLinearColor Linen()  { return FLinearColor(FColor::FromHex(TEXT("F7E9DE"))); }
-	FLinearColor Muted()  { return FLinearColor(FColor::FromHex(TEXT("9EACB0"))); }
-	FLinearColor Neon()   { return FLinearColor(FColor::FromHex(TEXT("0AFFEB"))); }
+	using namespace PathfinderCodeLook;
 
 	const FName Hidden(TEXT("Hidden"));
-
-	FSlateFontInfo Font(const FSoftObjectPath& Path, float Size, FName Weight = TEXT("Regular"))
-	{
-		FSlateFontInfo Info = UTextBlock::StaticClass()->GetDefaultObject<UTextBlock>()->GetFont();
-		if (const UObject* FontAsset = Path.TryLoad())
-		{
-			Info.FontObject = FontAsset;
-			Info.TypefaceFontName = Weight;
-		}
-		Info.Size = Size;
-		return Info;
-	}
-
-	FSlateBrush Box(const FLinearColor& Fill, float Radius, float Outline = 0.f)
-	{
-		FSlateBrush Brush;
-		Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
-		Brush.TintColor = Fill;
-		Brush.OutlineSettings = FSlateBrushOutlineSettings(FVector4(Radius, Radius, Radius, Radius), Border(), Outline);
-		Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
-		return Brush;
-	}
 }
 
 // ---------------------------------------------------------------- Dialogue screen

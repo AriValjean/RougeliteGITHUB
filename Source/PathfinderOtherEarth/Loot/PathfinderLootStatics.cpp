@@ -36,16 +36,27 @@ int32 UPathfinderLootStatics::WeightedPick(const TArray<float>& Weights)
 
 EItemRarity UPathfinderLootStatics::RollRarity(EChestType ChestType, int32 Stage, const UDataTable* RarityWeightTable)
 {
+	return RollRarityRow(FName(*StaticEnum<EChestType>()->GetNameStringByValue(static_cast<int64>(ChestType))), RarityWeightTable);
+}
+
+EItemRarity UPathfinderLootStatics::RollRarityRow(FName RowName, const UDataTable* RarityWeightTable, EItemRarity* OutLowest)
+{
+	if (OutLowest)
+	{
+		*OutLowest = EItemRarity::Common;
+	}
 	if (!RarityWeightTable)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("RollRarity: no RarityWeightTable supplied, defaulting to Common."));
 		return EItemRarity::Common;
 	}
 
-	const UEnum* ChestTypeEnum = StaticEnum<EChestType>();
-	const FName RowName = FName(*ChestTypeEnum->GetNameStringByValue(static_cast<int64>(ChestType)));
-
-	const FRarityWeights* Row = RarityWeightTable->FindRow<FRarityWeights>(RowName, TEXT("RollRarity"), /*bWarnIfRowMissing=*/true);
+	const FRarityWeights* Row = RarityWeightTable->FindRow<FRarityWeights>(RowName, TEXT("RollRarity"), /*bWarnIfRowMissing=*/false);
+	if (!Row)
+	{
+		// A chest type without its own odds (Choice, until it gets a row) uses the Basic ones.
+		Row = RarityWeightTable->FindRow<FRarityWeights>(TEXT("Basic"), TEXT("RollRarity"), false);
+	}
 	if (!Row)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("RollRarity: row '%s' not found in '%s', defaulting to Common."),
@@ -55,6 +66,11 @@ EItemRarity UPathfinderLootStatics::RollRarity(EChestType ChestType, int32 Stage
 
 	const TArray<float> Weights = { Row->Common, Row->Uncommon, Row->Rare, Row->Unique, Row->Legendary };
 	const int32 Index = WeightedPick(Weights);
+	const int32 Lowest = Weights.IndexOfByPredicate([](float Weight) { return Weight > 0.f; });
+	if (OutLowest && Lowest != INDEX_NONE)
+	{
+		*OutLowest = static_cast<EItemRarity>(static_cast<int32>(EItemRarity::Common) + Lowest);
+	}
 
 	switch (Index)
 	{

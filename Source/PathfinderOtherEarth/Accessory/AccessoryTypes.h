@@ -142,6 +142,10 @@ struct PATHFINDEROTHEREARTH_API FAccessoryData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect")
 	float PerStack = 0.f;
 
+	/** Highest total an effect that grows may reach, in the same unit as Magnitude. 0 = no limit. Only read by effects that say so. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0"))
+	float MaxMagnitude = 0.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Chance = 0.f;
 };

@@ -84,6 +84,26 @@ pixel art still become 3D stylized assets). See "Art direction" in Docs/LevelDes
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
 
+## Chests, health shards, room rewards (built 2026-12-22)
+
+Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets rules and the pact idea).
+
+- **Every number that may need tweaking belongs in a data table** (user rule). `DT_ChestsCPP` (a row per chest type: weight,
+  gold cost, health cost, accessories shown, low health deal, Blueprint), `DT_RoomRewardsCPP` (row `Default`, plus an optional
+  row named like a stage), both in `DataTables/Loot`; rarity odds in `DT_RarityWeightCPP`. Assets and sounds: Project
+  Settings → Game → Room Rewards.
+- Code in `Loot/`: `ARewardSpot` (placed by hand, Spot Type Chest or Health Shard), `URoomRewardsComponent` (on the room
+  director; seeded rolls), `APathfinderChest`, `UPathfinderChestChoiceWidget`, `AHealthShard`. Combat rooms only.
+- Chests: usually one, sometimes two (never the same type), rarely none. Locked until the room is cleared.
+- Health shard: at most ONE per room, used with the interact key and never by touch (accessories may scale with missing
+  health). Instant, no montage, the player keeps their speed.
+- Blood chest: costs part of max health, Rare or better. With less health than the cost it leaves the player at 1 health and
+  uses the `Blood_LowHealth` odds (Unique or better). `AccessoriesShown` (normal price)
+  and `LowHealthAccessoriesShown` (1 health deal): 1 = random accessory, 3 = the player chooses. Which one is to be playtested.
+- Miser's Tooth (`Acc_Relic_MisersTooth`): secret-only accessory, damage from unspent gold.
+- Room cleared sound: Project Settings → Game → Room Flow → Sounds (no sound chosen yet).
+- `BP_BasicChest` is the old chest, only in old Forest maps. Not built: real chest models, secrets, compass.
+
 ## Dialogue and lore (built 2026-12-22)
 
 Full write-up: https://claude.ai/artifact/2R8xiS339bL4wPnRWb9J2h. Story so far: https://claude.ai/artifact/7kn9cb9A3ujtmgumh7tsvV.
@@ -137,7 +157,7 @@ Philosophy (section 2). When two goals conflict, the higher one wins: combat (in
 risk → variety between runs → beauty → environmental storytelling.
 
 - Secrets: three or four hand-placed spots per combat room, zero to two active per run, each with a visible clue.
-- Risk: the best rewards cost gold or a curse (health is for the Blood chest, rules still open). The price is always shown first, is optional and never kills.
+- Risk: the best rewards cost gold, or health for the Blood chest. The price is always shown first, is optional and never kills.
 - Height: every combat arena (not boss arenas or the shop room) has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
   ramps at least 4 m wide and no steeper than about 30 degrees. Every class and melee enemy can reach every level.
   No required jumping (players can't attack in the air), no spot safe from every enemy, no deadly falls.
@@ -219,22 +239,23 @@ Navigation and readability (section 6), for Forest:
 Exploration and rewards (section 7). Numbers are starting points.
 
 - About one accessory per combat room, 12 to 15 in a run.
-- Every combat room has one main chest, at one of four hand-placed spots picked each run: Basic 60%, Enchanted 20%,
-  Choice 20%. It is locked until the room is cleared. A room's gold pays for a Basic chest with about a third left over.
-- Choice chest (new): shows three accessories, player takes one, costs 1.5x a Basic chest.
-- Cursed chest (new): extra chest in about one room in five, in a side pocket. No gold; gives Rare or better plus a curse
-  for three fights. The curse is shown before opening. One curse at a time.
-- Blood chest (new): planned, but its rules are NOT decided. Don't build or place it; ask the user first.
+- Chests (changed 2026-12-22, built): see "Chests, health shards, room rewards". Weights Basic 60, Enchanted 20, Choice 20,
+  Blood 10, in four hand-placed spots per room. A room's gold should pay for a Basic chest with about a third left over
+  (not balanced yet, the user wants to do that later).
+- The Cursed chest is DROPPED. Its idea becomes a "pact" like Chaos in Hades: a handicap for three combats (e.g. one skill
+  silenced), then a reward (e.g. shorter cooldowns). Not a chest; how the player gets one is undecided. Don't build it yet.
 - Secrets: about every second combat room has one. Usually a short story piece; about once per run a strange accessory
   that chests and the shop never offer.
-- Crafting materials are left out of rooms until crafting has a purpose. No puzzles for now.
+- Secrets can also hold lore items and crafting materials, are hinted at by the room, and can only be picked up after it is
+  cleared (2026-12-22). What exactly they hold is still to be defined.
+- Crafting materials are otherwise left out of rooms until crafting has a purpose. No puzzles for now.
 
 Pacing (section 8). Numbers are starting points.
 
 - Forest is tough from the start, but fair: new players are expected to die to it several times.
 - Forest wave budgets rise on average but overlap, so strength is unpredictable: first combat room 55 to 65 credits,
   second 60 to 80, third 70 to 90. All three waves in one room share the same rolled budget.
-- Healing: health shards (two to four spots per room, zero to two active, 10% health each, usable mid-fight) and one
+- Healing: health shards (two to four spots per room, at most one shard, 10% or 25% health, interact to use, also mid-fight) and one
   shop potion per visit (40% health). Healing after a cleared room is a possible meta upgrade, NOT a default.
 - Health shards are white crystals (green would disappear into the forest).
 - Quiet room (new room type): a rest spot with a choice of one bonus, and a visiting character about half the time.
@@ -268,9 +289,9 @@ write-up: https://claude.ai/artifact/W54BmGewG3uwy1ttFxUHAX. The "not built" lis
 Decided but NOT BUILT yet (the code still opens a new map at every portal):
 
 - Compass, off-screen attack arrows, floating exit symbols.
-- Health shards, shop potion, quiet room.
-- Choice and Cursed chests, secret accessory pool, story pieces, random chest spots.
-- Exploding plants, secret spot activation, curses, enemy highlights and foliage that fades near the camera.
+- Shop potion, quiet room.
+- Pacts, secrets and what they hold, story pieces, Reward Spots placed in the Forest rooms.
+- Exploding plants, secret spot activation, enemy highlights and foliage that fades near the camera.
 - The next room streams in while the player walks the passage, then the old room unloads. Portals stay only for
   leaving camp and changing stage. Fallback if streaming fails its test: portals with a short effect.
 
@@ -284,14 +305,14 @@ Forest build plan (finish each step before the next):
 5. Playtest with all four classes until the fight is fun.
 6. Second room blockout + streaming test, including enemy navigation.
 7. Compass, exit symbols, screen-edge attack arrow.
-8. One chest per room with random spots, health shards, shop potion.
+8. Chests with random spots and health shards (built, spots still to be placed), shop potion.
 9. Other three combat rooms, with tank, bomber and champions. (Enemies and champions built)
-10. Exploding plants, Choice and Cursed chests, quiet room, secrets.
+10. Exploding plants, quiet room, secrets, pacts.
 11. Art pass: foliage, ground painting, lighting, enemy highlights.
 
 Systems: blockout (CubeGrid), Landscape (sculpting only) and nav mesh now; level streaming next; ground painting, PCG and level instances in the art pass.
 Not used for rooms: World Partition, Data Layers, HLOD. Streamed room maps must be in the packaging map list.
-Still open: Blood chest rules, gold per room vs chest price, champion name.
+Still open: gold per room vs chest price, champion name, pact rules.
 
 ## Building room levels in the editor (Unreal MCP)
 
@@ -324,6 +345,7 @@ Still open: Blood chest rules, gold per room vs chest price, champion name.
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.
+Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
 Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]
 [stage]` (camp only), `Lore.Give <row>`, `Lore.Reset`.
 Room playtest stats (`RoomFlow/URoomPlaytestSubsystem`, debug builds only): every combat room played appends a row to
@@ -331,4 +353,5 @@ Room playtest stats (`RoomFlow/URoomPlaytestSubsystem`, debug builds only): ever
 `Playtest.Stats` prints the current room, `Playtest.Label <tag>` tags rows for A/B tests, `Playtest.Enabled 0/1`.
 Log category: LogRoomPlaytest.
 Useful log categories: LogWeaponManager, LogWeaponBase, LogEnemyTasks, LogEnemy, LogRoomFlow,
-LogWaveDirector, LogArenaTrigger, LogDialogue, LogLore.
+LogWaveDirector, LogArenaTrigger, LogDialogue, LogLore, LogChest,
+LogRoomRewards, LogHealthShard.

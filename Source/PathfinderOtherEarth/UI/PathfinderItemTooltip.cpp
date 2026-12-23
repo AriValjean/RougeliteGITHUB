@@ -2,6 +2,7 @@
 
 #include "CommonTextBlock.h"
 #include "Components/VerticalBox.h"
+#include "Engine/Texture2D.h"
 #include "UI/PathfinderItemIcon.h"
 #include "UI/PathfinderUIStyleLibrary.h"
 
@@ -13,11 +14,20 @@ void UPathfinderItemTooltip::NativePreConstruct()
 	{
 		ApplyNameAndRarity(PreviewName, PreviewRarity);
 	}
+	else if (bHasDetails)
+	{
+		// Tooltips are filled before they are first shown. Common Text applies its text style when it is built,
+		// which replaces the rarity color, so set it again here.
+		ApplyNameAndRarity(CurrentName, CurrentRarity);
+	}
 }
 
 void UPathfinderItemTooltip::SetItemDetails(const FText& InName, EItemRarity InRarity, const FText& InDescription,
 	const TArray<FPathfinderStatLine>& InStats, TSoftObjectPtr<UTexture2D> InIcon)
 {
+	CurrentName = InName;
+	CurrentRarity = InRarity;
+	bHasDetails = true;
 	ApplyNameAndRarity(InName, InRarity);
 
 	if (DescriptionText)
@@ -48,6 +58,19 @@ void UPathfinderItemTooltip::SetItemDetails(const FText& InName, EItemRarity InR
 		}
 		StatList->SetVisibility(InStats.Num() > 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
+}
+
+bool UPathfinderItemTooltip::SetDetailsFromDefinition(TSubclassOf<UItemDefinition> InDefinition)
+{
+	const UItemDefinition* Definition = InDefinition ? InDefinition.GetDefaultObject() : nullptr;
+	if (!Definition)
+	{
+		return false;
+	}
+
+	SetItemDetails(Definition->ItemName, Definition->Rarity, Definition->ItemDescription,
+		TArray<FPathfinderStatLine>(), TSoftObjectPtr<UTexture2D>(Definition->ItemIcon.Get()));
+	return true;
 }
 
 void UPathfinderItemTooltip::ApplyNameAndRarity(const FText& InName, EItemRarity InRarity)

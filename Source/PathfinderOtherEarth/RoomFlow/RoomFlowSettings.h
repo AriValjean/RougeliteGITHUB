@@ -10,6 +10,7 @@
 #include "RoomFlowSettings.generated.h"
 
 class UDataTable;
+class USoundBase;
 class UWorld;
 
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Room Flow"))
@@ -37,6 +38,10 @@ public:
 	/** Level opened when a run ends (death, or the last stage's boss is beaten). */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Run")
 	TSoftObjectPtr<UWorld> CampLevel;
+
+	/** Played when the last enemy of a room is dead and the room counts as cleared. Empty = no sound. */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Sounds")
+	TSoftObjectPtr<USoundBase> RoomClearedSound;
 
 	/** Development builds only: show the current room, stage and progress on screen each time a room is entered. */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Debug")

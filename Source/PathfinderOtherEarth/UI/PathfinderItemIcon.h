@@ -33,6 +33,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Pathfinder|Item Icon")
 	void SetItem(TSoftObjectPtr<UTexture2D> InIcon, EItemRarity InRarity, int32 InCount = 1);
 
+	/** Show an item straight from its item definition (inventory, materials, crafting). No definition or a Count of 0 = empty slot. */
+	UFUNCTION(BlueprintCallable, Category = "Pathfinder|Item Icon")
+	void SetItemFromDefinition(TSubclassOf<UItemDefinition> InDefinition, int32 InCount = 1);
+
 	/** Empty slot: no icon, no count, the None frame. */
 	UFUNCTION(BlueprintCallable, Category = "Pathfinder|Item Icon")
 	void ClearItem();

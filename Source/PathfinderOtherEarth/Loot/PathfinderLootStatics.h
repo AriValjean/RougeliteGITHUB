@@ -41,6 +41,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Loot")
 	static EItemRarity RollRarity(EChestType ChestType, int32 Stage, const UDataTable* RarityWeightTable);
 
+	/** Same, for any row of the table. A missing row uses "Basic". OutLowest = the lowest rarity this row can give. */
+	static EItemRarity RollRarityRow(FName RowName, const UDataTable* RarityWeightTable, EItemRarity* OutLowest = nullptr);
+
 	/**
 	 * Picks an accessory of the given rarity from AccessoryTable (FAccessoryData rows),
 	 * weighted by DropWeight. Rows with DropWeight <= 0 are never picked.

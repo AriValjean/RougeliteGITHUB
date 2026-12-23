@@ -7,6 +7,7 @@
 #include "Inventory/InventoryManagerComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
+#include "RoomFlow/RunSummarySubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -75,6 +76,10 @@ void UEnemyInfoComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void UEnemyInfoComponent::HandleDeath(AActor* Killer)
 {
 	GrantMaterialDrops();
+	if (URunSummarySubsystem* Summary = URunSummarySubsystem::Get(this))
+	{
+		Summary->RecordEnemyKilled(Tier);
+	}
 
 	// Elites and bosses are remembered in the save file (for dialogue / unlocks later).
 	if (Tier != EEnemyTier::Standard)

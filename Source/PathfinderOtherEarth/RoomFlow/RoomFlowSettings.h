@@ -10,6 +10,7 @@
 #include "RoomFlowSettings.generated.h"
 
 class UDataTable;
+class UPathfinderRunSummaryWidget;
 class USoundBase;
 class UWorld;
 
@@ -38,6 +39,14 @@ public:
 	/** Level opened when a run ends (death, or the last stage's boss is beaten). */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Run")
 	TSoftObjectPtr<UWorld> CampLevel;
+
+	/** Optional Widget Blueprint (child of PathfinderRunSummaryWidget) with your own layout. Empty = the built-in look. */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Run End Screen")
+	TSoftClassPtr<UPathfinderRunSummaryWidget> RunSummaryWidgetClass;
+
+	/** Continue does nothing for this long, so a button mashed in the fight doesn't close the screen. */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Run End Screen", meta = (ClampMin = "0.0", Units = "s"))
+	float RunSummaryContinueDelay = 1.f;
 
 	/** Played when the last enemy of a room is dead and the room counts as cleared. Empty = no sound. */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Sounds")

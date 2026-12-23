@@ -8,7 +8,7 @@
 //   NotifyRoomCleared() -> called by the room when it's cleared; rolls the portal options
 //   GetPortalOptions()  -> what each portal should offer (index 0 = Portal A, 1 = Portal B)
 //   TravelToPortal()    -> called by the portal the player uses; opens the next room
-//   EndRun()            -> resets and returns to camp
+//   EndRun()            -> resets, shows the run-end screen (killed or won, not when giving up) and returns to camp
 //
 // Rules (see the Room Flow Design doc):
 //   Start room            -> one Combat portal
@@ -95,7 +95,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	bool TravelToPortal(const FPortalOption& Option);
 
-	/** Ends the run and resets all room-flow state. Opens the Camp Level from Project Settings if bTravelToCamp. */
+	/** Ends the run and resets all room-flow state. If bTravelToCamp: killed or won = the run-end screen first, and Continue
+	 *  opens the Camp Level from Project Settings; given up = straight to camp. */
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	void EndRun(bool bTravelToCamp = true);
 
@@ -172,16 +173,20 @@ private:
 	bool OpenRoom(FName RoomId);
 	void ResetStageState();
 	void EnsureRunForCurrentLevel();
+	void OpenCamp();
 
 	FName GetStageIdAt(int32 Index) const;
 	int32 GetStageCount() const;
 
 	class UPathfinderMetaSubsystem* GetMeta() const;
+	class URunSummarySubsystem* GetSummary() const;
 
 	/** How the current run will be recorded when End Run is called. */
 	ERunResult PendingResult = ERunResult::Abandoned;
 	FName PendingKillerId;
 	FString PendingKillerName;
+	/** Without "a" / "an", for the run-end screen. */
+	FString PendingKillerTitle;
 
 	bool bRunActive = false;
 	bool bCurrentRoomCleared = false;

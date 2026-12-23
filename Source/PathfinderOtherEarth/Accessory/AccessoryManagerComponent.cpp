@@ -20,6 +20,21 @@ UAccessoryManagerComponent::UAccessoryManagerComponent()
 
 bool UAccessoryManagerComponent::AddAccessory(FName AccessoryID)
 {
+	if (!AddCopy(AccessoryID))
+	{
+		return false;
+	}
+	OnAccessoryObtained.Broadcast(AccessoryID);
+	return true;
+}
+
+bool UAccessoryManagerComponent::RestoreAccessory(FName AccessoryID)
+{
+	return AddCopy(AccessoryID);
+}
+
+bool UAccessoryManagerComponent::AddCopy(FName AccessoryID)
+{
 	const FAccessoryData* Data = FindAccessoryRow(AccessoryID);
 	if (!Data)
 	{

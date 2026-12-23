@@ -20,6 +20,7 @@ class UAccessoryEffect;
 class UDataTable;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAccessoryChanged, FName, AccessoryID, int32, NewCount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAccessoryObtained, FName, AccessoryID);
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
 class PATHFINDEROTHEREARTH_API UAccessoryManagerComponent : public UActorComponent
@@ -37,6 +38,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Accessories")
 	bool AddAccessory(FName AccessoryID);
+
+	/**
+	 * Gives back a copy the player already had, e.g. when the next room loads. Works like Add Accessory,
+	 * but On Accessory Obtained doesn't fire, so the HUD doesn't say "You obtained ..." again.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Accessories")
+	bool RestoreAccessory(FName AccessoryID);
 
 	UFUNCTION(BlueprintPure, Category = "Accessories")
 	int32 GetStackCount(FName AccessoryID) const;
@@ -88,6 +96,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Accessories")
 	FOnAccessoryChanged OnAccessoryChanged;
 
+	/** Fires only when the player really gets an accessory (chest, shop, debug), not when one is restored. Drives the message log. */
+	UPROPERTY(BlueprintAssignable, Category = "Accessories")
+	FOnAccessoryObtained OnAccessoryObtained;
+
 protected:
 	/** Must use the FAccessoryData row struct. Set in BPC_AccessoryManager's Class Defaults. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Accessories",
@@ -104,6 +116,9 @@ protected:
 
 private:
 	const FAccessoryData* FindAccessoryRow(FName AccessoryID) const;
+
+	/** Shared by Add Accessory and Restore Accessory. */
+	bool AddCopy(FName AccessoryID);
 
 	/** Creates the effect object for a first pickup. Returns null for pure-stat accessories. */
 	UAccessoryEffect* CreateEffect(const FAccessoryData& Data, FName AccessoryID);

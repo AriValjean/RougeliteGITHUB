@@ -16,6 +16,8 @@
 #include "Meta/PathfinderMetaSave.h"
 #include "Story/LoreSubsystem.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
+#include "RoomFlow/RunSummarySubsystem.h"
+#include "RoomFlow/RunSummaryWidget.h"
 #include "CommonActivatableWidget.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
@@ -366,7 +368,14 @@ public:
 			Step += Health->IsDead() ? 1 : 0;
 			return false;
 		}
-		case 2: // back at camp
+		case 2: // the run-end screen, then back at camp
+			if (URunSummarySubsystem::Get(World)->IsScreenOpen())
+			{
+				TArray<UUserWidget*> Found;
+				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Found, UPathfinderRunSummaryWidget::StaticClass(), false);
+				if (Found.Num()) { Cast<UPathfinderRunSummaryWidget>(Found[0])->Continue(); }
+				return false;
+			}
 			if (bInRun || World->GetMapName() != TEXT("Camp")) { return false; }
 			Test->TestEqual(TEXT("one more death"), Runs.Deaths, Before.Deaths + 1);
 			Test->TestTrue(TEXT("died in stage 1"), Runs.LastResult == ERunResult::Died && Runs.LastStageNumber == 1 && Runs.StageInProgress == 0);

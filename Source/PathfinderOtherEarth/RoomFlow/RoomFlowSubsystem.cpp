@@ -2,6 +2,7 @@
 
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "RoomFlow/RoomFlowSettings.h"
+#include "RoomFlow/RunSummarySubsystem.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -79,6 +80,10 @@ bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32
 		Meta->RecordRunStarted(GetOverallStageNumber());
 	}
 	PendingResult = ERunResult::Abandoned;
+	if (URunSummarySubsystem* Summary = GetSummary())
+	{
+		Summary->BeginRun();
+	}
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Run started: World '%s', stage %d ('%s'), seed %d."), *CurrentWorld.ToString(), StageNumber, *StageId.ToString(), RunSeed);
 	return OpenRoom(StartRoom);
@@ -88,6 +93,12 @@ UPathfinderMetaSubsystem* URoomFlowSubsystem::GetMeta() const
 {
 	const UGameInstance* GI = GetGameInstance();
 	return GI ? GI->GetSubsystem<UPathfinderMetaSubsystem>() : nullptr;
+}
+
+URunSummarySubsystem* URoomFlowSubsystem::GetSummary() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	return GI ? GI->GetSubsystem<URunSummarySubsystem>() : nullptr;
 }
 
 void URoomFlowSubsystem::NotifyPlayerDied(const AActor* Killer, bool bGaveUp)
@@ -100,6 +111,11 @@ void URoomFlowSubsystem::NotifyPlayerDied(const AActor* Killer, bool bGaveUp)
 	PendingResult = bGaveUp ? ERunResult::Abandoned : ERunResult::Died;
 	PendingKillerId = NAME_None;
 	PendingKillerName.Reset();
+	PendingKillerTitle.Reset();
+	if (URunSummarySubsystem* Summary = GetSummary())
+	{
+		Summary->FreezeRun(); // now, because the death animation still runs and the player Blueprint resets things after it
+	}
 
 	if (const UEnemyInfoComponent* Enemy = UEnemyInfoComponent::FindEnemyInfo(Killer))
 	{
@@ -114,6 +130,7 @@ void URoomFlowSubsystem::NotifyPlayerDied(const AActor* Killer, bool bGaveUp)
 			PendingKillerName.RemoveFromStart(TEXT("Enemy_"));
 			PendingKillerName = FName::NameToDisplayString(PendingKillerName, false);
 		}
+		PendingKillerTitle = PendingKillerName;
 		if (Enemy->GetTier() == EEnemyTier::Standard)
 		{
 			const bool bVowel = FString(TEXT("AEIOU")).Contains(PendingKillerName.Left(1));
@@ -124,13 +141,29 @@ void URoomFlowSubsystem::NotifyPlayerDied(const AActor* Killer, bool bGaveUp)
 
 void URoomFlowSubsystem::EndRun(bool bTravelToCamp)
 {
+	URunSummarySubsystem* Summary = GetSummary();
+	if (Summary && Summary->IsScreenOpen())
+	{
+		return; // already ended: Continue on the run-end screen goes to camp
+	}
+
 	if (UPathfinderMetaSubsystem* Meta = GetMeta(); Meta && bRunActive)
 	{
 		Meta->RecordRunEnded(PendingResult, PendingKillerId, PendingKillerName);
 	}
+
+	const bool bShowSummary = Summary && bRunActive && bTravelToCamp && PendingResult != ERunResult::Abandoned;
+	if (Summary && bRunActive)
+	{
+		Summary->FreezeRun(); // does nothing if the player died: that was already the end
+		Summary->EditSummary().Result = PendingResult;
+		Summary->EditSummary().KillerName = FText::FromString(PendingResult == ERunResult::Died ? PendingKillerTitle : FString());
+		Summary->StopRun();
+	}
 	PendingResult = ERunResult::Abandoned;
 	PendingKillerId = NAME_None;
 	PendingKillerName.Reset();
+	PendingKillerTitle.Reset();
 
 	bRunActive = false;
 	CurrentWorld = NAME_None;
@@ -143,16 +176,26 @@ void URoomFlowSubsystem::EndRun(bool bTravelToCamp)
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Run ended."));
 
-	if (bTravelToCamp)
+	if (!bTravelToCamp)
 	{
-		const TSoftObjectPtr<UWorld>& Camp = RoomFlow::Settings()->CampLevel;
-		if (Camp.IsNull())
-		{
-			UE_LOG(LogRoomFlow, Error, TEXT("EndRun: Camp Level is not set in Project Settings > Room Flow."));
-			return;
-		}
-		UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Camp);
+		return;
 	}
+	if (bShowSummary && Summary->ShowScreen(Summary->GetSummary(), [this]() { OpenCamp(); }))
+	{
+		return;
+	}
+	OpenCamp();
+}
+
+void URoomFlowSubsystem::OpenCamp()
+{
+	const TSoftObjectPtr<UWorld>& Camp = RoomFlow::Settings()->CampLevel;
+	if (Camp.IsNull())
+	{
+		UE_LOG(LogRoomFlow, Error, TEXT("EndRun: Camp Level is not set in Project Settings > Room Flow."));
+		return;
+	}
+	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Camp);
 }
 
 void URoomFlowSubsystem::ResetStageState()
@@ -579,6 +622,10 @@ void URoomFlowSubsystem::EnsureRunForCurrentLevel()
 	// Lets you press Play directly inside a room level for testing: finds that level in DT_RoomsCPP
 	// and starts a debug run from it, as if you had arrived there normally.
 	UGameInstance* GI = GetGameInstance();
+	if (const URunSummarySubsystem* Summary = GetSummary(); Summary && Summary->IsScreenOpen())
+	{
+		return; // the run just ended here: don't start a new one behind the run-end screen
+	}
 	UWorld* World = GI ? GI->GetWorld() : nullptr;
 	UDataTable* RoomsTable = RoomFlow::Rooms();
 	UDataTable* WorldsTable = RoomFlow::Worlds();
@@ -646,6 +693,10 @@ void URoomFlowSubsystem::EnsureRunForCurrentLevel()
 		Meta->RecordRunStarted(GetOverallStageNumber());
 	}
 	PendingResult = ERunResult::Abandoned;
+	if (URunSummarySubsystem* Summary = GetSummary())
+	{
+		Summary->BeginRun();
+	}
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Debug run started from level '%s' (room '%s', stage '%s')."),
 		*CurrentPackage, *FoundRoom.ToString(), *FoundRow->Stage.ToString());

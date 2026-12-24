@@ -1,6 +1,7 @@
 // PathfinderMessageLog.h
 // Base class for w_messageLog: "You obtained <item name>" lines on the combat HUD.
 // Listens by itself for accessories (chests, shop, debug commands), materials, lore items and meta currency (Memoria).
+// Gold never shows a line: it has its own counter on the HUD (every currency with Resets on Run End is skipped).
 // Accessories restored when a room loads don't show a line (Accessory Manager → Restore Accessory).
 //
 // Widgets in the Blueprint (names must match):

@@ -1,0 +1,7 @@
+---,DisplayName,Description,Icon,bCanBeRolled,StatModifiers
+Pleiadian,"Pleiadian","Healers and keepers of memory. Your body holds more life.","None","True","((StatType=MaxHealth,Mode=Percent,BaseValue=0.050000,PerStackValue=0.000000))"
+Sirian,"Sirian","Protectors and builders. You take blows better.","None","True","((StatType=Defense,Mode=Flat,BaseValue=5.000000,PerStackValue=0.000000))"
+Arcturian,"Arcturian","Guides who help others awaken. Your skills return sooner.","None","True","((StatType=CooldownReduction,Mode=Flat,BaseValue=0.050000,PerStackValue=0.000000))"
+Lyran,"Lyran","The first civilization, now scattered. You move faster.","None","True","((StatType=MovementSpeed,Mode=Percent,BaseValue=0.050000,PerStackValue=0.000000))"
+Andromedan,"Andromedan","Wanderers who carry new ideas between worlds. You attack faster.","None","True","((StatType=AttackSpeed,Mode=Percent,BaseValue=0.050000,PerStackValue=0.000000))"
+Orion,"Orion","Scholars and warriors of the light. You find weak points more often.","None","True","((StatType=CriticalRate,Mode=Flat,BaseValue=0.050000,PerStackValue=0.000000))"

@@ -37,6 +37,7 @@ bool DialogueRules::IsMet(const FDialogueCondition& Condition, const FConversati
 		}
 		break;
 	case EDialogueCondition::LoreFoundTotal:    bMet = Context.Story.FoundLore.Num() >= AtLeast; break;
+	case EDialogueCondition::OriginIs:          bMet = !Condition.Id.IsNone() && Context.Story.CurrentOrigin == Condition.Id; break;
 	}
 
 	return bMet != Condition.bNot;

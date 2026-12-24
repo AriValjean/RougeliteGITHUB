@@ -84,6 +84,14 @@ struct PATHFINDEROTHEREARTH_API FStoryProgress
 	/** Lore ID -> number of the run it was found in. */
 	UPROPERTY(BlueprintReadOnly, Category = "Story")
 	TMap<FName, int32> FoundLore;
+
+	/** Starseed origin of the current life: a row in DT_OriginsCPP. Only the Origin Subsystem changes it. */
+	UPROPERTY(BlueprintReadOnly, Category = "Story")
+	FName CurrentOrigin;
+
+	/** The life Current Origin was picked for. 0 = never picked. */
+	UPROPERTY()
+	int32 OriginLife = 0;
 };
 
 // ---------------------------------------------------------------- Conversations
@@ -126,7 +134,8 @@ enum class EDialogueCondition : uint8
 	ConversationHeard   UMETA(DisplayName = "Conversation Heard (Id = row in DT_DialogueCPP)"),
 	LoreFound           UMETA(DisplayName = "Lore Item Found (Id = row in DT_LoreItemsCPP)"),
 	LoreFoundLatestRun  UMETA(DisplayName = "Lore Item Found In Latest Run (Id, or None = any)"),
-	LoreFoundTotal      UMETA(DisplayName = "Lore Items Found (at least Value)")
+	LoreFoundTotal      UMETA(DisplayName = "Lore Items Found (at least Value)"),
+	OriginIs            UMETA(DisplayName = "Origin Is (Id = row in DT_OriginsCPP)")
 };
 
 USTRUCT(BlueprintType)
@@ -158,7 +167,7 @@ struct PATHFINDEROTHEREARTH_API FDialogueLine
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line")
 	EDialogueSpeaker Speaker = EDialogueSpeaker::NPC;
 
-	/** Can use {Class}, {Runs}, {Deaths}, {Wins} and {Killer} (what killed the player in the latest run). */
+	/** Can use {Class}, {Origin}, {Runs}, {Deaths}, {Wins} and {Killer} (what killed the player in the latest run). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line", meta = (MultiLine = true))
 	FText Text;
 

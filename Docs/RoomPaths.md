@@ -18,7 +18,7 @@ shop, so the shop could be skipped. At most two exits ever opened.
 - Exits are matched by Portal Index (`FPortalOption::Find`), no longer by their place in the list, so an exit in the middle can stay closed.
   The game counts the portals in the level: a room with three opens three.
 - In the cave, Portal Index 0 is the lower exit (deeper, elite) and 1 the upper one (the way out after the third fight).
-- `Is Cave Open` (Room Flow Subsystem) is known as soon as the cave entrance room loads. The rockfall will use it.
+- `Is Cave Open` (Room Flow Subsystem) is known as soon as the cave entrance room loads. The rockfall uses it.
 - A stage without a Cave Exit room uses a normal surface fight as the way out.
 - The cave entrance after the 4th room is only used when no other fight is left, with its mouth blocked, so no room has to repeat.
 - Console: `Rooms.ForceCave 1` (always open), `2` (always blocked), `0` (normal). Set it before entering the room.
@@ -36,6 +36,7 @@ shop, so the shop could be skipped. At most two exits ever opened.
       room director, so a run gets stuck there. Fix it when stage 4 is worked on (BP_RoomDirector, like Pantheon_Shop)
 - [x] Played by console in the editor, cave open: entrance, cave fights 2, 3 and 1, cave elite, way out, two Forest fights, shop, boss exit. Cave blocked:
       the mouth's portal stays closed. Symbols, compass and prompt show the cave. Not yet played by hand
-- [ ] Cave entrance map: third exit on the right side and the rockfall (one map, not two). Preview first, needs the user's approval
+- [x] Cave entrance map: third exit on the right side and the rockfall (`BP_CaveRockfall`, one map, not two). Built and tested in
+      Play In Editor on 2026-12-24, both open and blocked. Not played by hand yet
 - [ ] Cave exit map (enemy room). Preview first, needs the user's approval
 - [ ] Playtest: one run with the cave, one without. Watch the difficulty: 0.5 levels per room adds up in long runs

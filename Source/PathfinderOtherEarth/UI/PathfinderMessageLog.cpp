@@ -139,7 +139,8 @@ void UPathfinderMessageLog::NativeHandleCurrency(FName CurrencyId, int32 Amount)
 	const UGameInstance* GI = GetGameInstance();
 	const UPathfinderMetaSubsystem* Meta = GI ? GI->GetSubsystem<UPathfinderMetaSubsystem>() : nullptr;
 	FCurrencyRow Row;
-	if (Meta && Meta->GetCurrencyData(CurrencyId, Row))
+	// Run currencies (gold) have a counter on the HUD, so they get no line.
+	if (Meta && Meta->GetCurrencyData(CurrencyId, Row) && !Row.bResetsOnRunEnd)
 	{
 		AddObtainedLine(CurrencyId, Row.DisplayName, CurrencyNameColor, Amount);
 	}

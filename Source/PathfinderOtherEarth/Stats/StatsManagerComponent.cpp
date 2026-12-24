@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Stats/StatsManagerComponent.cpp
 
 #include "StatsManagerComponent.h"
+#include "Classes/OriginSubsystem.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -22,18 +23,42 @@ void UStatsManagerComponent::BeginPlay()
 		{
 			Meta->OnUpgradeChanged.AddUniqueDynamic(this, &UStatsManagerComponent::HandleMetaUpgradeChanged);
 		}
+
+		// The player just woke up at camp or entered a room: make sure this life has its origin, then follow changes.
+		if (UOriginSubsystem* Origins = GetOriginSubsystem())
+		{
+			Origins->BeginLife();
+			Origins->OnOriginChanged.AddUniqueDynamic(this, &UStatsManagerComponent::HandleOriginChanged);
+		}
 	}
 }
 
 void UStatsManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// The subsystem outlives this component, so stop listening.
+	// The subsystems outlive this component, so stop listening.
 	if (UPathfinderMetaSubsystem* Meta = GetMetaSubsystem())
 	{
 		Meta->OnUpgradeChanged.RemoveDynamic(this, &UStatsManagerComponent::HandleMetaUpgradeChanged);
 	}
 
+	if (UOriginSubsystem* Origins = GetOriginSubsystem())
+	{
+		Origins->OnOriginChanged.RemoveDynamic(this, &UStatsManagerComponent::HandleOriginChanged);
+	}
+
 	Super::EndPlay(EndPlayReason);
+}
+
+UOriginSubsystem* UStatsManagerComponent::GetOriginSubsystem() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+	return GI ? GI->GetSubsystem<UOriginSubsystem>() : nullptr;
+}
+
+void UStatsManagerComponent::HandleOriginChanged(FName OriginId)
+{
+	OnStatsChanged.Broadcast();
 }
 
 UPathfinderMetaSubsystem* UStatsManagerComponent::GetMetaSubsystem() const
@@ -165,7 +190,8 @@ float UStatsManagerComponent::GetMetaBonus(ECharacterStatType Stat, EModifierMod
 	}
 
 	const UPathfinderMetaSubsystem* Meta = GetMetaSubsystem();
-	return Meta ? Meta->GetStatBonus(Stat, Mode) : 0.f;
+	const UOriginSubsystem* Origins = GetOriginSubsystem();
+	return (Meta ? Meta->GetStatBonus(Stat, Mode) : 0.f) + (Origins ? Origins->GetStatBonus(Stat, Mode) : 0.f);
 }
 
 float UStatsManagerComponent::GetTotalWithoutMeta(ECharacterStatType Stat) const
@@ -194,7 +220,7 @@ FStatBreakdown UStatsManagerComponent::GetStatBreakdown(ECharacterStatType StatT
 	Breakdown.Base = GetBaseStat(StatType);
 	Breakdown.Total = GetTotal(StatType);
 
-	// Accessory = what this run's modifiers (and active buffs) add; Meta = what the Enchantress adds on top.
+	// Accessory = what this run's modifiers (and active buffs) add; Meta = what the Enchantress and the origin perk add on top.
 	// Base + Accessory + Meta always equals Total.
 	const float WithoutMeta = GetTotalWithoutMeta(StatType);
 	Breakdown.AccessoryBonus = WithoutMeta - Breakdown.Base;

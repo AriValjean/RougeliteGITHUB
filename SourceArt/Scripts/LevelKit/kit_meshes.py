@@ -412,6 +412,8 @@ def gates():
     mb = MB()
     for name, d in doors().items():
         (x, y), yaw, style = d["p"], d["yaw"], d["style"]
+        if style == "none":                                    # the room file models this doorway itself
+            continue
         ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
         ux, uy = -sa, ca                                       # across the opening
 
@@ -755,6 +757,8 @@ def bushes():
             if min(math.dist((x, y), d) for d in dps) < 6.5:
                 continue
             if any(np.min(np.hypot(S[:, 0] - x, S[:, 1] - y)) < 5 for S in streams):
+                continue
+            if any(x0 < x < x1 and y0 < y < y1 for x0, x1, y0, y1 in KG.opt(R, "BUSH_CLEAR", [])):
                 continue
             if rng.random() < 0.25:
                 continue

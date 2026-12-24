@@ -172,7 +172,8 @@ class Ground:
 
     def sd_arena(self, x, y):
         a = self.arena; p = a["power"]
-        return (np.abs(x - a["c"][0]) ** p + np.abs(y - a["c"][1]) ** p) ** (1.0 / p) - a["r"]
+        ky = a["r"] / a.get("ry", a["r"])                   # ry: half width on Y, for oblong arenas (ledge rooms)
+        return (np.abs(x - a["c"][0]) ** p + np.abs((y - a["c"][1]) * ky) ** p) ** (1.0 / p) - a["r"]
 
     def sd_playable(self, x, y):
         cfg = self.cfg
@@ -195,8 +196,16 @@ class Ground:
         """Ground height in meters at any x, y (arrays)."""
         cfg, rim = self.cfg, self.rim
         F = self.floor(x, y)
+        for k, zs in opt(cfg, "LANE_Z", {}).items():        # passages that start high or low: heights per lane point
+            pts = cfg.LANES[k]
+            d, _, _, _, s_at = polyline_query(x, y, pts)
+            at = np.r_[0.0, np.cumsum([math.dist(a, b) for a, b in zip(pts[:-1], pts[1:])])]
+            half = opt(cfg, "LANE_HALF", 3.5)
+            w = smoothstep(half + 6.0, half + 0.8, d) * smoothstep(-2.0, 0.3, self.sd_arena(x, y))
+            F = F * (1 - w) + np.interp(s_at, at, zs) * w
         sdp = self.sd_playable(x, y)
-        h = (F + rim["height"] * smoothstep(rim["start"], rim["end"], sdp)
+        rs = opt(cfg, "rim_scale", None)                    # optional function: 0 where a cliff mesh replaces the raised rim
+        h = (F + rim["height"] * (rs(x, y) if rs else 1.0) * smoothstep(rim["start"], rim["end"], sdp)
              + rim["bumps"] * smoothstep(rim["bump_start"], rim["bump_end"], sdp)
              * self.noise.fbm(x * rim["bump_scale"], y * rim["bump_scale"], 3))
         t = opt(cfg, "TERRACE", None)
@@ -211,6 +220,16 @@ class Ground:
             h = np.maximum(h, top - np.maximum(sd_round_rect(x, y, o["c"], o["h"], 1.5), 0) * 3.0)
             for ra, rb in o["ramps"]:
                 h = np.maximum(h, ramp_h(x, y, o["top"], ra, rb, opt(cfg, "RAMP_W", 7.0), F))
+        for b in opt(cfg, "BASINS", []):                    # sunken areas: c, h, bed, steep, ramps (floor edge, bed end)
+            pit = b["bed"] + np.maximum(sd_round_rect(x, y, b["c"], b["h"], b.get("r", 2.5)), 0) * b.get("steep", 3.0)
+            for (ax, ay), (bx, by) in b.get("ramps", []):
+                dx, dy = bx - ax, by - ay
+                L = math.hypot(dx, dy)
+                t = ((x - ax) * dx + (y - ay) * dy) / (L * L)
+                lat = np.abs((x - ax) * dy - (y - ay) * dx) / L
+                rp = F * (1 - t) + b["bed"] * t + np.maximum(lat - opt(cfg, "RAMP_W", 7.0) / 2, 0) * 3.0
+                pit = np.where((t >= 0) & (t <= 1.05), np.minimum(pit, rp), pit)
+            h = np.minimum(h, pit)
         for s in self.streams:
             ds, nx, ny, side, _ = polyline_query(x, y, s["P"])
             k = np.full(x.shape, s["steep"])
@@ -420,7 +439,8 @@ def write_manifest(cfg, G, walls):
         src_dir=os.path.join(ROOT, "SourceArt", "Meshes", pre).replace("\\", "/") + "/",
         ground_texture=os.path.join(ROOT, "SourceArt", "Textures", "T_%s_Ground.png" % pre).replace("\\", "/"),
         ground_material="/Game/Blockout/Materials/M_Blockout_%sGround" % pre,
-        meshes=[dict(name="SM_%s_%s" % (pre, n), solid=s, folder=f, shadow=sh, walls=(n == "Walls"))
+        meshes=[dict(name="SM_%s_%s" % (pre, n), solid=s, folder=f, shadow=sh, walls=(n == "Walls"),
+                     blueprint=opt(cfg, "MESH_BLUEPRINTS", {}).get(n))
                 for n, s, f, sh in mesh_list(cfg)],
         trees=trees, tree_asset_prefix=opt(cfg, "TREE_ASSET_PREFIX", "/Game/Blockout/Lake/SM_Lake_"),
         tree_label_prefix=pre + "_Tree_",
@@ -432,7 +452,8 @@ def write_manifest(cfg, G, walls):
                       yaw=v.get("yaw", 90.0)) for k, v in cfg.PORTALS.items()],
         # index = the portal's Portal Index (order of LANES); yaw points out of the arena (first piece of the lane)
         exit_symbols=[dict(name="ExitSymbol_" + k, p=list(cfg.DOORS[k]["p"]), z=G.h1(*cfg.DOORS[k]["p"]) + 7.0, index=i,
-                           yaw=math.degrees(math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0])))
+                           yaw=math.degrees(math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0])),
+                           fixed=list(opt(cfg, "SYMBOL_POS", {}).get(k, [])) or None)
                       for i, (k, l) in enumerate(cfg.LANES.items()) if k in cfg.DOORS],
         nav=nav_box(G, walls),
         sightlines={k: list(v) for k, v in opt(cfg, "SIGHTLINES", {}).items()},

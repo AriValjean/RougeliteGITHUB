@@ -12,6 +12,26 @@ DragonSword: Awakening and Genshin Impact). All art assets must be 3D stylized (
 art. A reference image gives shape, color palette and shading, not its rendering style (realistic photos and
 pixel art still become 3D stylized assets). See "Art direction" in Docs/LevelDesignDecisions.md.
 
+## Plan first, then wait for a yes (user rule, 2026-12-24)
+
+**Before you implement anything, explain your plan first:** what you're going to do, how, and why that way. Short and in plain words.
+Then wait for the user's yes.
+
+**Never create, edit, rename or delete C++ code or config files (.h, .cpp, .cs, .ini, .uproject) without the user's approval.**
+
+The plan must include:
+1. What will change in the game, in plain words.
+2. How it will work, and any better or simpler option.
+3. Every file you would create or edit, and what changes in each one.
+4. Anything that could break, and what the user has to do in Unreal.
+
+Then ask "Can I make these changes?"
+
+- Only the user's own chat message saying yes counts. Describing a feature, a design decision or a list of wanted changes is NOT approval.
+- A yes covers only what was in the plan. If the plan has to change, stop, say so and ask again.
+- Reading files to check something is fine without asking.
+- This applies even if the change is small or you are sure it's right.
+
 ## How the user works (follow this)
 
 - Explain the root cause before the fix. Recommend the industry-standard approach, even if it's harder, and
@@ -46,6 +66,14 @@ record, so any session must be able to pick up from them.
 - **One session at a time per asset:** if a `.uasset` or `.umap` you need has uncommitted changes you didn't make, ask first.
 - A daily scheduled task compares these notes with Git and logs its result in `Docs/SyncLog.md`.
 
+## Deleting anything from the game (read first)
+
+**Never delete code, Blueprints, tables, art or features without following `Docs/CodeRemoval.md`** (renaming C++ too). User rule:
+two yeses in chat, at least 24 hours apart, tracked in the Claude Doc "Deletion list" (https://claude.ai/artifact/25gx8efiwQYaH7zo7MYZQs):
+"Delete candidates" → ask once "Are you sure?" → "Approved for deletion" → 24 hours → final yes → delete. A final no = back to candidates.
+Rider can't see Blueprints, maps, montages or tables, so a clean build proves nothing. Check with
+`python SourceArt/Scripts/CodeCleanup/code_users.py check <names>` before, and `... broken` after (must be 0).
+
 ## Code layout (Source/PathfinderOtherEarth)
 
 - `Items/`: `AWeaponBase` (attacks, combo windows, attack speed = montage play rate, sockets, dual wield,
@@ -67,6 +95,7 @@ record, so any session must be able to pick up from them.
 - `EnemyAI/`: StateTree + C++ tasks, melee / projectile / ground mark attacks (`AEnemyProjectile`,
   `AEnemyGroundStrike`), `UEnemyShieldComponent` (tank), `UEnemyAttackLimitSubsystem` (turns to attack). Attack limits
   and champion strength: Project Settings → Game → Enemy Combat.
+- `Classes/`: class names on screen (`UPathfinderClassNameLibrary`) and starseed origins (`UOriginSubsystem`).
 - `Story/`: NPC dialogue, lore items and run history (see "Dialogue and lore").
 - `Guidance/`: compass, exit symbols, hit arrow (see `Docs/Guidance.md`).
 - `Tests/`: `Pathfinder.*` = rule tests, run in the editor. `PathfinderStory.*`, `PathfinderRewards.*`,
@@ -96,7 +125,9 @@ record, so any session must be able to pick up from them.
   Warrior (Paladin, Dark Knight). M1 = ranged slot (left click, full auto), M2 = melee slot (right click),
   Shift = Dash, Q = Basic, R = Ultimate. Subclass is picked from the mentor NPC at the start of stage 3 and
   lasts one run: replaces Basic + Ultimate, tweaks the dash, swaps the weapon, adds stat modifiers.
-- Full skill/weapon reference: Google Doc "Class and Subclass Skills" in the user's Drive.
+- **Class names on screen come only from Display Name in the two class tables**, never from the enum. Internal names never change.
+  Internal-to-display list, weapon looks and widgets still to switch: `Docs/ClassNames.md`.
+- Full skill/weapon reference: Google Doc "Classes and Subclass Info" in the user's Drive.
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
 - **Run rules (baseline for rooms, encounters, rewards, progression; user rule 2026-12-24):** https://claude.ai/artifact/KUCMgHa3k6V6LPLtEvWCqY.
   Check every new room, enemy, reward or system against it, and update it when a rule changes. Build status: `Docs/RoomPaths.md`.
@@ -143,6 +174,7 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 
 - `w_messageLog` (parent `UPathfinderMessageLog`) shows "You obtained <name>" lines (`W_LogLine`) for accessories, materials, lore and
   Memoria. It sets itself up: never call an Initialize on it. The same item again raises the count on its line.
+  Never for gold, it has its counter (user rule, 2026-12-24).
 - `W_AccessoryAcquired` (parent `UPathfinderAccessoryPopup`) is the card a chest shows. Both chest types call its C++ `SetUp`.
 - `GI_RogueliteGame` → `LoadRunState` uses **Restore Accessory**, so held accessories aren't listed again in the next room.
 - After changing Class Defaults of a widget placed in `W_MasterHUD`, check the placed copy too: it can keep its old value
@@ -153,6 +185,17 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 
 Status, rules and what is left: `Docs/Guidance.md`. Numbers: `DT_GuidanceCPP`; pictures and colors: Project Settings → Game → Guidance.
 User rules: secrets never show on the compass; ONE red arrow, only after a hit from off screen, pointing to where it came from.
+
+## Starseed origins (code written 2026-12-24, NOT built or tested)
+
+- Story direction (user decision 2026-12-24): the player is a starseed. Write the story as if there is ONE protagonist; the origin is an
+  extra layer. Different character models per origin: decided later, nothing may depend on them.
+- One origin per life: picked on waking up at camp, fixed for the whole run, a new one after the run ends (any ending: died, won, gave
+  up, closed the game mid-run). Never the same one twice in a row. Later a meta upgrade lets the player choose (`Set Origin`).
+- An origin = look and story + one small perk, no downside. Class base stats stay. Perk numbers are first guesses.
+- Data: `DT_OriginsCPP` (row struct OriginRow; starting rows in `SourceArt/Tables/DT_OriginsCPP.csv`, still to be imported next to
+  DT_ClassDefinitionsCPP). Settings: Project Settings → Game → Classes and Origins. The perk counts in the Meta column of the Stats tab.
+- Dialogue: condition **Origin Is** and `{Origin}` in lines. Not built: showing the origin on screen, the meta upgrade.
 
 ## Dialogue and lore (built 2026-12-22)
 
@@ -217,6 +260,7 @@ Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave en
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.
 Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood] [Count]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
+Origins: `Origin.Print`, `Origin.Set <row>`, `Origin.Reroll`.
 Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]
 [stage]` (camp only), `Lore.Give <row>`, `Lore.Reset`.
 Room playtest stats (`RoomFlow/URoomPlaytestSubsystem`, debug builds only): every combat room played appends a row to

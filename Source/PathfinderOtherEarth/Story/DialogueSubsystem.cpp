@@ -3,6 +3,8 @@
 #include "Story/DialogueSubsystem.h"
 
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Classes/ClassNameLibrary.h"
+#include "Classes/OriginSubsystem.h"
 #include "Core/PathfinderRunSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -238,7 +240,9 @@ FText UDialogueSubsystem::FormatLine(const FText& Text) const
 	const FConversationContext Context = MakeContext();
 	const FRunHistory& Runs = Context.Story.Runs;
 	FFormatNamedArguments Args;
-	Args.Add(TEXT("Class"), StaticEnum<ECharacterClass>()->GetDisplayNameTextByValue(static_cast<int64>(Context.Class)));
+	Args.Add(TEXT("Class"), UPathfinderClassNameLibrary::GetClassDisplayName(Context.Class));
+	const UOriginSubsystem* Origins = GetGameInstance()->GetSubsystem<UOriginSubsystem>();
+	Args.Add(TEXT("Origin"), Origins ? Origins->GetCurrentOriginDisplayName() : FText::GetEmpty());
 	Args.Add(TEXT("Runs"), Runs.RunsStarted);
 	Args.Add(TEXT("Deaths"), Runs.Deaths);
 	Args.Add(TEXT("Wins"), Runs.Wins);

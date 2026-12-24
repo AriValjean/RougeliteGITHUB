@@ -115,13 +115,20 @@ def run():
             bref = json.loads(rv(O + 'get_properties', {'instance': mesh, 'properties': ['BodySetup']}))['BodySetup']
             rv(O + 'set_properties', {'instance': bref, 'values': json.dumps(
                 {'CollisionTraceFlag': 'CTF_UseComplexAsSimple' if me['solid'] else 'CTF_UseSimpleAsComplex'})})
-            a = rv(S + 'add_to_scene_from_asset', {'asset_path': path, 'name': name, 'xform': xf(0, 0, 0)})
+            # a mesh with its own Blueprint (the rockfall): the Blueprint is placed and its first component gets the mesh
+            a = rv(S + 'add_to_scene_from_asset', {'asset_path': me['blueprint'] or path, 'name': name, 'xform': xf(0, 0, 0)})
             rv(S + 'set_actor_folder', {'actor': a, 'folder_path': me['folder']})
+            if me['blueprint']:
+                rv(T + 'set_label', {'actor': a, 'label': name})
+                c = {'refPath': a['refPath'] + '.' + me['blueprint'].split('/')[-1].replace('BP_', '') + 'Mesh'}
+                rv(O + 'set_properties', {'instance': c, 'values': json.dumps({'StaticMesh': mesh})})
+                done.append(name.split('_', 2)[2])
+                continue
             if not me['shadow']:
                 rv(O + 'set_properties', {'instance': comp(a), 'values': json.dumps({'CastShadow': False})})
             if not me['solid'] and not me['walls']:              # soft meshes: no collision on the component either
                 bi = body(comp(a)); bi['collisionProfileName'] = 'NoCollision'; bi['collisionEnabled'] = 'NoCollision'
-                rv(O + 'set_properties', {'instance': comp(a), 'values': json.dumps({'BodyInstance': bi})})
+                rv(O + 'set_properties', {'instance': comp(a), 'values': json.dumps({'bUseDefaultCollision': False, 'BodyInstance': bi})})
             done.append(name.split('_', 2)[2])
         out['meshes'] = done
 
@@ -134,7 +141,7 @@ def run():
             bi['collisionEnabled'] = 'QueryAndPhysics'
             bi['collisionResponses'] = {'responseArray': [{'channel': ch, 'response': 'ECR_Ignore'} for ch in WALL_IGNORE]}
             rv(O + 'set_properties', {'instance': c, 'values': json.dumps(
-                {'BodyInstance': bi, 'bHiddenInGame': True, 'bVisible': False, 'CastShadow': False})})
+                {'bUseDefaultCollision': False, 'BodyInstance': bi, 'bHiddenInGame': True, 'bVisible': False, 'CastShadow': False})})
             out['walls'] = body(c)['collisionProfileName']
 
     if 'trees' in STEPS:
@@ -169,8 +176,7 @@ def run():
 
     if 'symbols' in STEPS:
         for s in man['exit_symbols']:
-            for a in actors_labeled(s['name']):
-                rv(S + 'remove_from_scene', {'actor': a})
+            have = actors_labeled(s['name'])
             # 1.5 m inside the doorway and clear of the top of the gate
             x, y, z = s['p'][0], s['p'][1], s['z']
             d = ex(S + 'trace_world', {'start': xf(x, y, z + 3)['location'], 'end': xf(x, y, z - 7)['location']})
@@ -178,9 +184,15 @@ def run():
             if d is not None:
                 z = max(z, z + 3 - d / 100.0 + 1.9)
             f = math.radians(s['yaw'])
-            a = rv(S + 'add_to_scene_from_asset', {
-                'asset_path': '/Game/Systems/RoomFlowSystem/BP_ExitSymbol', 'name': s['name'],
-                'xform': xf(x - math.cos(f) * 1.5, y - math.sin(f) * 1.5, z, s['yaw'], (1, 1, 1))})
+            at = xf(x - math.cos(f) * 1.5, y - math.sin(f) * 1.5, z, s['yaw'], (1, 1, 1))
+            if s['fixed']:                                      # SYMBOL_POS in the room file
+                at = xf(s['fixed'][0], s['fixed'][1], s['fixed'][2], s['yaw'], (1, 1, 1))
+            if have:                                            # move the one that is there
+                a = have[0]
+                rv(T + 'set_actor_transform', {'actor': a, 'xform': at})
+            else:
+                a = rv(S + 'add_to_scene_from_asset', {
+                    'asset_path': '/Game/Systems/RoomFlowSystem/BP_ExitSymbol', 'name': s['name'], 'xform': at})
             rv(O + 'set_properties', {'instance': a, 'values': json.dumps({'PortalIndex': s['index']})})
             rv(S + 'set_actor_folder', {'actor': a, 'folder_path': 'Gameplay/ExitSymbols'})
             rv(T + 'set_label', {'actor': a, 'label': s['name']})

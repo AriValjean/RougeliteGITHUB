@@ -8,7 +8,8 @@
 // Total = (Base + Flat + Meta Flat) x (1 + Percent + Meta Percent)
 //   Flat / Percent = this run's modifiers (Add Modifier, permanent for the run) PLUS any active
 //   source modifiers (Set Source Modifier, removable: buffs like Titan's Wrath).
-// Meta bonuses come from the Enchantress upgrades (UPathfinderMetaSubsystem) and only apply
+// Meta bonuses come from the Enchantress upgrades (UPathfinderMetaSubsystem) and the perk of the current
+// starseed origin (UOriginSubsystem). They only apply
 // when Apply Meta Bonuses is ticked (player only — enemies leave it off).
 //
 // Drop into: Source/PathfinderOtherEarth/Stats/StatsManagerComponent.h
@@ -37,7 +38,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stats")
 	FDataTableRowHandle ClassStatsRow;
 
-	/** Tick on the PLAYER's stats component only. Adds Enchantress (meta) upgrades into the totals and the Meta bucket. */
+	/** Tick on the PLAYER's stats component only. Adds Enchantress (meta) upgrades and the origin perk into the totals and the Meta bucket. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	bool bApplyMetaBonuses = false;
 
@@ -98,7 +99,7 @@ protected:
 	/** Total without meta bonuses: (Base + Flat) x (1 + Percent). */
 	float GetTotalWithoutMeta(ECharacterStatType Stat) const;
 
-	/** Meta (Enchantress) bonus for one stat + mode, or 0 when Apply Meta Bonuses is off. */
+	/** Meta (Enchantress + origin perk) bonus for one stat + mode, or 0 when Apply Meta Bonuses is off. */
 	float GetMetaBonus(ECharacterStatType Stat, EModifierMode Mode) const;
 
 	/** Run modifiers + source modifiers for one stat + mode. */
@@ -128,5 +129,10 @@ private:
 	UFUNCTION()
 	void HandleMetaUpgradeChanged(FName UpgradeId, int32 NewRank);
 
+	/** The player got another origin -> totals changed. */
+	UFUNCTION()
+	void HandleOriginChanged(FName OriginId);
+
 	class UPathfinderMetaSubsystem* GetMetaSubsystem() const;
+	class UOriginSubsystem* GetOriginSubsystem() const;
 };

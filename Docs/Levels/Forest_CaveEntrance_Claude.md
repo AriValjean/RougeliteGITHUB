@@ -1,90 +1,78 @@
 # Forest_CaveEntrance_Claude
 
 **Path:** `/Game/Levels/Stages/Forest_1/Forest_CaveEntrance_Claude`
-**Status:** blockout. Built on 2026-12-18 from the Basic template, no World Partition. Nav mesh built on 2026-12-22.
-**Type:** combat room, ledge arena, with one exit into the cave system (Forest_Cave_Entrance in
-`Docs/LevelDesignDecisions.md`). Takes that name once approved.
-**Landmark:** a tall carved cliff with windows and doors along the far and right sides (Ghar il-Kbir and Cappadocia look).
-**Playtest result:** started in Play In Editor on 2026-12-18 and loads without errors. No fight tested yet.
+**Status:** blockout, rebuilt 2026-12-24 with the LevelKit (first version 2026-12-18, kept in Git). Design approved by the user from the 3D
+preview: https://claude.ai/artifact/UE4VhJbiXvrW5R15317cQE
+**Type:** combat room, ledge arena, three exits. The only way into the cave system. Row `Forest_Room6` in DT_RoomsCPP, Area Cave Entrance,
+Cave Portal Index 0.
+**Landmark:** a tall pale limestone cliff full of carved windows and doors, along the far and right sides (Ghar il-Kbir and Cappadocia look).
+**Cave mouth:** one map for both cases. Open in 50% of the runs (DT_StagesCPP); otherwise `BP_CaveRockfall` fills it.
 
-## Ground (Landscape)
+## Build
 
-| Setting | Value |
+| What | Where |
 | --- | --- |
+| Room file | `SourceArt/Scripts/Rooms/Forest_CaveEntrance_Claude.py`, tree spots in the folder of the same name |
 | Heightmap | `SourceArt/Heightmaps/Forest_CaveEntrance_Claude.png`, 16-bit grayscale, 127 x 127 |
-| Size | 127 x 127 vertices, 1 component, 2x2 sections of 63x63 quads |
-| Import values | Location 0, 0, 0 (center of the landscape); Rotation 0, 0, 0; Scale 100, 100, 100 |
-| Extent | 126 x 126 m, from -63 to +63 m on X and Y, 1 vertex per meter |
-| Height encoding | 32768 = 0 m; 128 units = 1 m (Z scale 100) |
-| Generator | Python script (kept outside the project). Checked with 812 traces after import: 799 within 1 cm, the other 13 hit planned pillar bases and ramp-side rock |
+| Import values | Location 0, 0, 0; Rotation 0, 0, 0; Scale 100, 100, 100. The map's landscape is `Landscape_1` |
+| Ground material | `/Game/Blockout/Materials/M_Blockout_CaveEntranceGround` |
+| Meshes | 19 in `/Game/Blockout/CaveEntrance`, FBX in `SourceArt/Meshes/CaveEntrance` |
 
-## Layout
+## Layout (meters, +X forward, +Y right)
 
 | Area | Height | Where |
 | --- | --- | --- |
-| Arena floor | -0.8 to +0.7 m, slopes up to 13 degrees | About 60 x 49 m with cut corners (about 2,680 m2) |
-| Entrance terrace | +2.5 m | x -44..-34, y -6..6. Ramp 6 m wide down to x -25 |
-| High ledge | +3.5 m | Left side, x -6 to about 20, y -25..-14. About 10% of the floor. Ramps 6 m wide at both ends |
-| Low basin | -3.5 m | Far right, x 3..30, y 0..24. About 21% of the floor. Ramps 7 m wide on its west side (3, 10.5) and north side (25.5, 0) |
-| Side room | -3.5 m | Carved room off the basin, x 11..19, y 24..31 |
-| Exit A, cave | Doorway -4.1 m, passage down to -6.5 m | Cave mouth on the far side (30, 10.5), 14 m wide. Passage turns right at x 42, then leaves toward +X at x 60 |
-| Exit B, surface | Doorway +3.4 m, passage up to +5.5 m | Left side (4, -25), from the ledge. Passage turns toward +X and ends at x 26 |
-| Dirt path | Shallow groove | Entrance, then splits at (-20, 0) toward each exit |
+| Arena | about 0 | 62 x 50 m, center (0, 0) |
+| Entrance terrace | +3.0 | center (-38, 0), 16 x 12 m; ramp 8 m wide, x -30 to -21.5 |
+| High ledge | +3.5 | left, center (6, -20), 24 x 11 m, a ramp at each end (6.5 m wide) |
+| Low basin | -3.3 | far right, center (18.5, 11.5), 27 x 22 m, two ramps |
+| Side room | -3.3 | carved room off the basin at (20, 27), for a chest or secret |
+| Exit A, cave (index 0) | -3.4 to -6.5 | cave mouth at (32.5, 11), 11 m wide, carved gateway at x 40.5, portal (59, 15) |
+| Exit B, forest (index 1) | +3.5 to +5.0 | stone gate on the ledge at (4, -25.5), portal (30, -39) |
+| Exit C, forest (index 2) | +0.2 to +1.2 | root arch in a gap of the cliff at (-14, 25.5), portal (9, 39.5) |
 
-Ramps are 21 to 24 degrees. The exits are on different sides and about 7 m apart in height.
-
-## Shapes placed on the Landscape
-
-| Part | Details |
-| --- | --- |
-| Carved cliff | Pale stone blocks with rounded tops, 13 to 28 m tall. 31 dark windows and doors (visual only). Folder Blockout/CarvedCliff |
-| Cave warning | Two posts with horned skulls and two lit braziers at the cave mouth. Folder Blockout/CaveWarning |
-| Solid cover | 8 objects: 2 pillars (3 m and 7 m), 3 boulders, 3 trees. Closest pair 6.3 m apart, closest to the wall 4.1 m. Folder Blockout/Cover |
-| Doorways | 6 x 5 m: entrance at x -44, Exit A at x 36, Exit B at y -25.6 |
-| Rock faces | On the basin, ledge, ramps and surface passage. Folder Blockout/RockFaces |
-| Forest | 62 trees and 8 cliffs on the left side and behind the entrance. Folders Blockout/Trees and Blockout/Cliffs |
-| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
-| Invisible walls | 53 BlockingVolumes, 13 m tall. Block Pawn only. Folder Gameplay/InvisibleWalls |
-| Materials | `/Game/Blockout/Materials/`: new _Stone and _Dark, plus existing ones |
+Paths: a main trail from the entrance through the basin to the cave, a fork to exit B, a staggered fork to exit C, and a faint trail along
+the ledge. Cover: 3 rocks, 3 big trees, 2 carved pillars, a rock line in front of the ledge.
 
 ## Gameplay actors
 
 | Actor | Details |
 | --- | --- |
-| Player start | (-41.5, 0), facing +X |
-| Room director | (-40, -4) |
-| Arena trigger | BP_ArenaTrigger at (-27, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
-| Spawn points | 12 BP_SpawnPoint: 2 on the ledge, 3 in the basin, 7 on the main floor |
-| Portal Exit A | BP_BasePortal_ExitA_Cave at (40, 10.5), yaw 90, Portal Index 0 |
-| Portal Exit B | BP_BasePortal_ExitB_Surface at (4, -33), yaw 0, Portal Index 1 |
-| Nav mesh bounds | x -46..61, y -43..32, z -9..9 |
-| Lighting | Template sky, sun, fog and clouds in the Lighting folder; 2 warm point lights in Lighting/Cave |
+| Player start | (-32.5, 0) on the terrace |
+| Room director | (-41, -4) |
+| Arena trigger | (-27, 0), 6 m deep, 90 m wide, across the ramp |
+| Spawn points | 12: 2 on the ledge, 3 in the basin, 7 on the main floor |
+| Portals | `BP_BasePortal_C_0` / `_C_1` / `_C_2` = Portal Index 0 / 1 / 2 |
+| `BP_CaveRockfall` | (`Content/Systems/RoomFlowSystem`) Rocks shown and solid by default. One tick after Begin Play it asks `Is Cave Open` and, if so, hides itself and turns its collision off |
+| Exit symbols | A on the rock above the cave mouth, B and C over their gates. Dark until the room is cleared |
+| Invisible walls | `SM_CaveEntrance_Walls`, blocks pawns only |
 
-## Comparison with the rules (Docs/LevelDesignDecisions.md)
+## Checks (2026-12-24)
+
+- Kit: WALK CHECK and PATH CHECK pass. In the map, every spawn point, portal and the start is within 1 cm of the ground.
+- From the start the player sees exits B and C, the ledge, the basin and the cave mouth.
+- Play In Editor, blocked: rocks solid (378 test lines, no gap), cave portal off, exits B and C open after the fight.
+- Play In Editor, open: rocks gone, three portals open (cave fight, forest fight, shop), and the cave portal leads to `Forest_CaveRoom3`.
+- Three waves ran. Enemies from the ledge, the basin and the main floor all reached the player or came into shooting range.
+- `Pathfinder.*`: 23 of 24 pass; the other one is the known Jungle_Shop problem.
+
+## Comparison with the rules
 
 | Rule | This map |
 | --- | --- |
-| One exit is the cave: lower, looks like a cave mouth | Yes, -4.1 m against +3.4 m for the surface exit |
-| Warning that caves are harder | Skull posts and braziers |
-| Ledge arena about 60 x 45 m, high ground on at most a quarter | 60 x 49 m, ledge about 10% |
-| Three height levels, ramps at least 4 m wide and about 30 degrees at most | Yes: 6 to 7 m wide, 24 degrees at most |
-| Solid objects at least 2.5 m tall, 4 m from each other and from the wall | Yes |
+| Three exits: two forest, the third is the cave mouth | Yes |
+| Cave lower than the other exits and looks like a cave mouth | Yes, -3.4 m against 0.2 and 3.5 m |
+| Warning that caves are harder | Two skull posts and two lit braziers |
+| Ledge arena about 60 x 45 m, three height levels, ramps at least 4 m wide | 62 x 50 m, yes |
+| Paths are desire lines, never a cross | Yes, PATH CHECK passes |
 | 10 to 14 spawn points | 12 |
-| Exits on different sides, passages bend to the same direction | Far and left, both leave facing +X |
-| Standard doorway size, no World Partition, lighting grouped | Yes |
-
-## Guesses
-
-- Which side each exit is on, and the size of the basin, ledge and side room.
-- Skulls and braziers as the warning.
-- Spawn point positions.
+| Exits on different sides | Far, left and right |
 
 ## Open points
 
-- Row `Forest_Room6` in DT_RoomsCPP, Area Cave Entrance, Cave Portal Index 0: Exit A always leads into the cave, and is open in 50% of
-  the runs. When it is closed, nothing in the map shows it yet and only Exit B is left. Tested both ways on 2026-12-24.
-- To do (rules of 2026-12-24, see `Docs/RoomPaths.md`): a third exit on the right side, and a rockfall in the cave mouth when it is closed.
-- The generator script of this map is lost. The path is a simple cross-like split, which the newer path rule no longer allows.
-- Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
+- **Not played by hand yet.** The player was moved by script, so the feel of fights, ramps and camera near the cliff is untested.
+- No Reward Spots placed, so no chests or health shards (true for all Forest rooms).
+- The first version's 374 grey blocks are in the outliner folder `Old version (switched off)`: hidden, no collision, editor only. Deleting
+  them needs the steps in `Docs/CodeRemoval.md`.
 - Not decided: is this the Forest ledge room, or an extra room on top of the planned five?
-- Ground, path and cliff are plain blockout (art pass).
+- Blockout art: vertex colors, no grass.

@@ -4,6 +4,7 @@
 
 #include "Accessory/AccessoryManagerComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Classes/ClassNameLibrary.h"
 #include "Combat/HealthComponent.h"
 #include "Enemies/EnemyInfoComponent.h"
 #include "Engine/GameInstance.h"
@@ -18,7 +19,6 @@
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "RoomFlow/RunSummaryWidget.h"
 #include "Skills/SkillComponent.h"
-#include "Skills/SubclassTypes.h"
 #include "UI/PathfinderPrimaryLayout.h"
 #include "UI/PathfinderUISubsystem.h"
 #include "UI/PathfinderUITypes.h"
@@ -186,13 +186,8 @@ void URunSummarySubsystem::FreezeRun()
 	const APawn* Pawn = GetPlayerPawn();
 	if (const USkillComponent* Skills = Pawn ? Pawn->FindComponentByClass<USkillComponent>() : nullptr)
 	{
-		Summary.ClassName = StaticEnum<ECharacterClass>()->GetDisplayNameTextByValue(static_cast<int64>(Skills->GetCurrentClass()));
-		if (const ESubclass Subclass = Skills->GetCurrentSubclass(); Subclass != ESubclass::None)
-		{
-			FSubclassDefinition Data;
-			Summary.SubclassName = Skills->GetSubclassData(Subclass, Data) && !Data.DisplayName.IsEmpty()
-				? Data.DisplayName : StaticEnum<ESubclass>()->GetDisplayNameTextByValue(static_cast<int64>(Subclass));
-		}
+		Summary.ClassName = UPathfinderClassNameLibrary::GetClassDisplayName(Skills->GetCurrentClass());
+		Summary.SubclassName = UPathfinderClassNameLibrary::GetSubclassDisplayName(Skills->GetCurrentSubclass()); // empty without one
 	}
 
 	// Accessories can't be lost during a run, so what the player holds now is what they collected.
@@ -327,8 +322,8 @@ FRunSummary URunSummarySubsystem::MakeSample(ERunResult Result, const AActor* Pl
 	FRunSummary Sample;
 	Sample.Result = Result;
 	Sample.KillerName = Result == ERunResult::Won ? FText::GetEmpty() : INVTEXT("Thorn Spite");
-	Sample.ClassName = INVTEXT("Rogue");
-	Sample.SubclassName = INVTEXT("Assassin");
+	Sample.ClassName = UPathfinderClassNameLibrary::GetClassDisplayName(ECharacterClass::Rogue);
+	Sample.SubclassName = UPathfinderClassNameLibrary::GetSubclassDisplayName(ESubclass::Assassin);
 	Sample.Seconds = 2278.f;
 	Sample.StageNumber = 3;
 	Sample.StageName = INVTEXT("Astoria");

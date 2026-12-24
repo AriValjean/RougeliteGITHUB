@@ -49,6 +49,7 @@ bool FStoryConditionTest::RunTest(const FString& Parameters)
 	Died.Story.FoundLore = { { TEXT("Old"), 1 }, { TEXT("Fresh"), 4 } };
 	Died.Story.HeardConversations.Add(TEXT("Hello"), 1);
 	Died.Story.TimesTalked.Add(Smith, 3);
+	Died.Story.CurrentOrigin = TEXT("Lyran");
 	FConversationContext InForest = Died;
 	InForest.bInRun = true;
 	InForest.StageId = TEXT("Forest");
@@ -81,6 +82,8 @@ bool FStoryConditionTest::RunTest(const FString& Parameters)
 	Check(TEXT("beat the boss three times"), When(EnemyDefeated, TEXT("Boss_Gororan"), 3), Died, false);
 	Check(TEXT("is a wizard"), When(ClassIs, TEXT("Wizard")), Died, true);
 	Check(TEXT("is a rogue"), When(ClassIs, TEXT("Rogue")), Died, false);
+	Check(TEXT("is Lyran"), When(OriginIs, TEXT("Lyran")), Died, true);
+	Check(TEXT("is Orion"), When(OriginIs, TEXT("Orion")), Died, false);
 	Check(TEXT("in Forest"), When(StageIs, TEXT("Forest")), InForest, true);
 	Check(TEXT("in Astoria"), When(StageIs, TEXT("Astoria")), InForest, false);
 	Check(TEXT("talked 3 times"), When(TimesTalked, NAME_None, 3), Died, true);

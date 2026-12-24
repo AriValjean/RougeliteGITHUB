@@ -3,6 +3,7 @@
 
 #include "UI/PathfinderSubclassChoiceWidget.h"
 
+#include "Classes/ClassNameLibrary.h"
 #include "CommonTextBlock.h"
 #include "Components/Image.h"
 #include "GameFramework/Pawn.h"
@@ -234,7 +235,7 @@ FText UPathfinderSubclassChoiceWidget::GetClassName() const
 {
 	const USkillComponent* Skills = GetPlayerSkills();
 	const ECharacterClass Class = Skills ? Skills->GetCurrentClass() : ECharacterClass::None;
-	return StaticEnum<ECharacterClass>()->GetDisplayNameTextByValue(static_cast<int64>(Class));
+	return UPathfinderClassNameLibrary::GetClassDisplayName(Class);
 }
 
 #undef LOCTEXT_NAMESPACE

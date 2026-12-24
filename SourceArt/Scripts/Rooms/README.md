@@ -26,9 +26,13 @@ Commands are at the top of `LevelKit/build.py`.
 | MAP, LEVEL, PREFIX | Map name, level path, short name for assets (SM_<PREFIX>_*, /Game/Blockout/<PREFIX>) |
 | ARENA | Fighting floor: superellipse `r` (about 30 for 60 m), `power` (2 circle, 4 rounded square), `c` center |
 | RIM | Rise behind the walls: `height` (default 7 m) |
+| rim_scale(x, y) | Optional function, 0 to 1: lowers the rise where a cliff mesh of the room replaces it |
+| ARENA `ry` | Optional half width on Y, for an oblong arena |
 | floor(x, y) | Rolling main floor height (numpy); keep within about -1..1.3 m |
 | TERRACE, ENTRANCE_RAMP | Raised entrance: center, half size, top; ramp from, to, width |
 | OUTCROPS | Raised areas: center, half size, top, ramps (from top edge to floor) |
+| BASINS | Sunken areas: center `c`, half size `h`, `bed`, `steep`, corner `r`, `ramps` (from floor edge to bed) |
+| LANE_Z | Heights along a passage (one per lane point), for exits that start high or low |
 | RAMP_W | Outcrop ramp width (rule: 4 m or more) |
 | STREAMS | Low area: points, bed, half width, steep bank slope, gentle banks `(x, side)`, where it leaves the room |
 | POOLS | Round low pools: center, radius, bed, rim_bed (the stream bed it joins), steep (bank slope), wobble (m, wavy shoreline instead of a circle) |
@@ -43,7 +47,11 @@ Commands are at the top of `LevelKit/build.py`.
 | WATERFALLS | pool index, lip height, dir (0 = cliff on the pool's +Y side) |
 | CLIFFS | Backdrop cliffs: level outside the walls, height range, open circles, stream gorges |
 | TREES, TREE_CLEAR | Forest spot rules; boxes cleared of trees after placement |
+| BUSH_CLEAR | Boxes (x0, x1, y0, y1) without edge bushes |
+| DOORS style `none` | No gate: the room file models that doorway in `extra_meshes` |
 | GROUND_COLORS, MESH_COLORS | Optional palette overrides (hex) for the ground texture (kit_ground.GROUND_COLORS) and the meshes (kit_meshes.C), e.g. murky water |
+| MESH_BLUEPRINTS | Mesh short name to Blueprint: places that Blueprint with the mesh in its `<Name>Mesh` component (BP_CaveRockfall) |
+| SYMBOL_POS | Exit letter to x, y, z: puts an exit symbol there instead of over its doorway |
 | EXTRA_MESHES, extra_meshes(K) | Room-specific meshes (landmarks), built with the kit helpers |
 | SPAWNS, PLAYER_START, DIRECTOR, PORTALS | Gameplay actors; PORTALS maps exit to the portal actor's object name and label |
 | ACTORS | Optional overrides of actor object names (defaults: PlayerStart_0, BP_RoomDirector_C_0, ...) |

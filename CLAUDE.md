@@ -67,6 +67,7 @@ record, so any session must be able to pick up from them.
   `AEnemyGroundStrike`), `UEnemyShieldComponent` (tank), `UEnemyAttackLimitSubsystem` (turns to attack). Attack limits
   and champion strength: Project Settings → Game → Enemy Combat.
 - `Story/`: NPC dialogue, lore items and run history (see "Dialogue and lore").
+- `Guidance/`: compass, exit symbols, hit arrow (see `Docs/Guidance.md`).
 - `Tests/`: `Pathfinder.*` = rule tests, run in the editor. `PathfinderStory.*`, `PathfinderRewards.*`,
   `PathfinderRooms.*` and `PathfinderRun.*` play the real game, game mode only (they write to the save file: back it up).
 - `Enemies/`, `Stats/`, `Accessory/`, `Loot/`, `Inventory/`, `Crafting/`,
@@ -134,6 +135,21 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 - To do once real lore items exist: show the ones found in the run in their own section under Materials Found. Players see
   lore items labeled "Artifacts" (user decision, 2026-12-23).
 
+## Message log and accessory card (built 2026-12-23)
+
+- `w_messageLog` (parent `UPathfinderMessageLog`) shows "You obtained <name>" lines (`W_LogLine`) for accessories, materials, lore and
+  Memoria. It sets itself up: never call an Initialize on it. The same item again raises the count on its line.
+- `W_AccessoryAcquired` (parent `UPathfinderAccessoryPopup`) is the card a chest shows. Both chest types call its C++ `SetUp`.
+- `GI_RogueliteGame` → `LoadRunState` uses **Restore Accessory**, so held accessories aren't listed again in the next room.
+- After changing Class Defaults of a widget placed in `W_MasterHUD`, check the placed copy too: it can keep its old value
+  (Line Class stayed None there and no lines showed, although everything compiled).
+- Tested in Play In Editor through console commands. Not tested: lines for materials and Memoria.
+
+## Compass, exit symbols, hit arrow (IN PROGRESS, started 2026-12-23)
+
+Status, rules and what is left: `Docs/Guidance.md`. Numbers: `DT_GuidanceCPP`; pictures and colors: Project Settings → Game → Guidance.
+User rules: secrets never show on the compass; ONE red arrow, only after a hit from off screen, pointing to where it came from.
+
 ## Dialogue and lore (built 2026-12-22)
 
 Full write-up: https://claude.ai/artifact/2R8xiS339bL4wPnRWb9J2h. Story so far: https://claude.ai/artifact/7kn9cb9A3ujtmgumh7tsvV.
@@ -194,7 +210,7 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.
-Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
+Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood] [Count]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
 Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]
 [stage]` (camp only), `Lore.Give <row>`, `Lore.Reset`.
 Room playtest stats (`RoomFlow/URoomPlaytestSubsystem`, debug builds only): every combat room played appends a row to

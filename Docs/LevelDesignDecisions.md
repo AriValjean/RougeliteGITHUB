@@ -1,4 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions" (rev 129, Dec 23, 2026). The Claude Doc is the source of truth. Do not edit this copy.
+> Snapshot of the Claude Doc "Level design decisions" (rev 130, Dec 23, 2026). The Claude Doc is the source of truth. Do not edit this copy.
 
 # Level design decisions
 
@@ -605,6 +605,8 @@ Each meaning has one color and one shape. Forest scenery stays in greens, browns
 - Enemy dots also make the last enemy of a fight easy to find.
 - The red screen-edge arrow is separate. The compass shows where enemies are, and the arrow warns that one is about to hit.
 
+**Elite and boss rooms (decided Dec 23, 2026):** the compass is hidden, and the enemy’s large health bar takes its place at the top center. The compass comes back when the elite or boss is defeated. Champions in normal rooms don’t change the compass.
+
 **Chests and secrets are different things.** A normal chest is always on the compass. A secret is never on it, so finding one still feels like a discovery.
 
 ### Camera check for every room
@@ -1026,6 +1028,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 23, 2026 | In elite and boss rooms, the enemy’s large health bar replaces the compass until the elite or boss is defeated |
 | Dec 22, 2026 | The Blood chest costs part of max health for Rare or better. It never kills: with too little health it leaves the player at 1 and gives Unique or better |
 | Dec 22, 2026 | The Cursed chest is dropped. Its idea becomes a pact: a handicap for three combats, then a reward |
 | Dec 22, 2026 | Every number that may need tuning is editable in a data table |

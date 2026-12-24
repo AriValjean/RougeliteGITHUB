@@ -1,8 +1,8 @@
 // OriginSubsystem.h
 // Which starseed origin the player has in this life.
 //
-//   A life = waking up at camp + the run after it. The origin is picked when the player wakes up at camp, stays the same for the
-//   whole run (also after closing the game at camp), and a new one is picked after the run ends. Never the same one twice in a row.
+//   A life lasts until the player dies or wins. The origin is picked when they wake up at camp and stays the same until then.
+//   Giving up (or closing the game during a run) keeps the origin, as if that run never happened. Never the same one twice in a row.
 //   The player's Stats Manager calls BeginLife when it starts, and adds the perk to the Meta part of the stats.
 //
 // Later, the meta upgrade that lets the player choose calls Set Origin at camp.
@@ -55,7 +55,7 @@ public:
 
 	// ---------- Rules (no game needed, so they can be tested on their own) ----------
 
-	/** Number of the current life. Changes when a run ends, not when it starts. */
+	/** Number of the current life. Goes up when the player dies or wins, not when they give up. */
 	static int32 GetLifeNumber(const FStoryProgress& Story);
 
 	/** A random option that isn't Previous, unless Previous is the only one. None without options. */

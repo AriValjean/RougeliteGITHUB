@@ -51,7 +51,7 @@ bool FClassNamesTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOriginRulesTest, "Pathfinder.Classes.OriginRules", ClassTestFlags)
 bool FOriginRulesTest::RunTest(const FString& Parameters)
 {
-	// One life = camp + the run after it.
+	// A life lasts until the player dies or wins.
 	FStoryProgress Story;
 	const int32 First = UOriginSubsystem::GetLifeNumber(Story);
 	Story.Runs.RunsStarted = 1;
@@ -60,7 +60,13 @@ bool FOriginRulesTest::RunTest(const FString& Parameters)
 	Story.Runs.StageInProgress = 3;
 	TestEqual(TEXT("the next stages too"), UOriginSubsystem::GetLifeNumber(Story), First);
 	Story.Runs.StageInProgress = 0;
-	TestNotEqual(TEXT("back at camp is a new life"), UOriginSubsystem::GetLifeNumber(Story), First);
+	Story.Runs.LastResult = ERunResult::Abandoned;
+	TestEqual(TEXT("giving up keeps the life"), UOriginSubsystem::GetLifeNumber(Story), First);
+	Story.Runs.Deaths = 1;
+	const int32 AfterDeath = UOriginSubsystem::GetLifeNumber(Story);
+	TestNotEqual(TEXT("dying starts a new life"), AfterDeath, First);
+	Story.Runs.Wins = 1;
+	TestNotEqual(TEXT("winning starts a new life"), UOriginSubsystem::GetLifeNumber(Story), AfterDeath);
 
 	FRandomStream Stream(7);
 	const TArray<FName> All = { TEXT("A"), TEXT("B"), TEXT("C") };

@@ -44,8 +44,8 @@ const FOriginRow* UOriginSubsystem::FindOrigin(FName OriginId) const
 
 int32 UOriginSubsystem::GetLifeNumber(const FStoryProgress& Story)
 {
-	// At camp the player is already living the life of the NEXT run, so starting that run doesn't change the number.
-	return Story.Runs.RunsStarted + (Story.Runs.StageInProgress > 0 ? 0 : 1);
+	// Abandoned runs are left out on purpose: giving up undoes the run, so the player keeps their origin.
+	return Story.Runs.Deaths + Story.Runs.Wins + 1;
 }
 
 FName UOriginSubsystem::PickOrigin(TArray<FName> Options, FName Previous, FRandomStream& Random)

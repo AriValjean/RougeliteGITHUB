@@ -186,12 +186,13 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 Status, rules and what is left: `Docs/Guidance.md`. Numbers: `DT_GuidanceCPP`; pictures and colors: Project Settings → Game → Guidance.
 User rules: secrets never show on the compass; ONE red arrow, only after a hit from off screen, pointing to where it came from.
 
-## Starseed origins (code written 2026-12-24, NOT built or tested)
+## Starseed origins (built 2026-12-24, NOT tested; giving-up rule added after that build)
 
 - Story direction (user decision 2026-12-24): the player is a starseed. Write the story as if there is ONE protagonist; the origin is an
   extra layer. Different character models per origin: decided later, nothing may depend on them.
-- One origin per life: picked on waking up at camp, fixed for the whole run, a new one after the run ends (any ending: died, won, gave
-  up, closed the game mid-run). Never the same one twice in a row. Later a meta upgrade lets the player choose (`Set Origin`).
+- One origin per life: picked on waking up at camp, fixed for the whole run, a new one after dying or winning. **Giving up keeps the
+  origin** (user rule, like Hades: it undoes the night); closing the game mid-run counts as giving up. Never the same one twice in a
+  row. Later a meta upgrade lets the player choose (`Set Origin`).
 - An origin = look and story + one small perk, no downside. Class base stats stay. Perk numbers are first guesses.
 - Data: `DT_OriginsCPP` (row struct OriginRow; starting rows in `SourceArt/Tables/DT_OriginsCPP.csv`, still to be imported next to
   DT_ClassDefinitionsCPP). Settings: Project Settings → Game → Classes and Origins. The perk counts in the Meta column of the Stats tab.

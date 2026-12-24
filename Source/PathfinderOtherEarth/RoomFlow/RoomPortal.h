@@ -1,7 +1,7 @@
 // RoomPortal.h
-// Exit portal placed in each room level (usually two: Portal Index 0 = A, 1 = B).
+// Exit portal placed in each room level (one to three, each with its own Portal Index: 0 = A, 1 = B, 2 = C).
 // Hidden and non-interactable until the room is cleared. Then it takes its option from the
-// Room Flow Subsystem (Options[Portal Index]) and shows itself. If there is no option for its
+// Room Flow Subsystem (the one with its Portal Index) and shows itself. If there is no option for its
 // index, it stays hidden.
 // A portal without an Exit Symbol (same Portal Index) in its room puts one above itself.
 //
@@ -55,7 +55,8 @@ protected:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Portal")
 	bool bStartsRun = false;
 
-	/** 0 = Portal A (main path), 1 = Portal B (shop / alternative). Set per placed portal. Ignored when Starts Run is ticked. */
+	/** 0 = exit A (always a fight; in the cave the lower one), 1 = exit B, 2 = exit C. Each portal of a room needs its own.
+	 *  Which one is the cave mouth: Cave Portal Index in DT_RoomsCPP. Ignored when Starts Run is ticked. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Portal", meta = (ClampMin = "0"))
 	int32 PortalIndex = 0;
 

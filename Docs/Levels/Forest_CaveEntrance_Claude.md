@@ -81,8 +81,10 @@ Ramps are 21 to 24 degrees. The exits are on different sides and about 7 m apart
 
 ## Open points
 
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
-- Nothing in the code makes Exit A always lead to a cave room yet.
+- Row `Forest_Room6` in DT_RoomsCPP, Area Cave Entrance, Cave Portal Index 0: Exit A always leads into the cave, and is open in 50% of
+  the runs. When it is closed, nothing in the map shows it yet and only Exit B is left. Tested both ways on 2026-12-24.
+- To do (rules of 2026-12-24, see `Docs/RoomPaths.md`): a third exit on the right side, and a rockfall in the cave mouth when it is closed.
+- The generator script of this map is lost. The path is a simple cross-like split, which the newer path rule no longer allows.
 - Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
 - Not decided: is this the Forest ledge room, or an extra room on top of the planned five?
 - Ground, path and cliff are plain blockout (art pass).

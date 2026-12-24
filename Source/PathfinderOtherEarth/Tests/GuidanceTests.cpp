@@ -104,12 +104,15 @@ bool FGuidanceSymbolTest::RunTest(const FString& Parameters)
 	Option.bAdvancesStage = true;
 	TestTrue(TEXT("next stage"), AExitSymbol::GetSymbolFor(Option) == EGuideSymbol::NextStage);
 	Option.bAdvancesStage = false;
+	Option.bEntersCave = true;
+	TestTrue(TEXT("cave mouth"), AExitSymbol::GetSymbolFor(Option) == EGuideSymbol::Cave);
+	Option.bEntersCave = false;
 	Option.bEndsRun = true;
 	TestTrue(TEXT("camp"), AExitSymbol::GetSymbolFor(Option) == EGuideSymbol::Camp);
 
 	const UPathfinderGuidanceSettings* Settings = UPathfinderGuidanceSettings::Get();
 	for (const EGuideSymbol Symbol : { EGuideSymbol::Combat, EGuideSymbol::Shop, EGuideSymbol::Elite, EGuideSymbol::Boss,
-		EGuideSymbol::Encounter, EGuideSymbol::NextStage, EGuideSymbol::Camp })
+		EGuideSymbol::Encounter, EGuideSymbol::NextStage, EGuideSymbol::Camp, EGuideSymbol::Cave })
 	{
 		TestNotNull(FString::Printf(TEXT("picture for %s"), *UEnum::GetValueAsString(Symbol)), UPathfinderGuidanceSettings::LoadSymbol(Symbol));
 	}

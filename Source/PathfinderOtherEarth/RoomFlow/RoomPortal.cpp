@@ -60,12 +60,13 @@ void ARoomPortal::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARoomPortal::HandlePortalsReady(const TArray<FPortalOption>& Options)
 {
-	if (bPortalActive || !Options.IsValidIndex(PortalIndex))
+	const FPortalOption* Mine = FPortalOption::Find(Options, PortalIndex);
+	if (bPortalActive || !Mine)
 	{
 		return; // No option for this portal -> it stays hidden.
 	}
 
-	PortalOption = Options[PortalIndex];
+	PortalOption = *Mine;
 	bPortalActive = true;
 	SetPortalVisible(true);
 
@@ -139,6 +140,14 @@ FText ARoomPortal::GetOptionName(const FPortalOption& Option)
 	if (Option.bAdvancesStage)
 	{
 		return NSLOCTEXT("RoomPortal", "NextStage", "Next Stage");
+	}
+	if (Option.bEntersCave)
+	{
+		return NSLOCTEXT("RoomPortal", "Cave", "Cave");
+	}
+	if (Option.bLeavesCave)
+	{
+		return NSLOCTEXT("RoomPortal", "WayOut", "Way Out");
 	}
 
 	switch (Option.RoomType)

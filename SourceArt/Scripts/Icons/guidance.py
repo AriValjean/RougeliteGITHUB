@@ -68,6 +68,11 @@ def camp():
     flame = disc(128, 126, 54, 54) | curve([(100, 104), (100, 60), (134, 8)], 56, 3) | curve([(158, 112), (176, 84), (164, 46)], 44, 3) | poly((90, 100), (118, 50), (160, 84), (166, 110))
     inner = disc(128, 146, 25, 27) | poly((104, 138), (130, 84), (152, 138)); a, b = bar(44, 236, 212, 192, 24), bar(44, 192, 212, 236, 24)
     return flame & ~inner & ~grow(a | b, 8) | a | b & ~grow(a, 7)
+def cave():
+    rock = poly((4, 232), (22, 120), (62, 84), (84, 34), (134, 14), (168, 46), (206, 66), (232, 132), (252, 232))
+    mouth = disc(128, 150, 58, 62) & (Y < 151) | poly((70, 150), (186, 150), (194, 234), (62, 234))
+    teeth = poly((80, 84), (108, 84), (96, 134)) | poly((112, 80), (144, 80), (128, 152)) | poly((150, 84), (176, 84), (162, 126))
+    return rock & ~mouth | teeth & mouth
 def chest():
     lid = (disc(128, 108, 104, 76) & (Y < 108)); box = poly((24, 122), (232, 122), (232, 218), (24, 218)); lock = poly((106, 98), (150, 98), (150, 150), (106, 150))
     return (lid | box) & ~grow(lock, 9) | lock & ~disc(128, 122, 9) & ~bar(128, 124, 128, 136, 7)
@@ -90,7 +95,7 @@ def small(img, n):
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     cyan, gold = (10/255, 1, 235/255), (1, 200/255, 61/255); made = []
-    for name, f, tint in (("Combat", combat, cyan), ("Shop", shop, cyan), ("Elite", elite, cyan), ("Boss", boss, cyan), ("Encounter", encounter, cyan), ("NextStage", next_stage, cyan), ("Camp", camp, cyan), ("Chest", chest, gold)):
+    for name, f, tint in (("Combat", combat, cyan), ("Shop", shop, cyan), ("Elite", elite, cyan), ("Boss", boss, cyan), ("Encounter", encounter, cyan), ("NextStage", next_stage, cyan), ("Camp", camp, cyan), ("Cave", cave, cyan), ("Chest", chest, gold)):
         a = alpha(f()); png(f"{out}/T_Guide_{name}.png", tinted(a, (1, 1, 1))); made.append(tinted(a, tint))
     a = arrow(); edge, core = alpha(grow(a, 11)), alpha(a); red = np.array([1, .16, .12]); dark = np.array([.12, .0, .0])
     img = np.dstack([dark[None, None]*(1-core[..., None])+red[None, None]*core[..., None], edge]); png(f"{out}/T_Guide_HitArrow.png", img); made.append(img)

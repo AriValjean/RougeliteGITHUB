@@ -19,7 +19,8 @@ enum class EGuideSymbol : uint8
 	Boss,		// used when the room has no Encounter Icon of its own
 	Encounter,
 	NextStage UMETA(DisplayName = "Next Stage"),
-	Camp
+	Camp,
+	Cave		// the cave mouth
 };
 
 /** Every number of the compass, the exit symbols and the hit arrow. DT_GuidanceCPP, row "Default". */

@@ -6,57 +6,23 @@
 //   StartRun()          -> opens the first stage's Start room
 //   StartRunAtStage()   -> testing: same, but opens a later stage's Start room
 //   NotifyRoomCleared() -> called by the room when it's cleared; rolls the portal options
-//   GetPortalOptions()  -> what each portal should offer (index 0 = Portal A, 1 = Portal B)
+//   GetPortalOptions()  -> what the exits lead to (match them by Portal Index; an exit without an option stays closed)
 //   TravelToPortal()    -> called by the portal the player uses; opens the next room
 //   EndRun()            -> resets, shows the run-end screen (killed or won, not when giving up) and returns to camp
 //
-// Rules (see the Room Flow Design doc):
-//   Start room            -> one Combat portal
-//   Below the threshold   -> Portal A Combat; Portal B Elite (guaranteed Min per stage, else chance),
-//                            Shop (chance, limited) or a second Combat
-//   Threshold reached     -> Portal A Boss; Portal B Shop (guaranteed, unless you're in a shop)
-//   Boss room             -> one portal to the next stage's Start room, or back to camp after the last stage
-//   Combat, NPC and Elite rooms never repeat in a run; Start, Shop and Boss rooms may.
+// Which rooms may follow which is decided in RoomPathPlanner (rules at the top of RoomPathPlanner.h). Boss rooms are handled here:
+// one portal to the next stage's Start room, or back to camp after the last stage.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RoomFlow/RoomFlowTypes.h"
+#include "RoomFlow/RoomPathPlanner.h"
 #include "Story/StoryTypes.h"
 #include "RoomFlowSubsystem.generated.h"
 
 class UDataTable;
-
-/** One choice a portal can offer. */
-USTRUCT(BlueprintType)
-struct PATHFINDEROTHEREARTH_API FPortalOption
-{
-	GENERATED_BODY()
-
-	/** Row name in DT_RoomsCPP. None when bEndsRun is true. */
-	UPROPERTY(BlueprintReadOnly, Category = "Room Flow")
-	FName RoomId;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Room Flow")
-	ERoomType RoomType = ERoomType::Combat;
-
-	/** True on the boss room's exit: using it moves to the next stage. */
-	UPROPERTY(BlueprintReadOnly, Category = "Room Flow")
-	bool bAdvancesStage = false;
-
-	/** True on the last boss's exit: using it ends the run and returns to camp. */
-	UPROPERTY(BlueprintReadOnly, Category = "Room Flow")
-	bool bEndsRun = false;
-
-	/** Elite / Boss: who's behind this portal (from the room row). Empty for other rooms. */
-	UPROPERTY(BlueprintReadOnly, Category = "Room Flow")
-	FText EncounterName;
-
-	/** Elite / Boss: the portal symbol (from the room row). */
-	UPROPERTY(BlueprintReadOnly, Category = "Room Flow")
-	TSoftObjectPtr<UTexture2D> EncounterIcon;
-};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPortalsReady, const TArray<FPortalOption>&, Options);
 
@@ -134,6 +100,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	bool IsCurrentRoomCleared() const { return bCurrentRoomCleared; }
 
+	/** Cave entrance room: true if the cave mouth is open, false if fallen rocks block it. Known as soon as the room loads. */
+	UFUNCTION(BlueprintPure, Category = "Room Flow")
+	bool IsCaveOpen() const { return Path.bCaveOpen; }
+
+	/** True in the cave: from the first cave room until the way out. */
+	UFUNCTION(BlueprintPure, Category = "Room Flow")
+	bool IsInCave() const { return Path.bInCave; }
+
 	/** Fired by NotifyRoomCleared once the options are rolled. Portals listen to this. */
 	UPROPERTY(BlueprintAssignable, Category = "Room Flow")
 	FOnPortalsReady OnPortalsReady;
@@ -169,8 +143,17 @@ public:
 
 private:
 	void RollPortals();
-	bool PickRoom(FName StageId, ERoomType Type, const TSet<FName>& Exclude, bool bAllowRepeatFallback, FName& OutRoomId);
-	bool OpenRoom(FName RoomId);
+	bool OpenRoom(const FPortalOption& Via);
+	/** Makes a room the current one: path state, cave mouth, and the read-only state above. */
+	void EnterRoom(const FPortalOption& Via);
+	/** Copies the path state to the read-only state above. */
+	void ShowState();
+	/** A start room of a stage. None if it has none. */
+	FName FindStartRoom(FName StageId);
+	/** The rooms of a stage, in table order. */
+	TArray<FRoomPathRoom> GetPathRooms(FName StageId) const;
+	/** Portal Index of every exit in the current level. */
+	TArray<int32> FindPortalIndexes() const;
 	void ResetStageState();
 	void EnsureRunForCurrentLevel();
 	void OpenCamp();
@@ -190,13 +173,8 @@ private:
 
 	bool bRunActive = false;
 	bool bCurrentRoomCleared = false;
-	int32 OptionalShopsThisStage = 0;
-
-	/** Elite portals offered this stage (taken or skipped). Compared against Min/Max Elites Per Stage. */
-	int32 ElitesOfferedThisStage = 0;
-
-	/** Combat and NPC rooms already used this run. */
-	TSet<FName> VisitedRooms;
+	/** Where the run is on its path and what it has offered so far. */
+	FRoomPathState Path;
 
 	TArray<FPortalOption> PortalOptions;
 

@@ -2,16 +2,23 @@
 
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "RoomFlow/RoomFlowSettings.h"
+#include "RoomFlow/RoomPortal.h"
 #include "RoomFlow/RunSummarySubsystem.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Enemies/EnemyInfoComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRoomFlow, Log, All);
+
+static TAutoConsoleVariable<int32> CVarForceCave(
+	TEXT("Rooms.ForceCave"), 0,
+	TEXT("Cave entrance room, testing: 1 = the cave mouth is always open, 2 = always blocked. 0 = normal. Set it before entering the room."), ECVF_Cheat);
 
 namespace RoomFlow
 {
@@ -19,9 +26,6 @@ namespace RoomFlow
 	UDataTable* Worlds() { return Settings()->WorldsTable.LoadSynchronous(); }
 	UDataTable* Stages() { return Settings()->StagesTable.LoadSynchronous(); }
 	UDataTable* Rooms()  { return Settings()->RoomsTable.LoadSynchronous(); }
-
-	/** Combat, NPC and Elite rooms are one-per-run; Start, Shop and Boss rooms can repeat. */
-	bool IsNoRepeatType(ERoomType Type) { return Type == ERoomType::Combat || Type == ERoomType::NPC || Type == ERoomType::Elite; }
 }
 
 // ---------------------------------------------------------------- Run start / end
@@ -59,12 +63,14 @@ bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32
 	CurrentWorld = WorldId;
 	CurrentStageIndex = StageNumber - 1;
 	RoomsCompletedThisRun = 0;
-	VisitedRooms.Reset();
+	Path = FRoomPathState();
 	ResetStageState();
 
 	const FName StageId = GetStageIdAt(CurrentStageIndex);
-	FName StartRoom;
-	if (!PickRoom(StageId, ERoomType::Start, TSet<FName>(), true, StartRoom))
+	FPortalOption Start;
+	Start.RoomId = FindStartRoom(StageId);
+	Start.RoomType = ERoomType::Start;
+	if (Start.RoomId.IsNone())
 	{
 		UE_LOG(LogRoomFlow, Error, TEXT("StartRun: no Start room for stage '%s' in DT_RoomsCPP."), *StageId.ToString());
 		bRunActive = false;
@@ -86,7 +92,7 @@ bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32
 	}
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Run started: World '%s', stage %d ('%s'), seed %d."), *CurrentWorld.ToString(), StageNumber, *StageId.ToString(), RunSeed);
-	return OpenRoom(StartRoom);
+	return OpenRoom(Start);
 }
 
 UPathfinderMetaSubsystem* URoomFlowSubsystem::GetMeta() const
@@ -171,7 +177,7 @@ void URoomFlowSubsystem::EndRun(bool bTravelToCamp)
 	CurrentRoomId = NAME_None;
 	CurrentRoomType = ERoomType::Start;
 	RoomsCompletedThisRun = 0;
-	VisitedRooms.Reset();
+	Path = FRoomPathState();
 	ResetStageState();
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Run ended."));
@@ -200,10 +206,9 @@ void URoomFlowSubsystem::OpenCamp()
 
 void URoomFlowSubsystem::ResetStageState()
 {
+	Path.ResetStage();
 	RoomsCompletedThisStage = 0;
 	CombatRoomsCompletedThisStage = 0;
-	OptionalShopsThisStage = 0;
-	ElitesOfferedThisStage = 0;
 	bCurrentRoomCleared = false;
 	PortalOptions.Reset();
 }
@@ -241,6 +246,22 @@ void URoomFlowSubsystem::NotifyRoomEntered()
 	else if (CurrentRoomType == ERoomType::Boss)
 	{
 		Progress = TEXT("Boss room");
+	}
+	else if (Path.bBossShop)
+	{
+		Progress = TEXT("Shop before the boss");
+	}
+	else if (Path.bCaveExitRoom)
+	{
+		Progress = TEXT("Out of the cave");
+	}
+	else if (Path.bInCave)
+	{
+		Progress = FString::Printf(TEXT("In the cave, %d fight(s) cleared"), Path.CaveFightsCleared);
+	}
+	else if (Path.RoomArea == ERoomArea::CaveEntrance)
+	{
+		Progress = FString::Printf(TEXT("Room %d of %d before boss, cave mouth %s"), RoomsCompletedThisStage + 1, MinRooms, Path.bCaveOpen ? TEXT("OPEN") : TEXT("blocked"));
 	}
 	else if (CurrentRoomType == ERoomType::Elite)
 	{
@@ -284,15 +305,9 @@ void URoomFlowSubsystem::NotifyRoomCleared()
 	if (CurrentRoomType != ERoomType::Start)
 	{
 		++RoomsCompletedThisRun;
-		if (CurrentRoomType != ERoomType::Boss)
-		{
-			++RoomsCompletedThisStage;
-		}
-		if (CurrentRoomType == ERoomType::Combat)
-		{
-			++CombatRoomsCompletedThisStage;
-		}
 	}
+	RoomPathPlanner::ClearRoom(Path);
+	ShowState();
 
 	RollPortals();
 
@@ -306,43 +321,17 @@ void URoomFlowSubsystem::RollPortals()
 {
 	PortalOptions.Reset();
 
-	const FName StageId = GetStageIdAt(CurrentStageIndex);
-	TSet<FName> Taken;
-
-	// Adds one option of Type from this stage. Returns false if no room of that type is available.
-	auto AddOption = [&](ERoomType Type, bool bAllowRepeatFallback) -> bool
-	{
-		FName RoomId;
-		if (!PickRoom(StageId, Type, Taken, bAllowRepeatFallback, RoomId))
-		{
-			return false;
-		}
-		Taken.Add(RoomId);
-
-		FPortalOption Option;
-		Option.RoomId = RoomId;
-		Option.RoomType = Type;
-
-		// Elite / Boss: carry who's behind the portal so it can show their name and symbol.
-		FRoomRow Row;
-		if (GetRoomData(RoomId, Row))
-		{
-			Option.EncounterName = Row.EncounterName;
-			Option.EncounterIcon = Row.EncounterIcon;
-		}
-
-		PortalOptions.Add(Option);
-		return true;
-	};
+	const TArray<int32> PortalIndexes = FindPortalIndexes();
 
 	// Boss room: one exit, to the next stage's Start room or back to camp.
 	if (CurrentRoomType == ERoomType::Boss)
 	{
 		FPortalOption Exit;
+		Exit.PortalIndex = PortalIndexes[0];
 		if (CurrentStageIndex + 1 < GetStageCount())
 		{
-			FName NextStart;
-			if (PickRoom(GetStageIdAt(CurrentStageIndex + 1), ERoomType::Start, TSet<FName>(), true, NextStart))
+			const FName NextStart = FindStartRoom(GetStageIdAt(CurrentStageIndex + 1));
+			if (!NextStart.IsNone())
 			{
 				Exit.RoomId = NextStart;
 				Exit.RoomType = ERoomType::Start;
@@ -362,141 +351,109 @@ void URoomFlowSubsystem::RollPortals()
 		return;
 	}
 
-	// Start room: a single Combat portal.
-	if (CurrentRoomType == ERoomType::Start)
-	{
-		AddOption(ERoomType::Combat, true);
-		return;
-	}
+	const FName StageId = GetStageIdAt(CurrentStageIndex);
+	FStageRow Stage;
+	GetStageData(StageId, Stage);
+	PortalOptions = RoomPathPlanner::RollExits(Path, Stage, GetPathRooms(StageId), PortalIndexes, Stream);
 
-	const FStageRow* Stage = nullptr;
-	if (UDataTable* StagesTable = RoomFlow::Stages())
+	// Elite / Boss: carry who's behind the portal so it can show their name and symbol.
+	for (FPortalOption& Option : PortalOptions)
 	{
-		Stage = StagesTable->FindRow<FStageRow>(StageId, TEXT("RollPortals"));
-	}
-	const int32 MinRooms    = Stage ? Stage->MinRoomsBeforeBoss : 3;
-	const float ShopChance  = Stage ? Stage->ShopChance : 0.35f;
-	const int32 MaxShops    = Stage ? Stage->MaxShopsBeforeBoss : 1;
-	const int32 MinElites   = Stage ? Stage->MinElitesPerStage : 1;
-	const int32 MaxElites   = Stage ? FMath::Max(Stage->MaxElitesPerStage, MinElites) : 1;
-	const float EliteChance = Stage ? Stage->EliteChance : 0.35f;
-
-	// Threshold reached: Boss + guaranteed last-chance Shop (not offered again from inside a shop).
-	if (RoomsCompletedThisStage >= MinRooms)
-	{
-		AddOption(ERoomType::Boss, true);
-		if (CurrentRoomType != ERoomType::Shop)
+		FRoomRow Row;
+		if (GetRoomData(Option.RoomId, Row))
 		{
-			AddOption(ERoomType::Shop, true);
+			Option.EncounterName = Row.EncounterName;
+			Option.EncounterIcon = Row.EncounterIcon;
 		}
-		return;
 	}
-
-	// Below the threshold: Portal A is always Combat (so an Elite on Portal B can always be skipped).
-	AddOption(ERoomType::Combat, true);
-
-	// Portal B, 1) Elite. Never twice in a row, and never past Max Elites. Elite rooms don't repeat in a run,
-	// so if every elite of this stage was already used, this simply falls through.
-	const bool bEliteAllowed = ElitesOfferedThisStage < MaxElites
-		&& RoomsCompletedThisStage >= 1
-		&& CurrentRoomType != ERoomType::Elite;
-
-	// Guarantee: this is the last roll before the boss threshold and the stage hasn't offered enough elites yet.
-	const bool bEliteForced = bEliteAllowed
-		&& ElitesOfferedThisStage < MinElites
-		&& RoomsCompletedThisStage >= MinRooms - 1;
-
-	if (bEliteForced && AddOption(ERoomType::Elite, false))
+	if (PortalOptions.IsEmpty())
 	{
-		++ElitesOfferedThisStage;
-		return;
+		UE_LOG(LogRoomFlow, Error, TEXT("Room '%s' leads nowhere: DT_RoomsCPP has no room left for stage '%s'."), *CurrentRoomId.ToString(), *StageId.ToString());
 	}
-
-	// Portal B, 2) optional Shop if allowed and the roll passes...
-	const bool bShopAllowed = OptionalShopsThisStage < MaxShops
-		&& RoomsCompletedThisStage >= 1
-		&& CurrentRoomType != ERoomType::Shop;
-
-	if (bShopAllowed && Stream.FRand() < ShopChance && AddOption(ERoomType::Shop, true))
-	{
-		++OptionalShopsThisStage;
-		return;
-	}
-
-	// Portal B, 3) Elite by chance (before the guarantee point).
-	if (bEliteAllowed && Stream.FRand() < EliteChance && AddOption(ERoomType::Elite, false))
-	{
-		++ElitesOfferedThisStage;
-		return;
-	}
-
-	// Portal B, 4) otherwise a second, different Combat room. If none are left, Portal B stays hidden.
-	AddOption(ERoomType::Combat, false);
 }
 
-bool URoomFlowSubsystem::PickRoom(FName StageId, ERoomType Type, const TSet<FName>& Exclude, bool bAllowRepeatFallback, FName& OutRoomId)
+TArray<int32> URoomFlowSubsystem::FindPortalIndexes() const
 {
-	UDataTable* RoomsTable = RoomFlow::Rooms();
-	if (!RoomsTable)
+	TArray<int32> Indexes;
+	if (UWorld* World = GetGameInstance()->GetWorld())
+	{
+		for (TActorIterator<ARoomPortal> It(World); It; ++It)
+		{
+			if (!It->StartsRun())
+			{
+				Indexes.AddUnique(It->GetPortalIndex());
+			}
+		}
+	}
+	if (Indexes.IsEmpty())
+	{
+		// Roll something anyway, in case the portals of a large map load later.
+		UE_LOG(LogRoomFlow, Error, TEXT("Room '%s' has no portals, so the player can't leave. Add BP_BasePortal or set the room's Weight to 0 in DT_RoomsCPP."), *CurrentRoomId.ToString());
+		Indexes = { 0, 1 };
+	}
+	Indexes.Sort();
+	return Indexes;
+}
+
+TArray<FRoomPathRoom> URoomFlowSubsystem::GetPathRooms(FName StageId) const
+{
+	TArray<FRoomPathRoom> Result;
+	if (const UDataTable* RoomsTable = RoomFlow::Rooms())
+	{
+		RoomsTable->ForeachRow<FRoomRow>(TEXT("GetPathRooms"), [&](const FName& Key, const FRoomRow& Row)
+		{
+			if (Row.Stage == StageId)
+			{
+				Result.Add({ Key, Row.RoomType, Row.Area, Row.Weight, Row.CavePortalIndex });
+			}
+		});
+	}
+	else
 	{
 		UE_LOG(LogRoomFlow, Error, TEXT("Rooms Table is not set in Project Settings > Room Flow."));
-		return false;
 	}
+	return Result;
+}
 
-	const bool bNoRepeat = RoomFlow::IsNoRepeatType(Type);
+FName URoomFlowSubsystem::FindStartRoom(FName StageId)
+{
+	return RoomPathPlanner::PickStartRoom(GetPathRooms(StageId), Stream);
+}
 
-	// Pass 0 skips visited rooms; pass 1 (fallback) allows a repeat so the run never gets stuck.
-	for (int32 Pass = 0; Pass < 2; ++Pass)
+void URoomFlowSubsystem::EnterRoom(const FPortalOption& Via)
+{
+	const FName StageId = GetStageIdAt(CurrentStageIndex);
+	const TArray<FRoomPathRoom> Rooms = GetPathRooms(StageId);
+	const FRoomPathRoom* Room = Rooms.FindByPredicate([&](const FRoomPathRoom& Other) { return Other.Id == Via.RoomId; });
+	FStageRow Stage;
+	GetStageData(StageId, Stage);
+	if (Room)
 	{
-		const bool bSkipVisited = bNoRepeat && Pass == 0;
-
-		TArray<FName> Ids;
-		TArray<float> Weights;
-		float TotalWeight = 0.f;
-
-		RoomsTable->ForeachRow<FRoomRow>(TEXT("PickRoom"), [&](const FName& Key, const FRoomRow& Row)
+		RoomPathPlanner::EnterRoom(Path, *Room, Via, Stage, Rooms, Stream);
+		const int32 Force = CVarForceCave.GetValueOnGameThread();
+		if (Force > 0 && Room->Area == ERoomArea::CaveEntrance)
 		{
-			if (Row.Stage != StageId || Row.RoomType != Type || Row.Weight <= 0.f) return;
-			if (Exclude.Contains(Key)) return;
-			if (bSkipVisited && VisitedRooms.Contains(Key)) return;
-
-			Ids.Add(Key);
-			Weights.Add(Row.Weight);
-			TotalWeight += Row.Weight;
-		});
-
-		if (Ids.Num() > 0)
-		{
-			float Roll = Stream.FRandRange(0.f, TotalWeight);
-			for (int32 i = 0; i < Ids.Num(); ++i)
-			{
-				Roll -= Weights[i];
-				if (Roll <= 0.f)
-				{
-					OutRoomId = Ids[i];
-					return true;
-				}
-			}
-			OutRoomId = Ids.Last();
-			return true;
+			Path.bCaveOpen = Force == 1;
 		}
-
-		if (!bSkipVisited || !bAllowRepeatFallback)
-		{
-			break;
-		}
-
-		UE_LOG(LogRoomFlow, Warning, TEXT("No unused %s rooms left in stage '%s'; allowing a repeat. Add more rooms to DT_RoomsCPP."),
-			*UEnum::GetValueAsString(Type), *StageId.ToString());
 	}
+	bCurrentRoomCleared = false;
+	PortalOptions.Reset();
+	ShowState();
+}
 
-	return false;
+void URoomFlowSubsystem::ShowState()
+{
+	CurrentRoomId = Path.RoomId;
+	CurrentRoomType = Path.RoomType;
+	RoomsCompletedThisStage = Path.RoomsCleared;
+	CombatRoomsCompletedThisStage = Path.CombatRoomsCleared;
 }
 
 // ---------------------------------------------------------------- Travel
 
-bool URoomFlowSubsystem::TravelToPortal(const FPortalOption& Option)
+bool URoomFlowSubsystem::TravelToPortal(const FPortalOption& InOption)
 {
+	const FPortalOption Option = InOption; // may be one of our own Portal Options, which are cleared on the way
 	if (!bRunActive)
 	{
 		UE_LOG(LogRoomFlow, Warning, TEXT("TravelToPortal called with no active run."));
@@ -521,11 +478,12 @@ bool URoomFlowSubsystem::TravelToPortal(const FPortalOption& Option)
 		UE_LOG(LogRoomFlow, Log, TEXT("Advancing to stage %d ('%s')."), GetStageNumber(), *GetCurrentStageId().ToString());
 	}
 
-	return OpenRoom(Option.RoomId);
+	return OpenRoom(Option);
 }
 
-bool URoomFlowSubsystem::OpenRoom(FName RoomId)
+bool URoomFlowSubsystem::OpenRoom(const FPortalOption& Via)
 {
+	const FName RoomId = Via.RoomId;
 	UDataTable* RoomsTable = RoomFlow::Rooms();
 	const FRoomRow* Row = RoomsTable ? RoomsTable->FindRow<FRoomRow>(RoomId, TEXT("OpenRoom")) : nullptr;
 	if (!Row || Row->Level.IsNull())
@@ -534,15 +492,7 @@ bool URoomFlowSubsystem::OpenRoom(FName RoomId)
 		return false;
 	}
 
-	CurrentRoomId = RoomId;
-	CurrentRoomType = Row->RoomType;
-	bCurrentRoomCleared = false;
-	PortalOptions.Reset();
-
-	if (RoomFlow::IsNoRepeatType(Row->RoomType))
-	{
-		VisitedRooms.Add(RoomId);
-	}
+	EnterRoom(Via);
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Opening room '%s' (%s)."), *RoomId.ToString(), *UEnum::GetValueAsString(Row->RoomType));
 	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Row->Level);
@@ -678,15 +628,12 @@ void URoomFlowSubsystem::EnsureRunForCurrentLevel()
 	CurrentWorld = FoundWorld;
 	CurrentStageIndex = FoundStageIndex;
 	RoomsCompletedThisRun = 0;
-	VisitedRooms.Reset();
+	Path = FRoomPathState();
 	ResetStageState();
 
-	CurrentRoomId = FoundRoom;
-	CurrentRoomType = FoundRow->RoomType;
-	if (RoomFlow::IsNoRepeatType(CurrentRoomType))
-	{
-		VisitedRooms.Add(FoundRoom);
-	}
+	FPortalOption Here;
+	Here.RoomId = FoundRoom;
+	EnterRoom(Here);
 
 	if (UPathfinderMetaSubsystem* Meta = GetMeta())
 	{

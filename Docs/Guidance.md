@@ -52,6 +52,7 @@ Known: an arrow for an attacker straight behind sits at the bottom center, over 
 
 ## Found on the way, not part of this job
 
-- A run never offers more than two exits (`RollPortals`), so the third exit of Mill, Marsh and Elite never opens.
-- Forest_Lake, Mill, Marsh and Elite (`_Claude`) have no row in `DT_RoomsCPP`, so runs never pick them.
+- Fixed 2026-12-24 in the room path rules (`Docs/RoomPaths.md`): runs offered at most two exits. (Lake, Mill, Marsh and Elite do have
+  rows in `DT_RoomsCPP`; an earlier note here was wrong.)
+- The cave mouth has its own symbol: `T_Guide_Cave`, added 2026-12-24.
 - `Forest_Elite1` has the name "Cthulu" and a crafting material picture as Encounter Icon: that picture will show as its symbol.

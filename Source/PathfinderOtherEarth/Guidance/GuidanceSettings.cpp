@@ -18,6 +18,7 @@ UPathfinderGuidanceSettings::UPathfinderGuidanceSettings()
 	SymbolIcons.Add(EGuideSymbol::Encounter, TSoftObjectPtr<UTexture2D>(Picture(TEXT("T_Guide_Encounter"))));
 	SymbolIcons.Add(EGuideSymbol::NextStage, TSoftObjectPtr<UTexture2D>(Picture(TEXT("T_Guide_NextStage"))));
 	SymbolIcons.Add(EGuideSymbol::Camp, TSoftObjectPtr<UTexture2D>(Picture(TEXT("T_Guide_Camp"))));
+	SymbolIcons.Add(EGuideSymbol::Cave, TSoftObjectPtr<UTexture2D>(Picture(TEXT("T_Guide_Cave"))));
 	ChestIcon = Picture(TEXT("T_Guide_Chest"));
 	HitArrow = Picture(TEXT("T_Guide_HitArrow"));
 

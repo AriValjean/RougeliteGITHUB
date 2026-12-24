@@ -168,6 +168,10 @@ EGuideSymbol AExitSymbol::GetSymbolFor(const FPortalOption& Option)
 	{
 		return EGuideSymbol::NextStage;
 	}
+	if (Option.bEntersCave)
+	{
+		return EGuideSymbol::Cave;
+	}
 	switch (Option.RoomType)
 	{
 	case ERoomType::Shop:	return EGuideSymbol::Shop;
@@ -180,7 +184,8 @@ EGuideSymbol AExitSymbol::GetSymbolFor(const FPortalOption& Option)
 
 void AExitSymbol::HandlePortalsReady(const TArray<FPortalOption>& Options)
 {
-	if (bLit || !Options.IsValidIndex(PortalIndex))
+	const FPortalOption* Mine = FPortalOption::Find(Options, PortalIndex);
+	if (bLit || !Mine)
 	{
 		return; // the run doesn't offer this exit: it stays dark
 	}
@@ -190,7 +195,7 @@ void AExitSymbol::HandlePortalsReady(const TArray<FPortalOption>& Options)
 		return;
 	}
 
-	const FPortalOption& Option = Options[PortalIndex];
+	const FPortalOption& Option = *Mine;
 	const EGuideSymbol NewSymbol = GetSymbolFor(Option);
 	UTexture2D* OwnIcon = Option.EncounterIcon.LoadSynchronous(); // elites and bosses can have their own
 	Light(NewSymbol, OwnIcon ? OwnIcon : UPathfinderGuidanceSettings::LoadSymbol(NewSymbol), ARoomPortal::GetOptionName(Option));

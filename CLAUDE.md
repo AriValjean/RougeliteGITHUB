@@ -58,7 +58,8 @@ record, so any session must be able to pick up from them.
   skill, `SubclassTypes.h` (DT_SubclassesCPP row: parent class, stat modifiers, Weapon Row).
 - `Combat/`: Health, Status Effects (slow, stun, root, stagger, taunt, armor break, weaken, knockback/pull
   immunities), Hit Reaction (poise), Hit Feedback (hitstop, flash), camera shake, Input Buffer, damage debug.
-- `RoomFlow/`: `URoomFlowSubsystem` (World → Stage → Room, seeded run), `ARoomDirector` (one per room level;
+- `RoomFlow/`: `URoomFlowSubsystem` (World → Stage → Room, seeded run), `RoomPathPlanner` (which rooms may follow which; plain
+  C++, tested with thousands of simulated runs), `ARoomDirector` (one per room level;
   room clears when its enemies die), `AArenaTrigger` (waves wait until the player enters the arena), `ARoomPortal`,
   settings in Project Settings.
 - `Waves/`: `UWaveDirectorComponent` (on the room director; credit-based overlapping waves from
@@ -97,9 +98,12 @@ record, so any session must be able to pick up from them.
   lasts one run: replaces Basic + Ultimate, tweaks the dash, swaps the weapon, adds stat modifiers.
 - Full skill/weapon reference: Google Doc "Class and Subclass Skills" in the user's Drive.
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
-- Run flow: Camp → World 1 stages Forest → Pantheon → Astoria → (stage 4) ; each stage = Start room, combat
-  rooms (1 to 3 exits after each: combat or shop/elite; portals today, walk-through passages planned), boss after a minimum number of cleared rooms. Rooms never
-  repeat in a run. Death → camp (materials and weapons kept, gold/accessories/level reset).
+- **Run rules (baseline for rooms, encounters, rewards, progression; user rule 2026-12-24):** https://claude.ai/artifact/KUCMgHa3k6V6LPLtEvWCqY.
+  Check every new room, enemy, reward or system against it, and update it when a rule changes. Build status: `Docs/RoomPaths.md`.
+- Run flow: Camp → World 1 stages Forest → Pantheon → Astoria → (stage 4) ; each stage = Start room, rooms with 1 to 3 exits (a fight
+  first, then elite, shop or more fights; portals today, walk-through passages planned), a shop whose only exit is the boss, boss.
+  Cave rooms ONLY after the cave mouth of the cave entrance room. Rooms never repeat in a run.
+  Death → camp (materials and weapons kept, gold/accessories/level reset).
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
 
@@ -190,7 +194,8 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 - Portals: **BP_BasePortal** (child of C++ `ARoomPortal`), placed where the player exits (still used until
   passages are built). Player start: a PlayerStart.
 - Enemies must be child Blueprints of BP_EnemyBase (AI = AIC_EnemyBase + ST_EnemyMelee StateTree).
-- A new room also needs a row in `DT_RoomsCPP` pointing at its level, or the run will never pick it.
+- A new room also needs a row in `DT_RoomsCPP` pointing at its level, or the run will never pick it. Set its **Area** (Surface, Cave
+  Entrance, Cave, Cave Exit). No portals or room director yet = Weight 0. `Pathfinder.RoomPath.Tables` checks all of this.
 - Every level of every stage is generated with the shared **LevelKit** (`SourceArt/Scripts/LevelKit/`): one data file
   per room in `SourceArt/Scripts/Rooms/<Map>.py` (read `Rooms/README.md` first), `build.py` for ground, checks and
   meshes, and `editor_build.py` (sent to the MCP ProgrammaticToolset) for the Unreal side. Don't write a separate
@@ -208,6 +213,7 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 
 `Run.StartAtStage <N>`, `Run.ReturnToCamp` (counts as giving up: no run-end screen), `Run.ShowSummary [Won]` (sample numbers), `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
+Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave entrance room).
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.
 Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood] [Count]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.

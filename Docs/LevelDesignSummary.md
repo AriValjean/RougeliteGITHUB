@@ -137,13 +137,14 @@ Pacing (section 8). Numbers are starting points.
 
 - Forest is tough from the start, but fair: new players are expected to die to it several times.
 - Forest wave budgets rise on average but overlap, so strength is unpredictable: first combat room 55 to 65 credits,
-  second 60 to 80, third 70 to 90. All three waves in one room share the same rolled budget.
+  then 60 to 75, 65 to 80, 70 to 85, 70 to 90 and 75 to 95 (six steps since 2026-12-24; later rooms use the last one). All three
+  waves in one room share the same rolled budget.
 - Healing: health shards (two to four spots per room, at most one shard, 10% or 25% health, interact to use, also mid-fight) and one
   shop potion per visit (40% health). Healing after a cleared room is a possible meta upgrade, NOT a default.
 - Health shards are white crystals (green would disappear into the forest).
 - Quiet room (new room type): a rest spot with a choice of one bonus, and a visiting character about half the time.
   Offered at most once per stage, never counts toward the rooms needed for the boss.
-- Forest order: start, combat, combat, combat, guaranteed shop offer, boss; elite and quiet rooms are optional exits.
+- Forest order (2026-12-24): start, 6 rooms, shop, boss; elite, early shop and quiet rooms are optional exits. See `Docs/RoomPaths.md`.
 - Shop room (decided 2026-12-18): small safe room about 25 to 30 m, mainly flat (an exception to the three height
   levels, like boss arenas). Entrance leads straight to the merchant's camp (the landmark: wagon or tent, lanterns,
   campfire), exits just past it. Warmer light, calmer music, merchant gets the cyan symbol, nothing red. No enemies:
@@ -151,13 +152,13 @@ Pacing (section 8). Numbers are starting points.
   the boss only the boss exit opens, earlier in the stage one to three open. Map name: Forest_Shop.
 - Cave system (decided 2026-12-18): optional, harder branch with better rewards. Entered from Forest_Cave_Entrance (a
   surface room in the normal random pool) through one of its exits, which sits lower and looks like a cave mouth.
-  Cave levels 1 to 3 are random cave rooms (all exits go deeper; types can be combat, treasure, rest spot or shop;
-  sometimes both combat). Level 4 is a fight; after it, one exit returns to the surface, the other leads to the elite
-  cave room, which also returns to the surface. No way out before level 4. Cave rooms count toward the boss threshold.
+  Updated 2026-12-24: the cave mouth is open 50% of the time (else blocked by fallen rocks). Three cave fights, a cave shop may
+  come between; after the third, the lower exit leads to the elite cave room and the upper one out. Both ways out lead to a
+  cave exit room (enemy room, map not built), then at least one more Forest room. Cave rooms count toward the boss threshold.
   Look: carved dwellings of Għar il-Kbir (Malta) and Cappadocia: large carved chambers following section 3 (60 m, three
   height levels, no narrow passes; tunnels only as passages), ceilings about 12 to 15 m, rock-cut terraces joined by
-  4 m ramps (no stairs/ladders), a collapsed roof opening lighting the arena center. First build: three cave rooms, a
-  level 4 room, the elite room. Rewards, difficulty and cave healing (shards or cave shop) are still open.
+  4 m ramps (no stairs/ladders), a collapsed roof opening lighting the arena center. Three cave rooms, the cave
+  shop and the elite room exist. Rewards, difficulty and cave healing (shards or cave shop) are still open.
 
 BUILT 2026-12-22 for Forest, passed automatic tests, NOT yet playtested by hand for feel and class fairness. Full
 write-up: https://claude.ai/artifact/W54BmGewG3uwy1ttFxUHAX. The "not built" list in the decisions doc may still name these.

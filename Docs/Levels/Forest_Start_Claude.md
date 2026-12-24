@@ -63,7 +63,7 @@ to `/Game/Blockout/Start/` with Vertex Color Import Option = Replace and `M_Bloc
 
 Trees: 300 instances of the Lake tree meshes (`/Game/Blockout/Lake/SM_Lake_Tree_Slim`, `_Pine`, `_A`, `_B`), no
 collision, all outside the walls, two large round trees framing the view from the stones. Folder Blockout/Trees.
-Exit symbol: cyan cube `BO_ExitSymbol_FirstFight` inside the arch at 3.3 m (stand-in for the floating symbol).
+Exit symbol: BP_ExitSymbol `ExitSymbol_A` at the arch, folder Gameplay/ExitSymbols (see `Docs/Guidance.md`).
 
 ## Gameplay actors
 
@@ -107,6 +107,5 @@ No three-height-level rule applies: that rule is for combat arenas.
   existing `Forest_Start`; not checked). To use this one, point that row at this map (or swap names), then test that
   the camp portal lands on the dais.
 - Not played yet: walk from the dais to the portal and check that the portal opens on arrival.
-- The exit symbol is a plain cube until the floating symbols are built.
 - The Warden and the sword are blockout meshes; the art pass replaces them with sculpted assets.
 - Lighting is only adjusted (sun angle and color); exposure and post-processing still need a pass.

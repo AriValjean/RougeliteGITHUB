@@ -112,10 +112,12 @@ Navigation and readability (section 6), for Forest:
   players), cyan = exits and interactables, gold = chests and rewards, hot pink = exploding plants.
 - Exits are closed and dark during the fight, then light up with a sound. A floating symbol above each shows the room
   type (elites and bosses use their own icon); walking up also shows the name.
-- Off-screen attacks: red arrow at the screen edge about 1 second before the hit, attacks only, max three.
+- Off-screen attacks (changed 2026-12-23): one red arrow at the screen edge AFTER a hit from off screen, pointing to where it came
+  from. No warning before the hit.
 - No map. Compass = thin white bar with tick marks at the top center. Chests (gold, until opened, dimmed in fights),
   exits (their symbol, once open), enemies (red dots, in fights). Secrets are NEVER on it. Things behind the player
-  wait at the nearer end of the bar.
+  wait at the nearer end of the bar. In elite and boss rooms the enemy's large health bar replaces it until the elite or
+  boss is defeated (decided 2026-12-23); champions don't change it.
 
 Exploration and rewards (section 7). Numbers are starting points.
 
@@ -164,12 +166,12 @@ write-up: https://claude.ai/artifact/W54BmGewG3uwy1ttFxUHAX. The "not built" lis
 - Melee, rusher, tank and bomber (`Content/Characters/Enemies/Forest`), slime and shooter (`BP_Enemy_Slime` and
   `BP_Enemy_ThornSpite` in `Standard_Enemy`). All use placeholder bodies.
 - Champions (any normal enemy; purple glow), limits per role, attack limits, squads.
+- Compass, floating exit symbols and hit arrow (2026-12-23), see `Docs/Guidance.md`.
 - Random room strength: Room Budgets and Champion Chance in `DT_StagesCPP`, row `Forest`. Enemy numbers:
   `DT_EnemyStatsCPP`, `DT_EnemyRewards`, `DT_EnemyCardsCPP`.
 
 Decided but NOT BUILT yet (the code still opens a new map at every portal):
 
-- Compass, off-screen attack arrows, floating exit symbols.
 - Shop potion, quiet room.
 - Pacts, secrets and what they hold, story pieces, Reward Spots placed in the Forest rooms.
 - Exploding plants, secret spot activation, enemy highlights and foliage that fades near the camera.
@@ -185,7 +187,7 @@ Forest build plan (finish each step before the next):
 4. Rusher and shooter, plus limits on wave size and roles. (Built)
 5. Playtest with all four classes until the fight is fun.
 6. Second room blockout + streaming test, including enemy navigation.
-7. Compass, exit symbols, screen-edge attack arrow.
+7. Compass, exit symbols, hit arrow. (Built, not playtested by hand)
 8. Chests with random spots and health shards (built, spots still to be placed), shop potion.
 9. Other three combat rooms, with tank, bomber and champions. (Enemies and champions built)
 10. Exploding plants, quiet room, secrets, pacts.

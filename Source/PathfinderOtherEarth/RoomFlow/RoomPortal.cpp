@@ -1,8 +1,12 @@
 // RoomPortal.cpp
 
 #include "RoomFlow/RoomPortal.h"
+#include "Guidance/ExitSymbol.h"
+#include "Guidance/GuidanceSettings.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRoomPortal, Log, All);
 
@@ -68,6 +72,7 @@ void ARoomPortal::HandlePortalsReady(const TArray<FPortalOption>& Options)
 	UE_LOG(LogRoomPortal, Log, TEXT("%s (index %d) -> '%s' (%s)."), *GetName(), PortalIndex,
 		*PortalOption.RoomId.ToString(), *UEnum::GetValueAsString(PortalOption.RoomType));
 
+	AddSymbolIfMissing();
 	OnPortalActivated(PortalOption);
 }
 
@@ -122,29 +127,56 @@ FText ARoomPortal::GetPromptText() const
 	{
 		return NSLOCTEXT("RoomPortal", "StartRun", "Start Run");
 	}
-	if (PortalOption.bEndsRun)
+	return GetOptionName(PortalOption);
+}
+
+FText ARoomPortal::GetOptionName(const FPortalOption& Option)
+{
+	if (Option.bEndsRun)
 	{
 		return NSLOCTEXT("RoomPortal", "ReturnToCamp", "Return to Camp");
 	}
-	if (PortalOption.bAdvancesStage)
+	if (Option.bAdvancesStage)
 	{
 		return NSLOCTEXT("RoomPortal", "NextStage", "Next Stage");
 	}
 
-	switch (PortalOption.RoomType)
+	switch (Option.RoomType)
 	{
 	case ERoomType::Combat: return NSLOCTEXT("RoomPortal", "Combat", "Combat");
 	case ERoomType::Shop:   return NSLOCTEXT("RoomPortal", "Shop", "Shop");
 	case ERoomType::Boss:
-		return PortalOption.EncounterName.IsEmpty()
+		return Option.EncounterName.IsEmpty()
 			? NSLOCTEXT("RoomPortal", "Boss", "Boss")
-			: FText::Format(NSLOCTEXT("RoomPortal", "BossNamed", "Boss: {0}"), PortalOption.EncounterName);
+			: FText::Format(NSLOCTEXT("RoomPortal", "BossNamed", "Boss: {0}"), Option.EncounterName);
 	case ERoomType::Elite:
-		return PortalOption.EncounterName.IsEmpty()
+		return Option.EncounterName.IsEmpty()
 			? NSLOCTEXT("RoomPortal", "Elite", "Elite")
-			: FText::Format(NSLOCTEXT("RoomPortal", "EliteNamed", "Elite: {0}"), PortalOption.EncounterName);
+			: FText::Format(NSLOCTEXT("RoomPortal", "EliteNamed", "Elite: {0}"), Option.EncounterName);
 	case ERoomType::NPC:    return NSLOCTEXT("RoomPortal", "Encounter", "Encounter");
 	default:                return NSLOCTEXT("RoomPortal", "Travel", "Travel");
+	}
+}
+
+void ARoomPortal::AddSymbolIfMissing()
+{
+	for (TActorIterator<AExitSymbol> It(GetWorld()); It; ++It)
+	{
+		if (It->GetLevel() == GetLevel() && It->FixedSymbol == EGuideSymbol::None && It->PortalIndex == PortalIndex)
+		{
+			return;
+		}
+	}
+
+	const FTransform Place(GetActorRotation(), GetActorLocation() + FVector(0.f, 0.f, UPathfinderGuidanceSettings::GetNumbers().HeightAbovePortal));
+	FActorSpawnParameters Params;
+	Params.OverrideLevel = GetLevel();
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.bDeferConstruction = true;
+	if (AExitSymbol* Symbol = GetWorld()->SpawnActor<AExitSymbol>(AExitSymbol::StaticClass(), Place, Params))
+	{
+		Symbol->PortalIndex = PortalIndex;
+		Symbol->FinishSpawning(Place);
 	}
 }
 

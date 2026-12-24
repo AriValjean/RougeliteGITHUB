@@ -39,6 +39,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room")
 	int32 GetAliveEnemyCount() const;
 
+	/** The same enemies, for the compass. */
+	TArray<AActor*> GetAliveEnemies() const;
+
+	/** True from the first wave (or with placed enemies alive) until the last enemy is dead. False while the waves still wait for
+	 *  the player to enter the arena. */
+	UFUNCTION(BlueprintPure, Category = "Room")
+	bool IsFightActive() const;
+
 	UFUNCTION(BlueprintPure, Category = "Room")
 	bool IsRoomCleared() const { return bRoomCleared; }
 

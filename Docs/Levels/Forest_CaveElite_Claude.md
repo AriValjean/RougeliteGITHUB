@@ -62,7 +62,8 @@ Models are in `/Game/Blockout/CaveElite`. Source files: `SourceArt/Meshes/CaveEl
 
 | Part | Details |
 | --- | --- |
-| Doorways | 6 x 5 m: entrance at x -44, exit at (29.6, 10) with a cyan cube above it |
+| Doorways | 6 x 5 m: entrance at x -44, exit at (29.6, 10) |
+| Exit symbol | BP_ExitSymbol (`ExitSymbol_A`) over the exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Lights | One spot light down the well (the only one with shadows) and 17 point lights, in Lighting/Cave. No sun or sky. A dim SkyLight (gray cubemap, intensity 0.12) fills the dark parts |
 | Exposure | `PP_CaveElite` (Post Process Volume, unbound) fixes the exposure at -2.5 EV100, as in Forest_CaveShop_Claude |
 | Invisible walls | 2: behind the entrance and at the end of the exit passage |

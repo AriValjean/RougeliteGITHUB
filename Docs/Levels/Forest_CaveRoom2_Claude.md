@@ -60,6 +60,7 @@ Models are in `/Game/Blockout/CaveRoom2`, all placed at 0, 0, 0. Source files: `
 | Part | Details |
 | --- | --- |
 | Doorways | 6 x 5 m: entrance at x -44, Exit A at (29.6, 6), Exit B at (0, -30.6) |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Lamps | 7 braziers and lamps in some carved homes. 14 point lights in Lighting/Cave |
 | Invisible walls | 71 BlockingVolumes. Block Pawn only. They keep the player out of the opening and the carved homes |
 | Player start | (-41.5, 0), facing +X |

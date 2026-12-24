@@ -61,7 +61,7 @@ Imported meshes in `/Game/Blockout/Beach/` (source files in `SourceArt/Meshes/Be
 | Coast | SM_Beach_Coast (rocks at the beach ends and in the surf, sea stacks), SM_Beach_Sea (opaque, depth painted in), SM_Beach_Pools. No collision. Folder Blockout/Coast |
 | Forest | 300 trees in four shapes (Lake tree meshes), SM_Beach_WindPines (70 windswept pines on the headlands), SM_Beach_Bushes. No collision. Folder Blockout/Trees |
 | Backdrop | SM_Beach_Backdrop (headlands, far coasts, islands, hills and mountains, 760 m out) and SM_Beach_FarPines. No collision, no shadows |
-| Exit symbols | Cyan cubes, a stand-in for the floating symbols. Folder Blockout/ExitSymbols |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Invisible walls | 53 BlockingVolumes, 24 m tall, traced around the playable area (beach side at y 44). Block Pawn only, so the sea stays in view. Folder Gameplay/InvisibleWalls |
 | Materials | `/Game/Blockout/Materials/`: M_Blockout_VertexColor, M_Blockout_LakeWater (sea), M_Blockout_ShallowWater (pools), new M_Blockout_BeachGround |
 

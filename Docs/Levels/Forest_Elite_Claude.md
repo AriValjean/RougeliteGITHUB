@@ -88,7 +88,7 @@ water murky green instead of the kit's cyan water.
 | Room director | (-41, -4) |
 | Elite stand-in | Elite_EnemyTest at (6, 0), facing the entrance (folder Gameplay/Elite). Same stand-in as the old room |
 | Spawn points (12) | Both mound tops, (-24, 10), (-22, -8), (-6, -26), (10, -27), (26, -12), (27, 8), (20, -2), bog center (10, 16), (-12, 24), (14, 26) |
-| Exit symbols | Cyan cubes 7 m above each doorway |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A` to `ExitSymbol_C`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Nav mesh bounds | Center (6.7, -0.1, 3.5) m, size 107 x 95 x 17 m. The nav mesh must be rebuilt in the editor (Build → Build Paths) |
 | Lighting | Unchanged from Forest_ClaudeTest2 (sun, sky, fog, cloud in the Lighting folder) |
 

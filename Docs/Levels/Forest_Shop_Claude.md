@@ -45,7 +45,7 @@ ground itself and leave facing +X.
 | Wagon | 2.4 x 5 m body with a round canvas, center (5.5, -1), long side facing the entrance |
 | Awning | Over the merchant, about 3 m high. No collision, so the camera passes through it |
 | Camp props | 3 crates, 2 barrels, 4 lantern posts, campfire at (-2.5, 7.5) with 2 log seats. Folder Blockout/Camp |
-| Merchant symbol | Cyan cube above the awning, a stand-in for the floating symbol |
+| Symbols | BP_ExitSymbol above the awning (`MerchantSymbol`, Fixed Symbol Shop, always on) and over both exits (`ExitSymbol_A`, `ExitSymbol_B`). Folder Gameplay/ExitSymbols |
 | Trees | 49 trunks with round crowns, 20 m or more from the center, at least 4 m behind the walls. Folder Blockout/Trees |
 | Cliffs | 16 boxes in a ring 44 to 54 m from the center, tops 18 to 26 m. Folder Blockout/Cliffs |
 | Invisible walls | 37 BlockingVolumes, 13 m tall. Block Pawn only. Folder Gameplay/InvisibleWalls |
@@ -72,7 +72,7 @@ No spawn points, arena trigger or nav mesh bounds: nothing fights or walks here.
 | Entrance leads straight to the merchant, exits just past them | Merchant 24 m ahead of the player start; both exits past or beside the wagon |
 | Camp is the landmark, visible from the entrance | Yes, checked with a screenshot |
 | Warmer light, calmer music | Warm point lights at the camp; **music not set up** |
-| Merchant has the cyan symbol, nothing red | Cyan stand-in cube; nothing red |
+| Merchant has the cyan symbol, nothing red | Yes; nothing red |
 | Counts as cleared on arrival, no arena trigger | Yes, no code change needed |
 | Two exits; only the boss exit opens before the boss | Two portals; the room flow code rolls only a boss option there. Not tested in a run yet |
 | Exits on different sides, passages bend to the same direction | Far and left, both leave facing +X |
@@ -91,4 +91,3 @@ No spawn points, arena trigger or nav mesh bounds: nothing fights or walks here.
 - Buying, rerolling and both exits are untested in this map.
 - No calm music, and the shop potion does not exist yet.
 - Ground, dirt path and camp are plain blockout (art pass).
-- The merchant symbol is a plain cube until the floating symbols are built.

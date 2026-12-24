@@ -43,7 +43,7 @@ Ramps are 21 to 24 degrees. The exits are on different sides and about 7 m apart
 | Doorways | 6 x 5 m: entrance at x -44, Exit A at x 36, Exit B at y -25.6 |
 | Rock faces | On the basin, ledge, ramps and surface passage. Folder Blockout/RockFaces |
 | Forest | 62 trees and 8 cliffs on the left side and behind the entrance. Folders Blockout/Trees and Blockout/Cliffs |
-| Exit symbols | Cyan cubes, a stand-in for the floating symbols |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Invisible walls | 53 BlockingVolumes, 13 m tall. Block Pawn only. Folder Gameplay/InvisibleWalls |
 | Materials | `/Game/Blockout/Materials/`: new _Stone and _Dark, plus existing ones |
 

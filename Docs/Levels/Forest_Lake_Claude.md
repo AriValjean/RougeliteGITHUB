@@ -56,7 +56,7 @@ Imported meshes in `/Game/Blockout/Lake/` (source files in `SourceArt/Meshes/Lak
 | Forest | 292 trees in four shapes, plus SM_Lake_Bushes. No collision (all outside the walls). Folder Blockout/Trees |
 | Backdrop | SM_Lake_Mountains (reaches 740 m out, peak 263 m high) and SM_Lake_FarPines (6,500 simple pines in one mesh). No collision, no shadows |
 | Doorways | SM_Lake_Logs: pine log gates, 6 x 5 m, at the entrance and both exits, plus dead trees on the bluff |
-| Exit symbols | Cyan cubes, a stand-in for the floating symbols. Folder Blockout/ExitSymbols |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Invisible walls | 86 BlockingVolumes, 20 m tall, traced around the playable area. Block Pawn only. Folder Gameplay/InvisibleWalls |
 | Materials | `/Game/Blockout/Materials/`: M_Blockout_VertexColor, plus new M_Blockout_LakeGround and M_Blockout_LakeWater |
 

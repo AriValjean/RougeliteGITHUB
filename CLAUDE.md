@@ -69,7 +69,7 @@ record, so any session must be able to pick up from them.
 - `Story/`: NPC dialogue, lore items and run history (see "Dialogue and lore").
 - `Guidance/`: compass, exit symbols, hit arrow (see `Docs/Guidance.md`).
 - `Tests/`: `Pathfinder.*` = rule tests, run in the editor. `PathfinderStory.*`, `PathfinderRewards.*`,
-  `PathfinderRooms.*` and `PathfinderRun.*` play the real game, game mode only (they write to the save file: back it up).
+  `PathfinderRooms.*`, `PathfinderRun.*` and `PathfinderGuidance.*` play the real game, game mode only (they write to the save file: back it up).
 - `Enemies/`, `Stats/`, `Accessory/`, `Loot/`, `Inventory/`, `Crafting/`,
   `Currency/`, `Meta/` (save, Memoria meta-progression), `Difficulty/`, `Shop/`, `UI/` (CommonUI layers),
   `Core/` (run subsystem, game mode, debug console commands), `Balance/`.
@@ -121,7 +121,7 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
   and `LowHealthAccessoriesShown` (1 health deal): 1 = random accessory, 3 = the player chooses. Which one is to be playtested.
 - Miser's Tooth (`Acc_Relic_MisersTooth`): secret-only accessory, damage from unspent gold.
 - Room cleared sound: Project Settings → Game → Room Flow → Sounds (no sound chosen yet).
-- `BP_BasicChest` is the old chest, only in old Forest maps. Not built: real chest models, secrets, compass.
+- `BP_BasicChest` is the old chest, only in old Forest maps. Not built: real chest models, secrets.
 
 ## Run-end screen (built 2026-12-23)
 
@@ -145,7 +145,7 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
   (Line Class stayed None there and no lines showed, although everything compiled).
 - Tested in Play In Editor through console commands. Not tested: lines for materials and Memoria.
 
-## Compass, exit symbols, hit arrow (IN PROGRESS, started 2026-12-23)
+## Compass, exit symbols, hit arrow (built 2026-12-23)
 
 Status, rules and what is left: `Docs/Guidance.md`. Numbers: `DT_GuidanceCPP`; pictures and colors: Project Settings → Game → Guidance.
 User rules: secrets never show on the compass; ONE red arrow, only after a hit from off screen, pointing to where it came from.

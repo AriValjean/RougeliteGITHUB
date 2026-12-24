@@ -65,7 +65,7 @@ except the crystals (Goods sits 3 cm higher, so the blanket clears the paving).
 | Part | Details |
 | --- | --- |
 | Doorways | 6 x 5 m: entrance at x -25, Exit A at (14.1, -7), Exit B at (7, 14.1) |
-| Symbols | Cyan cubes above both exits and above the shopkeeper, stand-ins for the floating symbols |
+| Symbols | BP_ExitSymbol over both exits (`ExitSymbol_A`, `ExitSymbol_B`) and a half-size one over the shopkeeper (`MerchantSymbol`, Fixed Symbol Shop, always on). Folder Gameplay/ExitSymbols |
 | Lights | 22 point lights in Lighting/Cave: the hearth is the strongest, then candles, crystals and passages. No sun or sky. A dim SkyLight (gray cubemap, intensity 0.12) fills the dark parts |
 | Exposure | `PP_CaveShop` (Post Process Volume, unbound) fixes the exposure at -2.5 EV100, so the room stays dim instead of the camera brightening it. The other cave rooms don't have this |
 | Invisible walls | 54 BlockingVolumes. Block Pawn only. `IW_001_HomeDoor` closes her doorway |

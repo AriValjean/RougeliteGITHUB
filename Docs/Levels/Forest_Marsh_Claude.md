@@ -95,7 +95,7 @@ plants), gold (rewards), cyan (exits) or glowing white (health shards). Lily flo
 | Room director | (-41, -4) |
 | Arena trigger | BP_ArenaTrigger at (-22, 0), 6 m deep, 90 m wide: the waves start when the player walks through it |
 | Spawn points (12) | Both knoll tops, (-23, -15), (-10, -26), (5, -22), (26, -18), (27, 3), (21, 23), (2, 25), in the mere (6, 8), (-11, 13), (13, -8) |
-| Exit symbols | Cyan cubes 7 m above each doorway |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A` to `ExitSymbol_C`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Nav mesh bounds | Center (6.7, 0, 3.5) m, size 107 x 96 x 17 m. The nav mesh must be rebuilt in the editor (Build → Build Paths) |
 | Lighting | Unchanged from Forest_Elite_Claude (sun, sky, fog, cloud in the Lighting folder) |
 

@@ -164,6 +164,25 @@ int32 ARoomDirector::GetAliveEnemyCount() const
 	return Alive;
 }
 
+TArray<AActor*> ARoomDirector::GetAliveEnemies() const
+{
+	TArray<AActor*> Alive;
+	for (const TWeakObjectPtr<UHealthComponent>& Health : Enemies)
+	{
+		if (Health.IsValid() && !Health->IsDead() && Health->GetOwner())
+		{
+			Alive.Add(Health->GetOwner());
+		}
+	}
+	return Alive;
+}
+
+bool ARoomDirector::IsFightActive() const
+{
+	const bool bWavesRunning = WaveDirector && WaveDirector->IsEncounterActive() && !WaveDirector->IsWaitingForArena();
+	return !bRoomCleared && (bWavesRunning || GetAliveEnemyCount() > 0);
+}
+
 void ARoomDirector::CheckCleared()
 {
 	if (!bGathered || bRoomCleared || bClearPending)

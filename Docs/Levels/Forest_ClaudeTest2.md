@@ -62,7 +62,7 @@ Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`
 | Forest | 223 trees (SM_Lake_Tree_A, _B, _Pine, _Slim) between the rim and the cliffs; 7 near the terrace corners were removed for the entrance view. SM_Falls_Bushes (no collision) along the wall. Folder Blockout/Trees |
 | Cliffs | SM_Falls_Cliffs: soft strata 14 to 26 m above the floor, open behind the stump and where the stream leaves. No collision. Folder Blockout/Cliffs |
 | Backdrop | SM_Falls_Backdrop (forested hills 140 to 430 m out, 14 snowy mountains 560 to 720 m out) and SM_Falls_FarPines. No collision, no shadows. Folder Blockout/Backdrop |
-| Exit symbols | Cyan cubes (MI_Blockout_Interact) 7 m over each exit doorway, stand-ins for the floating symbols. Folder Blockout/ExitSymbols |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Invisible walls | SM_Falls_Walls: one strip along the edge of the playable area (59 corners), 24 m tall. Hidden (Visible off, Hidden in Game). Collision Custom: blocks Pawn only, ignores Camera, Visibility, EnemyAttack and the rest. Folder Gameplay/InvisibleWalls |
 
 ## Gameplay actors

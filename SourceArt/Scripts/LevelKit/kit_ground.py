@@ -430,8 +430,10 @@ def write_manifest(cfg, G, walls):
         director=dict(p=list(dr), z=G.h1(*dr)),
         portals=[dict(actor=v["actor"], label=v["label"], p=list(cfg.LANES[k][-1]), z=G.h1(*cfg.LANES[k][-1]),
                       yaw=v.get("yaw", 90.0)) for k, v in cfg.PORTALS.items()],
-        exit_symbols=[dict(name="ExitSymbol_" + k, p=list(d["p"]), z=G.h1(*d["p"]) + 7.0)
-                      for k, d in cfg.DOORS.items() if k != "entrance"],
+        # index = the portal's Portal Index (order of LANES); yaw points out of the arena (first piece of the lane)
+        exit_symbols=[dict(name="ExitSymbol_" + k, p=list(cfg.DOORS[k]["p"]), z=G.h1(*cfg.DOORS[k]["p"]) + 7.0, index=i,
+                           yaw=math.degrees(math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0])))
+                      for i, (k, l) in enumerate(cfg.LANES.items()) if k in cfg.DOORS],
         nav=nav_box(G, walls),
         sightlines={k: list(v) for k, v in opt(cfg, "SIGHTLINES", {}).items()},
     )

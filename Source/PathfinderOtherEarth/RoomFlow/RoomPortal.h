@@ -3,6 +3,7 @@
 // Hidden and non-interactable until the room is cleared. Then it takes its option from the
 // Room Flow Subsystem (Options[Portal Index]) and shows itself. If there is no option for its
 // index, it stays hidden.
+// A portal without an Exit Symbol (same Portal Index) in its room puts one above itself.
 //
 // The Blueprint child (BP_BasePortal) implements InteractableInterface and handles visuals,
 // sound and Save Run State, then calls Use Portal to travel.
@@ -39,6 +40,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Portal")
 	FText GetPromptText() const;
 
+	/** The same text for any option. Exit symbols use it too. */
+	static FText GetOptionName(const FPortalOption& Option);
+
+	int32 GetPortalIndex() const { return PortalIndex; }
+	bool StartsRun() const { return bStartsRun; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -61,6 +68,7 @@ private:
 	void HandlePortalsReady(const TArray<FPortalOption>& Options);
 
 	void SetPortalVisible(bool bVisible);
+	void AddSymbolIfMissing();
 	URoomFlowSubsystem* GetRoomFlow() const;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Portal")

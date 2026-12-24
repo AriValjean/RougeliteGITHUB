@@ -10,7 +10,7 @@
 #   walls    invisible wall strip: blocks Pawn only, hidden
 #   trees    remove and re-place the forest trees from Rooms/<Map>/trees.json
 #   actors   spawn points, player start, room director, portals (position, label), nav mesh bounds
-#   symbols  cyan exit symbol cubes over each exit doorway
+#   symbols  BP_ExitSymbol over each exit doorway (look at them afterwards: a tree or branch may be in the way)
 #   sight    traces from the player start eye to the room's SIGHTLINES targets (walls turned off meanwhile)
 #   save     save every dirty asset and the level
 import json, math
@@ -171,15 +171,19 @@ def run():
         for s in man['exit_symbols']:
             for a in actors_labeled(s['name']):
                 rv(S + 'remove_from_scene', {'actor': a})
-            a = rv(S + 'add_to_scene_from_asset', {'asset_path': '/Engine/BasicShapes/Cube', 'name': s['name'],
-                                                   'xform': xf(s['p'][0], s['p'][1], s['z'], 45, (0.8, 0.8, 0.8))})
-            rv(S + 'set_actor_folder', {'actor': a, 'folder_path': 'Blockout/ExitSymbols'})
-            c = comp(a)
-            bi = body(c)
-            bi['collisionProfileName'] = 'NoCollision'; bi['collisionEnabled'] = 'NoCollision'
-            rv(O + 'set_properties', {'instance': c, 'values': json.dumps({
-                'OverrideMaterials': [{'refPath': '/Game/Blockout/Materials/MI_Blockout_Interact.MI_Blockout_Interact'}],
-                'BodyInstance': bi, 'CastShadow': False})})
+            # 1.5 m inside the doorway and clear of the top of the gate
+            x, y, z = s['p'][0], s['p'][1], s['z']
+            d = ex(S + 'trace_world', {'start': xf(x, y, z + 3)['location'], 'end': xf(x, y, z - 7)['location']})
+            d = d.get('returnValue') if isinstance(d, dict) else d
+            if d is not None:
+                z = max(z, z + 3 - d / 100.0 + 1.9)
+            f = math.radians(s['yaw'])
+            a = rv(S + 'add_to_scene_from_asset', {
+                'asset_path': '/Game/Systems/RoomFlowSystem/BP_ExitSymbol', 'name': s['name'],
+                'xform': xf(x - math.cos(f) * 1.5, y - math.sin(f) * 1.5, z, s['yaw'], (1, 1, 1))})
+            rv(O + 'set_properties', {'instance': a, 'values': json.dumps({'PortalIndex': s['index']})})
+            rv(S + 'set_actor_folder', {'actor': a, 'folder_path': 'Gameplay/ExitSymbols'})
+            rv(T + 'set_label', {'actor': a, 'label': s['name']})
         out['symbols'] = len(man['exit_symbols'])
 
     if 'sight' in STEPS and man['sightlines']:

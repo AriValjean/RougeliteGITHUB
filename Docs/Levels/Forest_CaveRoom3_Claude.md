@@ -60,6 +60,7 @@ Models are in `/Game/Blockout/CaveRoom3`. Source files: `SourceArt/Meshes/CaveRo
 | Part | Details |
 | --- | --- |
 | Doorways | 6 x 5 m: entrance at x -44, Exit A at (10, -24.6), Exit B at (2, 24.6) |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Lamps | 8 braziers, 10 pillar torches |
 | Lights | All light comes from fire: 17 point lights and one spot light under the fire ring, in Lighting/Cave. No sun, sky atmosphere or clouds in this map. A dim blue SkyLight (gray cubemap, intensity 0.12) fills the dark parts |
 | Invisible walls | 72 BlockingVolumes. Block Pawn only. They keep the player out of the wall niches |

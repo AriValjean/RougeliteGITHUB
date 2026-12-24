@@ -59,6 +59,7 @@ The rock is too curved for simple shapes, so it is imported as models in `/Game/
 | Part | Details |
 | --- | --- |
 | Doorways | 6 x 5 m: entrance at x -44, Exit A at (0, 30.6), Exit B at (29.6, -10) |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A`, `ExitSymbol_B`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Lamps | 9 braziers and lamps in some carved homes. Folder Blockout/Lamps. 21 point lights in Lighting/Cave |
 | Surface trees | 14 around the roof opening, seen from below. No collision |
 | Invisible walls | 72 BlockingVolumes. Block Pawn only. They keep the player out of the carved homes |

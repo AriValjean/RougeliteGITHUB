@@ -49,7 +49,7 @@ Imported meshes in `/Game/Blockout/Mill/` (source files in `SourceArt/Meshes/Mil
 | Forest | 331 trees in four shapes, plus SM_Mill_Bushes. No collision (all outside the walls). Folder Blockout/Trees |
 | Backdrop | SM_Mill_Hills, three rings of hills. No collision |
 | Doorways | 6 x 5 m: entrance at x -44, Exit B at y -30, Exit C at y 28.4. Exit A is the mill arch, 6 m wide and about 5.5 m tall |
-| Exit symbols | Cyan cubes, a stand-in for the floating symbols. Folder Blockout/ExitSymbols |
+| Exit symbols | BP_ExitSymbol (`ExitSymbol_A` to `ExitSymbol_C`) over each exit doorway, dark until the room is cleared. Folder Gameplay/ExitSymbols. See `Docs/Guidance.md` |
 | Invisible walls | 68 BlockingVolumes, 16 m tall, traced around the playable area. Block Pawn only. Folder Gameplay/InvisibleWalls |
 | Materials | `/Game/Blockout/Materials/`: M_Blockout_VertexColor, plus new M_Blockout_MillGround and M_Blockout_ShallowWater |
 

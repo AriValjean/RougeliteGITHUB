@@ -1,0 +1,2 @@
+---,StartDelay,CloseRange,FarRange,FarTime,ChaseTime,PausePhase1,PausePhase2,PressureRange,PressureTimePhase1,PressureTimePhase2,PressureIdleRate,PressureDrainRate,Phase2Health,PhaseChangeTime,PhaseChangePush,PhaseChangeRange
+Boss_Gororan,1.5,600,1200,2,4,1.2,0.8,500,3.5,3,0.4,0.5,0.5,3,800,1000

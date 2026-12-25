@@ -108,7 +108,7 @@ Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`
 - Nav mesh not built yet: run Build > Build Paths, then press P and check green on both outcrops, the stream, the pool,
   the pocket, the bridge and both passages.
 - Not played yet with any class: camera near the cliffs, the stump roots and the bridge parapets.
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- DT_RoomsCPP refers to this map (seen in the table file, 2026-12-24). Its row settings were not checked.
 - From the player start one big tree trunk hides the top of outcrop B for a moment; the waterfall is seen from the
   terrace front, not from the start.
 - Chests, health shards and secret spots are later build steps; the side pocket is empty.

@@ -21,6 +21,7 @@ class UWaveDirectorComponent;
 class URoomRewardsComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRoomClearedSignature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnArenaEnteredSignature);
 
 UCLASS(Blueprintable)
 class PATHFINDEROTHEREARTH_API ARoomDirector : public AActor
@@ -61,6 +62,10 @@ public:
 
 	/** Called by the Wave Director once its last wave has fully spawned, so the room can clear when they die. */
 	void NotifyWavesFinished();
+
+	/** Fired once, when the player walks into the arena (needs an Arena Trigger). Bosses and Boss Gates listen to this. */
+	UPROPERTY(BlueprintAssignable, Category = "Room|Events")
+	FOnArenaEnteredSignature OnArenaEntered;
 
 	/** Fired once, when the last enemy dies (after Clear Delay). Portals and rewards listen to this. */
 	UPROPERTY(BlueprintAssignable, Category = "Room|Events")

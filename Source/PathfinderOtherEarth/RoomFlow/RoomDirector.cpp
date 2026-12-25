@@ -144,6 +144,7 @@ void ARoomDirector::NotifyArenaEntered()
 	{
 		WaveDirector->NotifyArenaEntered();
 	}
+	OnArenaEntered.Broadcast();
 }
 
 void ARoomDirector::NotifyWavesFinished()

@@ -293,6 +293,8 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	// otherwise when the Blueprint calls Set Weapon Meshes.
 	RangedRowMesh = InRangedSlot.WeaponMesh.LoadSynchronous();
 	MeleeRowMesh = InMeleeSlot.WeaponMesh.LoadSynchronous();
+	RangedOffHandRowMesh = InRangedSlot.OffHandMesh.LoadSynchronous();
+	MeleeOffHandRowMesh = InMeleeSlot.OffHandMesh.LoadSynchronous();
 	ApplyRowMeshes();
 
 	LoadedSlotAssets.Reset();
@@ -508,7 +510,7 @@ void AWeaponBase::SetOffHandMeshes(USceneComponent* InRangedOffHandMesh, USceneC
 {
 	RangedOffHandMesh = InRangedOffHandMesh;
 	MeleeOffHandMesh = InMeleeOffHandMesh;
-	ApplyRowMeshes(); // same row mesh in both hands
+	ApplyRowMeshes(); // the slot's Off Hand Mesh, or the same row mesh in both hands
 	Holster();
 }
 
@@ -543,9 +545,19 @@ void AWeaponBase::ApplyRowMeshes()
 	}
 	ApplyOne(RangedMesh, RangedRowMesh, TEXT("ranged"));
 	ApplyOne(MeleeMesh, MeleeRowMesh, TEXT("melee"));
-	// Dual wield: the slot's row mesh goes in the off hand too.
-	ApplyOne(RangedOffHandMesh, RangedRowMesh, TEXT("ranged off-hand"));
-	ApplyOne(MeleeOffHandMesh, MeleeRowMesh, TEXT("melee off-hand"));
+	// Off hand: the slot's own Off Hand Mesh (shield), else the same mesh as the main hand (dual wield).
+	ApplyOne(RangedOffHandMesh, RangedOffHandRowMesh ? RangedOffHandRowMesh.Get() : RangedRowMesh.Get(), TEXT("ranged off-hand"));
+	ApplyOne(MeleeOffHandMesh, MeleeOffHandRowMesh ? MeleeOffHandRowMesh.Get() : MeleeRowMesh.Get(), TEXT("melee off-hand"));
+
+	// No Off Hand Draw Socket in the row = nothing in the off hand (two-handed weapon): hide it instead of leaving it at the feet.
+	if (RangedOffHandMesh)
+	{
+		RangedOffHandMesh->SetVisibility(!RangedOffHandDrawSocket.IsNone(), /*bPropagateToChildren*/ true);
+	}
+	if (MeleeOffHandMesh)
+	{
+		MeleeOffHandMesh->SetVisibility(!MeleeOffHandDrawSocket.IsNone(), /*bPropagateToChildren*/ true);
+	}
 }
 
 void AWeaponBase::Draw_Implementation()

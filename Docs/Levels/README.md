@@ -13,13 +13,13 @@ yaw 0: use yaw 90 when the player walks toward +X, and yaw 0 when they walk towa
 
 | Map | Path | Status | Arena |
 | --- | --- | --- | --- |
-| [Forest_Room1](Forest_Room1.md) | `/Game/Levels/Stages/Forest_1/Forest_Room1` | Original room, World Partition on, not yet rebuilt | Landscape 126 m |
+| [Forest_Room1](Forest_Room1.md) | `/Game/Levels/Stages/Forest_1/Forest_Room1` | Map deleted on 2026-12-21 (commit `6e7bc474`), description kept for reference | Landscape 126 m |
 | [Forest_RoomClaudeTest](Forest_RoomClaudeTest.md) | `/Game/Levels/Stages/Forest_1/Forest_RoomClaudeTest` | Test 1: 40 m blockout. Playtested: too small, too enclosed | 40 m, flat |
 | [Forest_ClaudeTest1](Forest_ClaudeTest1.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest1` | Test 2: 50 m size test with a sloped bank | 50 m, flat |
 | [Forest_ClaudeTest2](Forest_ClaudeTest2.md) | `/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2` | Combat room "The Stump Falls" (rebuilt 2026-12-21 with custom meshes): clearing split by a stream, waterfall into a pool, arched bridge to a side pocket, giant stump. Exits far side and left side. Nav not built yet | 62 m, rolling, three levels |
-| [Forest_Boss_Claude](Forest_Boss_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Boss_Claude` | Boss arena blockout for Gororan (not designed yet); BP_Boss_Test stands in. Nav not built | 70 m, mainly flat |
+| [Forest_Boss_Claude](Forest_Boss_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Boss_Claude` | Boss arena blockout with Gororan's fight (built 2026-12-25, placeholder body). First playtested 2026-12-25. Nav built | 70 m, mainly flat |
 | [Forest_BeachClaude](Forest_BeachClaude.md) | `/Game/Levels/Stages/Forest_1/Forest_BeachClaude` | Combat room "The Wreck Cove" (rebuilt 2026-12-21 with custom meshes): forest turning into a beach, a shipwreck in the surf between two headlands. Exits far side and left side. Playtested and fixed by the user | 62 m, rolling, three levels |
-| [Forest_Shop_Claude](Forest_Shop_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Shop_Claude` | Shop room blockout with the merchant's camp. Replaces Forest_Shop once approved | 28 m, flat, no enemies |
+| [Forest_Shop_Claude](Forest_Shop_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Shop_Claude` | Shop room blockout with the merchant's camp. The old Forest_Shop was deleted on 2026-12-21 | 28 m, flat, no enemies |
 | [Forest_CaveEntrance_Claude](Forest_CaveEntrance_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveEntrance_Claude` | Rebuilt 2026-12-24 with the LevelKit: carved cliff landmark, two forest exits and the cave mouth (open or blocked by a rockfall). Tested in Play In Editor, not by hand | 62 x 50 m, ledge, three levels |
 | [Forest_CaveRoom1_Claude](Forest_CaveRoom1_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom1_Claude` | Cave combat room blockout, the Sunken Village: imported cave rock, roof opening with a fig tree. Nav not checked | 60 m, round, three levels |
 | [Forest_CaveRoom2_Claude](Forest_CaveRoom2_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_CaveRoom2_Claude` | Cave combat room blockout, the Mirror Cavern: imported cave rock, huge side opening, stream, pool and flooded low area. Nav not checked | 60 m, round, three levels |
@@ -32,5 +32,5 @@ yaw 0: use yaw 90 when the player walks toward +X, and yaw 0 when they walk towa
 | [Forest_Lake_Claude](Forest_Lake_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Lake_Claude` | Combat room blockout (rocks and trees): grassy hillside above a lake with a snowy mountain backdrop, beach path, two forest exits. Nav built, slimes reach every level | 70 m, rolling, three levels |
 | [Forest_Start_Claude](Forest_Start_Claude.md) | `/Game/Levels/Stages/Forest_1/Forest_Start_Claude` | Start room blockout, the Fallen Warden: stone ring on a knoll at dawn, fallen stone giant and his planted sword, one carved gate. No enemies | Glade 44 x 30 m, knoll +2.4 m |
 
-None of the test maps (including Forest_ClaudeTest2, Forest_Boss_Claude, Forest_BeachClaude, Forest_Shop_Claude, Forest_CaveEntrance_Claude, Forest_CaveRoom1_Claude, Forest_CaveRoom2_Claude, Forest_CaveRoom3_Claude, Forest_CaveShop_Claude, Forest_CaveElite_Claude, Forest_Elite_Claude, Forest_Marsh_Claude, Forest_Mill_Claude, Forest_Lake_Claude and Forest_Start_Claude) has a row in DT_RoomsCPP, so pressing Play spawns no waves (the room director uses placed
-enemies only).
+DT_RoomsCPP refers to every map in this table except Forest_Room1 (table file, 2026-12-24). Which rows can be picked depends on their
+settings, see `Docs/RoomPaths.md`. `Forest_Grove_Claude` is also in the table, with Weight 0, and has no description here yet.

@@ -103,9 +103,8 @@ No three-height-level rule applies: that rule is for combat arenas.
 
 ## Open points
 
-- No DT_RoomsCPP row points here, so a run keeps using whatever map the Forest start row names (presumably the
-  existing `Forest_Start`; not checked). To use this one, point that row at this map (or swap names), then test that
-  the camp portal lands on the dais.
+- DT_RoomsCPP refers to this map (seen in the table file, 2026-12-24); the old `Forest_Start` was deleted on
+  2026-12-21 (commit `6e7bc474`). Still to test: that the camp portal lands on the dais.
 - Not played yet: walk from the dais to the portal and check that the portal opens on arrival.
 - The Warden and the sword are blockout meshes; the art pass replaces them with sculpted assets.
 - Lighting is only adjusted (sun angle and color); exposure and post-processing still need a pass.

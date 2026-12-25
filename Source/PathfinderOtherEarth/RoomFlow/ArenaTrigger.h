@@ -6,7 +6,8 @@
 // that jumps clean over the box starts the fight.
 //
 // Rooms with at least one Arena Trigger hold their waves until the player touches one.
-// Rooms without any start their waves when the room loads, as before. Don't place one in Shop, Start or Boss rooms.
+// Rooms without any start their waves when the room loads, as before. Don't place one in Shop or Start rooms.
+// In a boss room it wakes the boss (Boss Fight component) and closes the Boss Gate.
 
 #pragma once
 

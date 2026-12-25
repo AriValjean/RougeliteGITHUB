@@ -4,7 +4,7 @@
 **Status:** blockout, built on 2026-12-21 with the shared LevelKit. No preview artifact (user's choice). Made as a copy of
 Forest_ClaudeTest2 (no World Partition) with all of its room content removed.
 **Type:** elite room of the surface Forest, "The Spore Hollow". Replaces `Forest_EliteRoom1` (the original World Partition
-map, encounter "Cthulu"). The DT_RoomsCPP row `Forest_Elite1` still points at the old map until the user approves this one.
+map, encounter "Cthulu"). DT_RoomsCPP lists this map since 2026-12-24 (commit `00bc8282`); it still refers to the old map too.
 **Theme:** a mushroom forest (user's request): large mushroom colonies on the ground and on the trees.
 **Landmark and view feature:** the Mother Cap, a giant mushroom about 30 m tall with a 15 m cap, just beyond the far-left
 wall at (45, -25). The backdrop cliffs leave a gap so it is visible from the whole arena.
@@ -123,7 +123,7 @@ the symbol point hits the root arch 1 m short of it.
 
 ## Open points
 
-- The user must approve the room; then point DT_RoomsCPP row `Forest_Elite1` at this map. The old map stays until the user deletes it.
+- The user must approve the room (it is already listed in DT_RoomsCPP). The old map stays until the user deletes it.
 - Rebuild and check the nav mesh (P in the viewport), then playtest with all four classes.
 - The mushrooms don't glow yet: glowing caps (soft violet) are for the art pass, not white or cyan.
 - The Mother Cap's skirt is a thin ring for now.

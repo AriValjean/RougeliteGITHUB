@@ -222,9 +222,16 @@ struct FAttackSlot
 	FName HolsterSocket;
 
 	/**
-	 * Dual wield (dual daggers, dual pistols): hand socket for this slot's OFF-HAND mesh (the weapon Blueprint
-	 * passes it to Set Off Hand Meshes). None = this slot has no off-hand weapon.
-	 * The slot's Weapon Mesh (if set) goes on both hands.
+	 * What the off hand holds when it isn't a copy of the main weapon (a shield next to a hammer).
+	 * None = the off hand shows the slot's Weapon Mesh too (dual daggers, dual pistols).
+	 * Needs an Off Hand Draw Socket, and an off-hand mesh component in the weapon Blueprint (Set Off Hand Meshes).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Off Hand Mesh"))
+	TSoftObjectPtr<UStaticMesh> OffHandMesh;
+
+	/**
+	 * Off hand (dual daggers, dual pistols, shield): hand socket for this slot's OFF-HAND mesh (the weapon Blueprint
+	 * passes it to Set Off Hand Meshes). None = this slot has nothing in the off hand, and its mesh is hidden.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Off Hand Draw Socket"))
 	FName OffHandDrawSocket;

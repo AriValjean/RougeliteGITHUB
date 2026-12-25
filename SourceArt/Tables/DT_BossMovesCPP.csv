@@ -1,0 +1,9 @@
+---,Shape,Aim,Movement,Warning,Reach,Width,ArcAngle,GrowTime,DamageMultiplier,PushDistance,Count,Interval,bLinkMarks,bShowMark,StepDistance,AfterHit,Montage
+Gororan_CrescentSweep,Arc,Boss,Step,0.7,500,300,180,1,1.0,0,1,0.5,False,False,350,0.1,/Game/Montages/Melee_Montages/Enemies/Boss_Enemies/AM_Eldertree_Swipe.AM_Eldertree_Swipe
+Gororan_CrescentSweepNext,Arc,Boss,Step,0.5,500,300,180,1,1.0,0,1,0.5,False,False,250,0.1,/Game/Montages/Melee_Montages/Enemies/Boss_Enemies/AM_Eldertree_Swipe.AM_Eldertree_Swipe
+Gororan_StarfallSlam,Line,Boss,None,0.8,1000,300,180,1,1.67,0,1,0.5,False,True,0,0.1,/Game/Montages/Melee_Montages/Enemies/Boss_Enemies/AM_ElderTree_Slam.AM_ElderTree_Slam
+Gororan_Halo,Ring,Boss,None,0.5,1200,120,180,1.0,0.8,500,1,0.5,False,True,0,0.1,None
+Gororan_StarPulse,Circle,Boss,None,0.9,600,300,180,1,1.0,800,1,0.5,False,True,0,0.4,None
+Gororan_CometLeap,Circle,Player,Leap,1.2,400,300,180,1,1.33,0,1,0.5,False,True,0,0.3,None
+Gororan_FallingStars,Circle,Player,None,1.0,250,300,180,1,0.8,0,3,0.6,False,True,0,0.1,None
+Gororan_Constellation,Circle,Player,None,0.8,200,300,180,1,0.8,0,6,0.35,True,True,0,0.1,None

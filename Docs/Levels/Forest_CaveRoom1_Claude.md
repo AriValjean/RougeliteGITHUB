@@ -93,7 +93,7 @@ The rock is too curved for simple shapes, so it is imported as models in `/Game/
 - The light only looks right with shadows on. At Low shadow quality (sg.ShadowQuality 0, how the editor was set on
   2026-12-19) the sun shines straight through the roof, so there is no sunlit patch and the cave looks evenly bright.
   Final brightness still has to be judged with shadows on, and players on Low settings would see the same problem.
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- In DT_RoomsCPP since 2026-12-24 (Area Cave): runs reach it only through the open cave mouth. See `Docs/RoomPaths.md`.
 - Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
 - Cave rewards, difficulty and healing are still open in the design doc.
 - Plain blockout ground and colors (art pass).

@@ -4,12 +4,13 @@
 **Status:** first boss arena blockout. Built on 2026-12-18 from the Basic template, no World Partition. Empty map
 committed in `abb6ec37`, Landscape in `20881e99`.
 **Type:** soulslike boss arena: one large, mainly flat circle with a soft raised edge and cliffs all around.
-**Boss:** Gororan, which is not designed yet (size, attacks and movement unknown). BP_Boss_Test stands in at the boss
-start, so the room can be played now.
+**Boss:** Gororan (`BP_Boss_Gororan`, about 5.4 m tall, placeholder body), placed 2026-12-25. Moves and numbers:
+https://claude.ai/artifact/PvL57Az3B7qmr6hE59vx8s
 **Landmark:** a giant broken tree trunk behind the exit, its roots framing the stage portal.
-**Replaces:** nothing yet. Forest_BOSS (the map in DT_RoomsCPP row `Forest_Boss`) is untouched and still has World
-Partition on. The row has not been pointed at this map.
-**Playtest result:** not played yet.
+**Replaces:** the old Forest_BOSS (World Partition on), deleted on 2026-12-21 (commit `6e7bc474`).
+DT_RoomsCPP refers to this map.
+**Playtest result:** the automatic fight test passes, and the user played it on 2026-12-25. Halo, the pushes and the sword timing were fixed after
+that (see the doc's tuning log). Second playtest the same day as Rogue: feels good, and leaving the arena works.
 
 ## Ground (Landscape)
 
@@ -51,11 +52,13 @@ Partition on. The row has not been pointed at this map.
 | Actor | Details |
 | --- | --- |
 | Player start | (-44, 0) on the terrace, facing +X |
-| Boss stand-in | BP_Boss_Test at (20, 0), facing the entrance. Replace with Gororan when it exists |
+| Boss | BP_Boss_Gororan at (20, 0), scale 3, facing the entrance. Waits, and can't be hurt, until the arena trigger. The placed copy's Max Walk Speed is 450 |
+| Arena trigger | BP_ArenaTrigger at (-28, 0), just past the ramp foot, Y scale 2.9. Starts the fight |
+| Boss gate | BP_BossGate at (-36, 0) on the ramp. Wall of starlight: closes when the fight starts, opens when the room is cleared |
 | Spawn points (6) | For adds the boss may summon: 31 m from the center at 20, 90, 160, 200, 270 and 340 degrees, facing the center |
 | Room director | (-44, -5) on the terrace |
 | Stage portal | BP_BasePortal at (44, 0), on the ground, yaw 90, Portal Index 0, in the exit alcove (height and rotation fixed 2026-12-18) |
-| Nav mesh bounds | x -49..48 m, y -40..40 m, z -5..12 m. Nav is not built yet |
+| Nav mesh bounds | x -49..48 m, y -40..40 m, z -5..12 m. Nav built 2026-12-25 (rebuild with Build > Build Paths after moving anything solid) |
 | Lighting | Template sky, sun, fog, clouds and sky sphere grouped in the Lighting folder |
 
 ## Comparison with the rules (Docs/LevelDesignDecisions.md)
@@ -88,21 +91,18 @@ Partition on. The row has not been pointed at this map.
 
 ## Open points
 
-Unfinished as of 2026-12-18 (nav mesh and per-level work put on hold by choice):
+Unfinished as of 2026-12-25:
 
-- Nav mesh not built (Build > Build Paths), so the boss stand-in can't path yet.
-- No DT_RoomsCPP row points here; Forest_Boss still points at Forest_BOSS (World Partition on). Decide whether this
-  map replaces it, then point the row here.
-- **Fog gate: not decided.** Today it is only shapes (posts, lintel, closed panel). Proposed purpose: a warning
+- DT_RoomsCPP refers to this map (seen in the table file, 2026-12-24). Its row settings were not checked.
+- **Fog gate: lock-in decided on 2026-12-24.** The player is locked in once the fight starts, by a wall of starlight. Older notes: Today it is only shapes (posts, lintel, closed panel). Proposed purpose: a warning
   before the boss, sealing the player in once they walk down the ramp (no running back into the passage), the trigger
   for the boss intro (same arena trigger as "waves start when the player enters the arena"), and hiding the passage
   while the old room unloads. Still to decide: whether the player is locked in at all, and its Forest look (mist,
   roots growing over the doorway, a stone slab or thorns). If there is no lock-in, rename the BO_Gate shapes to
   Entrance.
-- **Gororan not designed.** When its size, attacks and movement are known, revisit the arena size, the pillars (remove
+- **Gororan: the fight is built (2026-12-25), cinematics are not.** After the first real playtest, revisit the arena size, the pillars (remove
   them for a big charger, keep them for a ranged boss), the soft bank and the add spawn points.
-- BP_Boss_Test is a stand-in at (20, 0); replace it with Gororan.
-- Stage portal and boss-death flow untested in this map (portal opening after the boss dies, moving to the next
-  stage).
+- The boss gate's look was toned down after an editor capture and not looked at again.
+- The test confirms the room clears and the gate opens when Gororan dies. Moving on to the next stage works (user, 2026-12-25).
 - Rock faces are rough boxes; some areas of the terrace blend still show steep Landscape.
-- Not yet played with any class.
+- Played with Ranger and Rogue. Not yet played with Wizard or Warrior.

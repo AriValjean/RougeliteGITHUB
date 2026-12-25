@@ -12,7 +12,8 @@ truth. Don't edit the copy. All nine sections are decided; what follows here is 
 
 - CURRENT SCOPE: only the Forest stage. Other stages wait until Forest feels right; "Jungle" is a placeholder name.
 - Levels are chains of handcrafted rooms, not one large open map. A winning run takes 30 to 45 minutes.
-- Combat room anatomy: a safe entrance overlooking the arena (3 to 5 seconds to look) → one main arena → zero to two
+- Combat room anatomy: a safe entrance (3 to 5 seconds to look) at a height that varies: above, level with or
+  below the arena (decided 2026-12-25, replaces "always overlooking the arena"; the saved copy still has the old text) → one main arena → zero to two
   side pockets (20 seconds or less each) → one to three exits visible from the arena → a short passage to the next room.
 - A normal combat room takes 1.5 to 2 minutes, including looking around and looting.
 - Exits show the next room's type, never its layout.
@@ -105,7 +106,7 @@ Enemy encounters (section 5). All numbers are starting points.
 
 Navigation and readability (section 6), for Forest:
 
-- From the entrance the player sees the whole arena, one large landmark (unique per room), every exit (usually on
+- From the entrance (or the top of the climb, when a room starts below the arena) the player sees the whole arena, one large landmark (unique per room), every exit (usually on
   different sides), and a worn dirt path from the entrance that splits toward each exit.
 - The arena is the brightest area, the surrounding forest is darker, and open exits are the brightest thing near them.
 - Reserved colors, each paired with a shape: red = enemy danger (outline bright with a dark edge, for colorblind
@@ -181,7 +182,7 @@ Decided but NOT BUILT yet (the code still opens a new map at every portal):
 
 Forest build plan (finish each step before the next):
 
-1. Forest_Room1 without World Partition (commit to Git first).
+1. Forest_Room1 without World Partition. (Outdated: that map was deleted on 2026-12-21 (commit `6e7bc474`).)
 2. Blockout: sculpted Landscape ground, then simple shapes for cliffs, raised areas, bridge, entrance, exits,
    landmark and spawn points.
 3. Arena trigger starts the waves. (Built)

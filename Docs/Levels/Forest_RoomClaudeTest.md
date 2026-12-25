@@ -38,4 +38,4 @@ Superseded by the 60 m decision (Forest_ClaudeTest2); kept for reference. Unfini
 - Nav mesh not confirmed (its bounds read zero when checked).
 - Both portals log "InteractionManager on BP_BasePortal: no capsule/primitive root to detect overlaps". This is in
   BP_BasePortal itself, so it likely affects every room that uses it.
-- No DT_RoomsCPP row, so no waves when pressing Play. No chests.
+- DT_RoomsCPP refers to this map (seen in the table file, 2026-12-24). Its row settings were not checked. No chests.

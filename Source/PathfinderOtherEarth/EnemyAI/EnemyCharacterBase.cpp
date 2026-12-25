@@ -2,6 +2,8 @@
 
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "EnemyAI/AnimNotifyState_EnemyHitWindow.h"
+#include "EnemyAI/BossDebugText.h"
+#include "EnemyAI/BossFightComponent.h"
 #include "EnemyAI/EnemyAIController.h"
 #include "EnemyAI/EnemyAttackLimitSubsystem.h"
 #include "EnemyAI/EnemyCombatSettings.h"
@@ -65,6 +67,7 @@ void AEnemyCharacterBase::BeginPlay()
 
 	Health = UHealthComponent::FindHealthComponent(this);
 	Stats = FindComponentByClass<UStatsManagerComponent>();
+	BossFight = FindComponentByClass<UBossFightComponent>();
 
 	if (Health)
 	{
@@ -88,7 +91,7 @@ void AEnemyCharacterBase::BeginPlay()
 	}
 
 	AttackReadyTimes.Init(0.0, Attacks.Num());
-	if (Attacks.Num() == 0)
+	if (Attacks.Num() == 0 && !BossFight)
 	{
 		UE_LOG(LogEnemy, Warning, TEXT("%s has no Attacks set: it will chase but never attack."), *GetName());
 	}
@@ -232,6 +235,10 @@ int32 AEnemyCharacterBase::ChooseAttack(const AActor* Target) const
 	{
 		return INDEX_NONE;
 	}
+	if (BossFight)
+	{
+		return BossFight->WantsToAttack() ? 0 : INDEX_NONE; // the component knows which pattern
+	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
 	const UEnemyAttackLimitSubsystem* Limits = UEnemyAttackLimitSubsystem::Get(this);
@@ -297,6 +304,24 @@ static float FindHitWindowTime(const UAnimMontage* Montage)
 
 bool AEnemyCharacterBase::StartAttack(int32 AttackIndex)
 {
+	if (BossFight)
+	{
+		if (bDead || bIsAttacking)
+		{
+			return false;
+		}
+		// Set first: the pattern may already end while it starts.
+		bIsAttacking = true;
+		CurrentAttackIndex = INDEX_NONE;
+		++AttackSerial;
+		if (!BossFight->StartPattern())
+		{
+			bIsAttacking = false;
+			return false;
+		}
+		return true;
+	}
+
 	if (bDead || bIsAttacking || !Attacks.IsValidIndex(AttackIndex))
 	{
 		return false;
@@ -364,7 +389,15 @@ bool AEnemyCharacterBase::StartAttack(int32 AttackIndex)
 		}
 	}
 
-	OnAttackStarted(Attack.AttackName, Attack.Kind, (bTimed ? Attack.FireDelay : Attack.WindUpTime) / PlayRate);
+	const float WarningTime = (bTimed ? Attack.FireDelay : Attack.WindUpTime) / PlayRate;
+	if (bIgnoresAttackLimits) // elites and bosses
+	{
+		if (UBossDebugTextSubsystem* Text = UBossDebugTextSubsystem::Get(this))
+		{
+			Text->ReportAttack(this, Attack.AttackName, WarningTime);
+		}
+	}
+	OnAttackStarted(Attack.AttackName, Attack.Kind, WarningTime);
 	return true;
 }
 
@@ -509,6 +542,10 @@ void AEnemyCharacterBase::EndAttack(bool bInterrupted)
 	CurrentAttackIndex = INDEX_NONE;
 	CurrentTarget.Reset();
 	HideCharge();
+	if (BossFight && bInterrupted)
+	{
+		BossFight->HandleInterrupted();
+	}
 
 	if (UWorld* World = GetWorld())
 	{
@@ -521,6 +558,19 @@ void AEnemyCharacterBase::EndAttack(bool bInterrupted)
 	}
 
 	OnAttackFinished.Broadcast(AttackName, bInterrupted);
+}
+
+void AEnemyCharacterBase::FinishBossPattern()
+{
+	EndAttack(false);
+}
+
+FDamageInfo AEnemyCharacterBase::MakeHitInfo(float Multiplier) const
+{
+	FDamageInfo Info;
+	Info.Amount = GetAttackDamage() * Multiplier;
+	Info.Instigator = const_cast<AEnemyCharacterBase*>(this);
+	return Info;
 }
 
 FDamageInfo AEnemyCharacterBase::MakeDamageInfo(const FEnemyAttack& Attack) const

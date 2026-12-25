@@ -39,6 +39,8 @@ Then ask "Can I make these changes?"
 - Walkthroughs: short numbered steps, about **two steps at a time**, then wait. Format: bold step title,
   italic location line (e.g. *BP_WeaponBase → Event Graph*), numbered sub-steps, and a `Comment:` line with
   Blueprint comment-box text right after the steps it covers. Light formatting, no big header walls.
+- **Never wait silently (user rule, 2026-12-25):** if you are waiting on the user for more than 5 minutes (an answer, closing Unreal, stopping
+  Play In Editor), send them a message saying exactly what you need. They may not know you are waiting.
 - Use the exact names the UE 5.8 editor shows (menus, panels, dropdowns). Say which panel and where on
   screen. If unsure how 5.8 looks, ask for a screenshot instead of guessing.
 - Don't assume what a Blueprint graph contains: ask for a screenshot before replacing its logic.
@@ -94,7 +96,8 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   DT_EnemyCardsCPP / DT_SquadsCPP), `WavePlanner` (what one wave is made of; plain C++), `ASpawnPoint`.
 - `EnemyAI/`: StateTree + C++ tasks, melee / projectile / ground mark attacks (`AEnemyProjectile`,
   `AEnemyGroundStrike`), `UEnemyShieldComponent` (tank), `UEnemyAttackLimitSubsystem` (turns to attack). Attack limits
-  and champion strength: Project Settings → Game → Enemy Combat.
+  and champion strength: Project Settings → Game → Enemy Combat. Bosses: `UBossFightComponent` (patterns, openings, phases, pressure meter; replaces the
+  Attacks list), `ABossStrike` (ground shapes and hits), `BossPatternPicker` (rules, plain C++); `ABossGate` in `RoomFlow/` locks the player in.
 - `Classes/`: class names on screen (`UPathfinderClassNameLibrary`) and starseed origins (`UOriginSubsystem`).
 - `Story/`: NPC dialogue, lore items and run history (see "Dialogue and lore").
 - `Guidance/`: compass, exit symbols, hit arrow (see `Docs/Guidance.md`).
@@ -131,6 +134,15 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
 - **Run rules (baseline for rooms, encounters, rewards, progression; user rule 2026-12-24):** https://claude.ai/artifact/KUCMgHa3k6V6LPLtEvWCqY.
   Check every new room, enemy, reward or system against it, and update it when a rule changes. Build status: `Docs/RoomPaths.md`.
+- **Bosses and elites (rules, moves, numbers, tuning log):** https://claude.ai/artifact/PvL57Az3B7qmr6hE59vx8s. Read it before boss or elite work and
+  keep it updated. User rules (2026-12-24): fits the starseed theme, aggressive, cinematic, clear predictable patterns, medium margin for error, a damaging push attack
+  against button mashing, ground indicators for ranged or far-reaching attacks. The player is locked in once a boss fight starts. Gororan part 1 (the fight) is built (2026-12-25) and
+  passes its automatic tests (`PathfinderBoss.Fight`); playtested twice on 2026-12-25, with fixes in between (Halo fills and pushes, pushes reach full distance, the blade lands with the damage); the user says it feels good, debug text and moving on to the next stage work. Decided, not built: Star Pulse knocks the player down for a couple of seconds, avoiding it stays rewarded with an opening: `BP_Boss_Gororan` in `Forest_Boss_Claude`, tables, strike, gate and
+  materials in `Content/Systems/BossSystem` (sources `SourceArt/Tables/DT_Boss*.csv`). Placeholder body and effects. Part 2 (cinematics) needs its own plan.
+- **Debug text for every boss and elite (user rule, 2026-12-25):** while playing, the screen must show which attack is being cast and when. Any new boss
+  or elite needs it. Written in `EnemyAI/BossDebugText` (console `Boss.DebugText 0/1`, on by default, log LogBossText); works in a playtest (2026-12-25). Automatic for the tiers Elite and Boss.
+- **Enemy walk speed** comes from Max Walk Speed on the Character Movement component. For Gororan, neither the stats row nor the Blueprint's `walk Speed`
+  changed it, and a placed copy can keep its old value: check that too.
 - Run flow: Camp → World 1 stages Forest → Pantheon → Astoria → (stage 4) ; each stage = Start room, rooms with 1 to 3 exits (a fight
   first, then elite, shop or more fights; portals today, walk-through passages planned), a shop whose only exit is the boss, boss.
   Cave rooms ONLY after the cave mouth of the cave entrance room. Rooms never repeat in a run.
@@ -234,7 +246,7 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 - Place several **BP_SpawnPoint** actors around the arena (same folder); their Spawn Point Type must match the
   enemy cards. Spawns snap to the navmesh, so the room needs a **NavMeshBoundsVolume** covering the floor.
 - Combat rooms need a **BP_ArenaTrigger** (same folder) across the whole way into the arena, right after the safe
-  entrance. Never in Shop, Start or Boss rooms.
+  entrance. Never in Shop or Start rooms. In a boss room it wakes the boss and closes the Boss Gate.
 - Portals: **BP_BasePortal** (child of C++ `ARoomPortal`), placed where the player exits (still used until
   passages are built). Player start: a PlayerStart.
 - Enemies must be child Blueprints of BP_EnemyBase (AI = AIC_EnemyBase + ST_EnemyMelee StateTree).
@@ -250,6 +262,8 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
   grass rather than cutting it into quadrants. `build.py <Map> check` runs a PATH CHECK (no straight run over 12 m inside
   the arena, junction shapes, no crossings): fix the PATHS until it passes. Existing rooms with a cross (e.g.
   ClaudeTest2) fail it and get new paths when they are next touched.
+- **Starting height varies (user rule, 2026-12-25):** never start every room on a raised terrace. The player can start above, level with or below the arena
+  (then they walk up). Raised areas inside the room stay. In the LevelKit, leave out `TERRACE` for a start that isn't raised.
 - Every room map has a description in `Docs/Levels/<MapName>.md` (index: `Docs/Levels/README.md`). Read it before
   changing a room; update it (layout, rules comparison, guesses, playtest notes) and commit it with the map.
 
@@ -260,6 +274,7 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave entrance room).
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.
+Bosses: `Boss.Start`, `Boss.Phase2`, `Boss.Move <row in DT_BossMovesCPP>`, `Boss.Print`, `Boss.DebugText <0|1>`; logs LogBoss, LogBossText.
 Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood] [Count]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
 Origins: `Origin.Print`, `Origin.Set <row>`, `Origin.Reroll`.
 Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]

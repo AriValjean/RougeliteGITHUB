@@ -5,8 +5,8 @@
 `65af1f89`.
 **Type:** shop room: a small, safe, mainly flat clearing with no enemies.
 **Landmark:** the merchant's camp (covered wagon, awning, crates, lanterns, campfire).
-**Replaces:** nothing yet. The old Forest_Shop (World Partition on, flat placeholder) is untouched and is still the map
-in DT_RoomsCPP row `Forest_Shop`. Once this map is approved it takes over the name Forest_Shop.
+**Replaces:** the old Forest_Shop (World Partition on, flat placeholder), deleted on 2026-12-21 (commit `6e7bc474`).
+DT_RoomsCPP refers to this map. The planned rename to Forest_Shop has not been done.
 **Playtest result:** not played by hand yet. A short Play In Editor check on 2026-12-18 confirmed that the room counts
 as cleared about a second after arrival.
 
@@ -86,8 +86,7 @@ No spawn points, arena trigger or nav mesh bounds: nothing fights or walks here.
 
 ## Open points
 
-- No DT_RoomsCPP row points here, so a run still picks the old Forest_Shop and the portals stay closed when playing
-  this map directly. The swap: rename the old map, rename this one to Forest_Shop, then check the row.
+- DT_RoomsCPP refers to this map (seen in the table file, 2026-12-24). Its row settings were not checked.
 - Buying, rerolling and both exits are untested in this map.
 - No calm music, and the shop potion does not exist yet.
 - Ground, dirt path and camp are plain blockout (art pass).

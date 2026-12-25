@@ -137,7 +137,7 @@ branches too, so it reports the line as blocked by the near trunks' crowns).
 
 - Rebuild and check the nav mesh (P in the viewport), then playtest with all four classes, especially the mere (enemies
   must path through the water) and the ford.
-- No DT_RoomsCPP row yet, like the other test maps.
+- Listed in DT_RoomsCPP since 2026-12-24 (commit `00bc8282`), so runs can pick it.
 - No chests, health shard spots or exploding plants yet (systems not built).
 - Water is opaque vertex color: reflections and a wading splash are for the art pass.
 

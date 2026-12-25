@@ -91,7 +91,7 @@ Imported meshes in `/Game/Blockout/Mill/` (source files in `SourceArt/Meshes/Mil
 
 ## Open points
 
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- Listed in DT_RoomsCPP since 2026-12-24 (commit `00bc8282`), so runs can pick it.
 - Only slimes were tested. Nav mesh coverage was not checked point by point, and nobody has fought here yet.
 - Main chest spots, health shard spots and secret spots are not placed yet.
 - Trees are separate actors; turn them into foliage in the art pass.

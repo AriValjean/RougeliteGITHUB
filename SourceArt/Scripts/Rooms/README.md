@@ -29,7 +29,7 @@ Commands are at the top of `LevelKit/build.py`.
 | rim_scale(x, y) | Optional function, 0 to 1: lowers the rise where a cliff mesh of the room replaces it |
 | ARENA `ry` | Optional half width on Y, for an oblong arena |
 | floor(x, y) | Rolling main floor height (numpy); keep within about -1..1.3 m |
-| TERRACE, ENTRANCE_RAMP | Raised entrance: center, half size, top; ramp from, to, width |
+| TERRACE, ENTRANCE_RAMP | Optional raised entrance (not every room: starting heights must vary, user rule 2026-12-25): center, half size, top; ramp from, to, width |
 | OUTCROPS | Raised areas: center, half size, top, ramps (from top edge to floor) |
 | BASINS | Sunken areas: center `c`, half size `h`, `bed`, `steep`, corner `r`, `ramps` (from floor edge to bed) |
 | LANE_Z | Heights along a passage (one per lane point), for exits that start high or low |

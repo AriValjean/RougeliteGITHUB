@@ -94,7 +94,7 @@ Models are in `/Game/Blockout/CaveRoom3`. Source files: `SourceArt/Meshes/CaveRo
 
 - The camera goes inside pillars in every map (cause and fix in [Forest_CaveRoom2_Claude](Forest_CaveRoom2_Claude.md), not applied yet).
 - Fire light through walls: point lights cast no shadows in the blockout, so some light leaks around pillars.
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- In DT_RoomsCPP since 2026-12-24 (Area Cave): runs reach it only through the open cave mouth. See `Docs/RoomPaths.md`.
 - Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.
 - Cave rewards, difficulty and healing are still open in the design doc.
 - Plain blockout ground and colors (art pass).

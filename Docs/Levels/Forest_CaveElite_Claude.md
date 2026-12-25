@@ -97,7 +97,7 @@ Models are in `/Game/Blockout/CaveElite`. Source files: `SourceArt/Meshes/CaveEl
 ## Open points
 
 - The root creature needs a design, model, attacks and AI. The room size may have to follow it.
-- No DT_RoomsCPP row, so no run picks this map.
+- In DT_RoomsCPP since 2026-12-24 (Area Cave): runs reach it only through the open cave mouth. See `Docs/RoomPaths.md`.
 - Nav mesh coverage was not checked point by point.
 - Small points of ground show at the foot of the basin wall. Left as is (user's decision, 2026-12-19); the art pass covers it.
 - The secret has no reward yet, and the design doc has no rule for secrets in elite rooms.

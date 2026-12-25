@@ -101,7 +101,7 @@ No spawn points, arena trigger or nav mesh bounds: nothing fights or walks here.
 
 - The old woman needs her own character model, name and dialogue.
 - The design doc leaves open whether the cave heals through shards or a cave shop. This room doesn't decide that.
-- No DT_RoomsCPP row, so no run picks this map.
+- In DT_RoomsCPP since 2026-12-24 (Area Cave): runs reach it only through the open cave mouth. See `Docs/RoomPaths.md`.
 - Buying and both exits are untested in this map.
 - Fixed exposure is only in this cave room. If it works well, use it in the others too.
 - Point lights cast no shadows in the blockout, so some light leaks through the pillar.

@@ -167,8 +167,9 @@ public:
 
 	/**
 	 * Dual wield: the off-hand mesh component of each slot (None = that slot has no off-hand weapon).
-	 * e.g. Assassin: (None, LeftDagger). Daredevil: (LeftPistol, None). Call it right after Set Weapon Meshes.
-	 * Placed by each slot's Off Hand Draw Socket / Off Hand Holster Socket in DT_WeaponDataCPP.
+	 * e.g. Assassin: (None, LeftDagger). Daredevil: (LeftPistol, None). Paladin: (None, Shield). Call it right after Set Weapon Meshes.
+	 * Shows the slot's Off Hand Mesh from DT_WeaponDataCPP, or its Weapon Mesh when that is empty (dual wield).
+	 * Placed by each slot's Off Hand Draw Socket / Off Hand Holster Socket; hidden when the Off Hand Draw Socket is None.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Visuals")
 	void SetOffHandMeshes(USceneComponent* InRangedOffHandMesh, USceneComponent* InMeleeOffHandMesh);
@@ -588,6 +589,13 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> MeleeRowMesh;
+
+	/** Each slot's row Off Hand Mesh (a shield). None = the off hand shows the slot's Weapon Mesh (dual wield). */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> RangedOffHandRowMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> MeleeOffHandRowMesh;
 
 	/** Loaded on equip from each slot's soft Projectile Class (UPROPERTY so it stays loaded while equipped). */
 	UPROPERTY(Transient)

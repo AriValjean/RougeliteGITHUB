@@ -97,7 +97,7 @@ Models are in `/Game/Blockout/CaveRoom2`, all placed at 0, 0, 0. Source files: `
   Clamp Min 160 and Max 410. The view in open space stays the same. This affects every level.
 - The light only looks right with shadows on. At Low shadow quality the sun shines straight through the roof.
 - The reflecting water needs a water material in the art pass, and reflections need a higher quality level than Low.
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- In DT_RoomsCPP since 2026-12-24 (Area Cave): runs reach it only through the open cave mouth. See `Docs/RoomPaths.md`.
 - Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand. The nav mesh may also cover part of the
   valley outside the opening, where nobody can go.
 - Cave rewards, difficulty and healing are still open in the design doc.

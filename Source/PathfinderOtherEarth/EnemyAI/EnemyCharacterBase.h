@@ -23,6 +23,9 @@
 // Keep distance: with Preferred Max Distance above 0, the Chase task holds the enemy between the two Preferred
 //   Distances instead of running into the target (Shooter, Bomber).
 //
+// Bosses: with a Boss Fight component, the Attacks list is ignored and the component's patterns run instead. The StateTree
+//   doesn't notice the difference: one pattern, its opening included, is one attack.
+//
 // Champions: Make Champion turns any enemy into a tougher, bigger version (used by the wave director).
 //
 // Hit detection (melee):
@@ -47,6 +50,7 @@
 
 class AEnemyGroundStrike;
 class AEnemyProjectile;
+class UBossFightComponent;
 class UAnimMontage;
 class UHealthComponent;
 class UStaticMesh;
@@ -172,6 +176,12 @@ public:
 	/** Stops the current attack right away (stun, stagger, death, lost target). Shots not fired yet are cancelled. */
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Attack")
 	void CancelAttack();
+
+	/** Called by the Boss Fight component when its pattern and opening are over. */
+	void FinishBossPattern();
+
+	/** A hit from this enemy: its Attack Damage (difficulty included) x Multiplier. */
+	FDamageInfo MakeHitInfo(float Multiplier) const;
 
 	/** Elites and bosses attack whenever they want. */
 	bool IgnoresAttackLimits() const { return bIgnoresAttackLimits; }
@@ -299,6 +309,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStatsManagerComponent> Stats;
+
+	/** Only on bosses and elites that fight in patterns. */
+	UPROPERTY(Transient)
+	TObjectPtr<UBossFightComponent> BossFight;
 
 	/** World time each attack is ready again (same order as Attacks). */
 	TArray<double> AttackReadyTimes;

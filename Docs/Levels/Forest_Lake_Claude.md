@@ -97,7 +97,7 @@ Imported meshes in `/Game/Blockout/Lake/` (source files in `SourceArt/Meshes/Lak
 
 ## Open points
 
-- No DT_RoomsCPP row, so no run picks this map and pressing Play starts no waves.
+- Listed in DT_RoomsCPP since 2026-12-24 (commit `00bc8282`), so runs can pick it.
 - Only slimes were tested. The invisible wall at the beach has not been tried with the player.
 - Main chest spots, health shard spots and secret spots are not placed yet. The beach is a good candidate for one.
 - Trees are separate actors; turn them into foliage in the art pass.

@@ -39,7 +39,7 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | Internal | Weapon now | New look |
 | --- | --- | --- |
 | Rogue | Pistol + sword | Astral projectile instead of the gun (hitscan stays) + sword |
-| Daredevil | Dual pistols + sword | Astral projectiles instead of the guns (hitscan stays) + sword |
+| Daredevil | Dual pistols + sword | Astral projectiles instead of the guns (hitscan stays) + oversized Astral Greatsword |
 | Assassin | Dual daggers, throwing knife | Stays |
 | Ranger | Bow + dagger | Stays |
 | Crossbowman | Crossbow + dagger | Not decided |
@@ -50,6 +50,31 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | Warrior | Spear | Not decided |
 | Paladin | Hammer | Stays |
 | DarkKnight | Scythe | Moonblade |
+
+### Weapon models
+
+- Source in `SourceArt/Weapons/<Mesh>.blend` + `.fbx`, imported to `Content/items/Weapons`. Material slots `M_Nebula` (own instance per
+  weapon) and `M_Chrome` (one shared `MI_Chrome`). Resize in Blender and reimport, never by scaling Quinn's sockets.
+- Blender empties: `SOCKET_HiltSocket`, `SOCKET_BladeTipSocket` (hit reach), `SOCKET_TrailSocket` (real tip), ranged `SOCKET_Muzzle`.
+- User rule (2026-12-24): weapon model setup (Blender to weapon table) needs no approval each time.
+- **Astral Dagger** (`SM_AstralDagger`, Assassin, both hands, red): 90 cm (first version 65), reach 115 cm. Quinn's left draw socket and both holster
+  sockets were rebuilt as mirrors of the right side at scale 1 (saved in `SK_Mannequin`). Holsters do not cut into the legs (user, at 78 cm). To playtest: 90 cm size, left hand.
+  `Wpn_Assassin_Base` has no attack montages yet.
+- **Astral Greatsword** (`SM_AstralGreatsword`, Daredevil melee, red `MI_Nebula_AstralGreatsword`): 167 cm with the ring, 128 cm from hand to tip,
+  23,600 triangles. Logo on the hilt: nebula star on a chrome plate (user choice). New hand socket `Daredevil_M2_Draw` (sharp edge forward). `Daredevil_Sword_Holster` moved for the longer sword; the old values
+  were location (4.40, -13.07, 0.05), rotation (pitch 69.50, yaw -80.07, roll -96.22). NOT seen in game yet. `Wpn_Daredevil_Base` has no
+  melee montages, damage 0 and attack speed 0.
+- **Astral Scythe** (`SM_AstralScythe`, Dark Knight melee, deep purple `MI_Nebula_DarkKnight`, no blue: user rule): 202 cm, blade reaches 96 cm
+  to the side, 27,300 triangles. Same pivot and hit sockets as the scythe it replaces, so the hand and holster sockets are unchanged.
+  NOT seen in game yet. `Wpn_Darkknight_Base` melee has damage 0, attack speed 0, combo count 0 and placeholder montages. The older `SM_Scythe_DarkKnight`
+  and the genshin-style scythe are still in the project, now unused by the row.
+- **Astral Scythe Long** (`SM_AstralScythe_Long`, shares `MI_Nebula_DarkKnight`): the first scythe with a 24 cm longer handle (226 cm, user request),
+  NOT in the weapon table yet. BladeTipSocket 12 cm higher.
+- **Astral Scythe 02** (`SM_AstralScythe_02`, own `MI_Nebula_AstralScythe_02`): a second Dark Knight scythe, made next to the first one (user request),
+  NOT in the weapon table yet. 218 cm (handle made 32 cm longer, user request), blade reaches 121 cm to the side, 26,400 triangles. Same pivot, BladeTipSocket 16 cm higher, so using it only
+  means changing Weapon Mesh in `Wpn_Darkknight_Base`.
+- **Starseed logo** on weapons (user rule, 2026-12-24): eight-pointed star, taller than wide. Reference: `SourceArt/Logo/StarseedLogo_reference.png`.
+  Point lengths from the center: up and down 1, left and right 0.81, diagonals 0.73.
 
 ## Widgets that still build the name themselves
 

@@ -126,7 +126,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   Shift = Dash, Q = Basic, R = Ultimate. Subclass is picked from the mentor NPC at the start of stage 3 and
   lasts one run: replaces Basic + Ultimate, tweaks the dash, swaps the weapon, adds stat modifiers.
 - **Class names on screen come only from Display Name in the two class tables**, never from the enum. Internal names never change.
-  Internal-to-display list, weapon looks and widgets still to switch: `Docs/ClassNames.md`.
+  Internal-to-display list, weapon looks, weapon models and widgets still to switch: `Docs/ClassNames.md`.
 - Full skill/weapon reference: Google Doc "Classes and Subclass Info" in the user's Drive.
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
 - **Run rules (baseline for rooms, encounters, rewards, progression; user rule 2026-12-24):** https://claude.ai/artifact/KUCMgHa3k6V6LPLtEvWCqY.

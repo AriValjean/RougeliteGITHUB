@@ -132,6 +132,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Meta|Defeats")
 	const TMap<FName, int32>& GetAllDefeats() const { return EnemyDefeats; }
 
+	/** Remembers that the player saw this boss's intro, and saves. */
+	UFUNCTION(BlueprintCallable, Category = "Meta|Defeats")
+	void RecordIntroSeen(FName EnemyId);
+
+	UFUNCTION(BlueprintPure, Category = "Meta|Defeats")
+	bool HasSeenIntro(FName EnemyId) const { return SeenIntros.Contains(EnemyId); }
+
 	// ---------- Story (run history, conversations heard, lore found) ----------
 
 	/** Runs, deaths, wins and how the latest run ended. */
@@ -211,6 +218,9 @@ private:
 
 	UPROPERTY()
 	TMap<FName, int32> EnemyDefeats;
+
+	UPROPERTY()
+	TArray<FName> SeenIntros;
 
 	UPROPERTY()
 	TMap<FName, int32> UpgradeRanks;

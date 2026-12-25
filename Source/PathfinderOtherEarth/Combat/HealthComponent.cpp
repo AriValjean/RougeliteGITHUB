@@ -4,6 +4,7 @@
 #include "HealthComponent.h"
 
 #include "GameFramework/Actor.h"
+#include "Accessory/AccessoryManagerComponent.h"
 #include "Stats/StatsManagerComponent.h"
 #include "Skills/SkillComponent.h"
 #include "Combat/DamageDebug.h"
@@ -32,6 +33,12 @@ namespace
 	{
 		const USkillComponent* Skills = Owner ? Owner->FindComponentByClass<USkillComponent>() : nullptr;
 		return Skills && Skills->HasStateTag(TAG_State_Undying);
+	}
+
+	/** The attacker's accessories. None for enemies, and for damage someone does to themselves. */
+	UAccessoryManagerComponent* FindAttackerAccessories(const AActor* Attacker, const AActor* Victim)
+	{
+		return Attacker && Attacker != Victim ? Attacker->FindComponentByClass<UAccessoryManagerComponent>() : nullptr;
 	}
 }
 
@@ -192,13 +199,23 @@ void UHealthComponent::SetInvincible(bool bNewInvincible)
 // Damage & healing
 // ----------------------------------------------------------------------
 
-bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDamage)
+bool UHealthComponent::TakeDamage(const FDamageInfo& IncomingHit, float& FinalDamage)
 {
 	FinalDamage = 0.f;
 
-	if (bIsDead || DamageInfo.Amount <= 0.f)
+	if (bIsDead || IncomingHit.Amount <= 0.f)
 	{
 		return false;
+	}
+
+	// The attacker's accessories change the hit before it lands ("+40% to healthy enemies"). Damage dealt by an accessory gets none.
+	FDamageInfo DamageInfo = IncomingHit;
+	UAccessoryManagerComponent* Accessories = FindAttackerAccessories(DamageInfo.Instigator, GetOwner());
+	const bool bFromAccessory = DamageInfo.Source == EHitSource::Accessory;
+	if (Accessories && !bFromAccessory)
+	{
+		DamageInfo.AccessoryMultiplier = Accessories->GetOutgoingDamageMultiplier(DamageInfo, GetOwner());
+		DamageInfo.Amount *= DamageInfo.AccessoryMultiplier;
 	}
 
 	// Marks / vulnerability on this target (e.g. Marked Dagger +20%).
@@ -233,9 +250,9 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 	if (PathfinderDamageDebug::IsEnabled())
 	{
 		PathfinderDamageDebug::Print(FString::Printf(
-			TEXT("[Hit] %s <- %s: incoming %.1f%s x taken %.2f x defense %.2f (Def %.0f) = %.1f"),
-			*GetNameSafe(GetOwner()), *GetNameSafe(DamageInfo.Instigator), DamageInfo.Amount,
-			DamageInfo.bIsCritical ? TEXT(" (CRIT)") : TEXT(""), TakenMultiplier, DefenseFactor, SafeDefense, FinalDamage),
+			TEXT("[Hit] %s <- %s%s: incoming %.1f%s x accessories %.2f x taken %.2f x defense %.2f (Def %.0f) = %.1f"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(DamageInfo.Instigator), bFromAccessory ? TEXT(" (ACCESSORY)") : TEXT(""), IncomingHit.Amount,
+			DamageInfo.bIsCritical ? TEXT(" (CRIT)") : TEXT(""), DamageInfo.AccessoryMultiplier, TakenMultiplier, DefenseFactor, SafeDefense, FinalDamage),
 			FColor::Orange);
 	}
 
@@ -277,12 +294,26 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& DamageInfo, float& FinalDam
 
 	BroadcastHealthChanged();
 
-	if (CurrentHealth <= 0.f)
+	const bool bKilled = CurrentHealth <= 0.f;
+	if (bKilled)
 	{
 		bIsDead = true;
 		ClearModifiersOnDeath(); // marks, armor break, weaken end on death
 		ReportPlayerDeath(DamageInfo.Instigator, false);
 		OnDeath.Broadcast(DamageInfo.Instigator);
+	}
+
+	// Last, when this hit is completely done: an accessory may answer with damage of its own.
+	if (Accessories)
+	{
+		if (!bFromAccessory)
+		{
+			Accessories->NotifyHitLanded(GetOwner(), DamageInfo, FinalDamage);
+		}
+		if (bKilled)
+		{
+			Accessories->NotifyKill(GetOwner());
+		}
 	}
 
 	return true;
@@ -301,6 +332,11 @@ void UHealthComponent::Kill(AActor* Killer)
 	BroadcastHealthChanged();
 	ReportPlayerDeath(Killer, !UEnemyInfoComponent::FindEnemyInfo(Killer)); // the pause menu's Abandon Run ends up here
 	OnDeath.Broadcast(Killer);
+
+	if (UAccessoryManagerComponent* Accessories = FindAttackerAccessories(Killer, GetOwner()))
+	{
+		Accessories->NotifyKill(GetOwner());
+	}
 }
 
 void UHealthComponent::ReportPlayerDeath(const AActor* Killer, bool bGaveUp) const

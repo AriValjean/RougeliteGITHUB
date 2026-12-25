@@ -106,6 +106,7 @@ void USkill_Reckoning::ActivateSkill_Implementation()
 	MainHit.Amount = DetonationDamage;
 	MainHit.bIsCritical = bCrit;
 	MainHit.DamageResponse = EDamageResponse::DefaultReaction; // no stagger on skills for now (2026-12-04)
+	MainHit.Source = EHitSource::Skill;
 	MainHit.Instigator = Character;
 	float MainFinal = 0.f;
 	TargetHealth->TakeDamage(MainHit, MainFinal);
@@ -149,6 +150,7 @@ void USkill_Reckoning::ActivateSkill_Implementation()
 			Splash.Amount = DetonationDamage * Definition.SecondaryMagnitude;
 			Splash.bIsCritical = bCrit;
 			Splash.DamageResponse = EDamageResponse::DefaultReaction;
+			Splash.Source = EHitSource::Skill;
 			Splash.Instigator = Character;
 			float SplashFinal = 0.f;
 			if (OtherHealth->TakeDamage(Splash, SplashFinal))

@@ -32,8 +32,8 @@ shop, so the shop could be skipped. At most two exits ever opened.
 - [x] Rider build in the real project (2026-12-24)
 - [x] Table values: Area for the cave rows and the entrance, Forest_Room7 (Grove: no portals, director or spawn points) Weight 0, Forest Min Rooms
       Before Boss 6, six Room Budgets (55 to 65, 60 to 75, 65 to 80, 70 to 85, 70 to 90, 75 to 95; later rooms use the last one)
-- [x] Rule tests in the editor: 23 of 24 pass. `Pathfinder.RoomPath.Tables` fails on one room outside the Forest: `Jungle_Shop` has a portal but no
-      room director, so a run gets stuck there. Fix it when stage 4 is worked on (BP_RoomDirector, like Pantheon_Shop)
+- [x] Rule tests in the editor: `Pathfinder.RoomPath.Tables` failed on `Jungle_Shop` (no room director). Fixed 2026-12-25: BP_RoomDirector added,
+      the shop clears and opens its portal in a hidden game run. It still has no shopkeeper
 - [x] Played by console in the editor, cave open: entrance, cave fights 2, 3 and 1, cave elite, way out, two Forest fights, shop, boss exit. Cave blocked:
       the mouth's portal stays closed. Symbols, compass and prompt show the cave. Not yet played by hand
 - [x] Cave entrance map: third exit on the right side and the rockfall (`BP_CaveRockfall`, one map, not two). Built and tested in

@@ -2,6 +2,7 @@
 
 #include "EnemyAI/BossStrike.h"
 #include "Combat/HealthComponent.h"
+#include "Combat/KnockdownComponent.h"
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
@@ -179,10 +180,18 @@ bool ABossStrike::HitPlayer(float RingFrom, float RingTo)
 	{
 		return false;
 	}
+	if (Move.KnockdownTime > 0.f && !Health->IsDead())
+	{
+		if (UKnockdownComponent* Knockdown = UKnockdownComponent::FindKnockdown(Player))
+		{
+			Knockdown->KnockDown(Move.KnockdownTime); // before the push: it stops their movement, the push then throws them
+		}
+	}
 	if (Move.PushDistance > 0.f && !Health->IsDead())
 	{
-		Push(Player, GetOwner() && Move.Aim == EBossAim::Boss ? GetOwner()->GetActorLocation() : Origin, Move.PushDistance);
+		Push(Player, GetOwner() && Move.Aim == EBossAim::Boss ? GetOwner()->GetActorLocation() : Origin, Move.PushDistance, Move.PushLift);
 	}
+	OnPlayerHit.ExecuteIfBound();
 	return true;
 }
 
@@ -219,7 +228,7 @@ bool ABossStrike::IsInsideShape(const FBossMoveRow& Move, const FVector& Origin,
 	}
 }
 
-void ABossStrike::Push(ACharacter* Character, const FVector& From, float Distance)
+void ABossStrike::Push(ACharacter* Character, const FVector& From, float Distance, float Lift)
 {
 	const UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
 	if (!Movement || Distance <= 0.f)
@@ -232,7 +241,7 @@ void ABossStrike::Push(ACharacter* Character, const FVector& From, float Distanc
 		Away = -Character->GetActorForwardVector();
 	}
 	// A low hop: the time in the air decides how fast it has to go to land Distance away.
-	constexpr float Lift = 350.f;
+	Lift = FMath::Max(50.f, Lift);
 	const float AirTime = 2.f * Lift / FMath::Max(100.f, FMath::Abs(Movement->GetGravityZ()));
 	// Characters slow down in the air: by a fixed amount (Braking) and by a share of their speed (Friction).
 	// Same rules as CharacterMovementComponent::ApplyVelocityBraking.

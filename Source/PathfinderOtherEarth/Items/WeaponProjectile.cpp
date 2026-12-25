@@ -254,6 +254,7 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 	Info.HitstopDuration = SlotData.Hitstop;   // ranged: only the target freezes, and only if the slot sets it
 	Info.bHitstopInstigator = false;
 	Info.bBlockableShot = !bPierceTargets;
+	Info.Source = bFromMeleeSlot ? EHitSource::WeaponMelee : EHitSource::WeaponRanged;
 	Info.Instigator = GetOwner();
 
 	float FinalDamage = 0.f;

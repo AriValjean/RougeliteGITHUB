@@ -95,6 +95,7 @@ void UPathfinderMetaSubsystem::LoadMeta()
 
 	Currencies = Save->Currencies;
 	EnemyDefeats = Save->EnemyDefeats;
+	SeenIntros = Save->SeenIntros;
 	Story = Save->Story;
 
 	// The game was closed during a run: that run is over.
@@ -156,6 +157,7 @@ void UPathfinderMetaSubsystem::SaveMeta(bool bAsync)
 	}
 	Save->UpgradeRanks = UpgradeRanks;
 	Save->EnemyDefeats = EnemyDefeats;
+	Save->SeenIntros = SeenIntros;
 	Save->Story = Story;
 
 	if (const UPathfinderRunSubsystem* Run = GetRunSubsystem())
@@ -185,6 +187,15 @@ void UPathfinderMetaSubsystem::RecordEnemyDefeated(FName EnemyId)
 	const int32 Count = ++EnemyDefeats.FindOrAdd(EnemyId);
 	UE_LOG(LogMeta, Log, TEXT("Defeated '%s' (%d time(s))."), *EnemyId.ToString(), Count);
 	RequestSave();
+}
+
+void UPathfinderMetaSubsystem::RecordIntroSeen(FName EnemyId)
+{
+	if (!EnemyId.IsNone() && !SeenIntros.Contains(EnemyId))
+	{
+		SeenIntros.Add(EnemyId);
+		RequestSave();
+	}
 }
 
 // ======================= Story =======================
@@ -663,6 +674,7 @@ void UPathfinderMetaSubsystem::ResetAllProgress()
 	BroadcastAllCurrencies();
 
 	EnemyDefeats.Reset();
+	SeenIntros.Reset();
 	Story = FStoryProgress();
 
 	// Weapons, class and materials back to defaults. Living components reset themselves on On Save Reset.

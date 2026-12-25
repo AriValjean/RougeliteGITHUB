@@ -1,6 +1,7 @@
 // BossTests.cpp
 // Automated checks for bosses that fight in patterns. In the editor: Tools → Test Automation → Pathfinder.
 //   Pathfinder.Boss.Shapes, Picker, Pressure   the rules, without a world
+//   Pathfinder.Boss.Cues                       every row of DT_BossCuesCPP belongs to a real boss and move and can play
 //   Pathfinder.Boss.Tables                     the real tables: every pattern works and every boss has an answer to everything
 // PathfinderBoss.Fight plays the real fight and needs a running game, so it isn't in the editor's test list:
 //   UnrealEditor-Cmd <project> /Game/Levels/Stages/Forest_1/Forest_Boss_Claude -game -nullrhi -benchmark -fps=30
@@ -11,6 +12,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Combat/HealthComponent.h"
+#include "Combat/KnockdownComponent.h"
+#include "EnemyAI/BossCinematicComponent.h"
+#include "EnemyAI/BossCueComponent.h"
 #include "EnemyAI/BossFightComponent.h"
 #include "EnemyAI/BossPatternPicker.h"
 #include "EnemyAI/BossStrike.h"
@@ -20,10 +24,12 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "RoomFlow/ArenaTrigger.h"
 #include "RoomFlow/BossGate.h"
 #include "RoomFlow/RoomDirector.h"
+#include "Skills/SkillComponent.h"
 #include "Tests/AutomationCommon.h"
 
 namespace
@@ -34,6 +40,7 @@ namespace
 	const TCHAR* BossesPath = TEXT("/Game/Systems/BossSystem/DT_BossesCPP.DT_BossesCPP");
 	const TCHAR* MovesPath = TEXT("/Game/Systems/BossSystem/DT_BossMovesCPP.DT_BossMovesCPP");
 	const TCHAR* PatternsPath = TEXT("/Game/Systems/BossSystem/DT_BossPatternsCPP.DT_BossPatternsCPP");
+	const TCHAR* CuesPath = TEXT("/Game/Systems/BossSystem/DT_BossCuesCPP.DT_BossCuesCPP");
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBossShapesTest, "Pathfinder.Boss.Shapes", BossTestFlags)
@@ -162,6 +169,8 @@ bool FBossTablesTest::RunTest(const FString& Parameters)
 		// User rule: whatever reaches far beyond the boss shows where it hits.
 		TestTrue(Id.ToString() + TEXT(": far moves have a mark on the ground"), Move.bShowMark || (Move.Shape == EBossStrikeShape::Arc && Move.Reach <= 600.f));
 		TestTrue(Id.ToString() + TEXT(": has a warning"), Move.Warning >= 0.4f);
+		TestTrue(Id.ToString() + TEXT(": a knockdown lasts 1 to 4 seconds and shows where it hits"),
+			Move.KnockdownTime == 0.f || (Move.KnockdownTime >= 1.f && Move.KnockdownTime <= 4.f && Move.bShowMark));
 	});
 
 	Bosses->ForeachRow<FBossRow>(TEXT("Test"), [&](const FName& BossId, const FBossRow& Boss)
@@ -195,6 +204,26 @@ bool FBossTablesTest::RunTest(const FString& Parameters)
 				}
 			}
 		}
+	});
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBossCuesTest, "Pathfinder.Boss.Cues", BossTestFlags)
+bool FBossCuesTest::RunTest(const FString& Parameters)
+{
+	const UDataTable* Bosses = LoadObject<UDataTable>(nullptr, BossesPath);
+	const UDataTable* Moves = LoadObject<UDataTable>(nullptr, MovesPath);
+	const UDataTable* Cues = LoadObject<UDataTable>(nullptr, CuesPath);
+	if (!TestNotNull(TEXT("DT_BossesCPP"), Bosses) || !TestNotNull(TEXT("DT_BossMovesCPP"), Moves) || !TestNotNull(TEXT("DT_BossCuesCPP"), Cues))
+	{
+		return false;
+	}
+	Cues->ForeachRow<FBossCueRow>(TEXT("Test"), [&](const FName& Id, const FBossCueRow& Cue)
+	{
+		TestNotNull(Id.ToString() + TEXT(": boss ") + Cue.Boss.ToString(), Bosses->FindRow<FBossRow>(Cue.Boss, TEXT("Test"), false));
+		TestTrue(Id.ToString() + TEXT(": move ") + Cue.Move.ToString(), Cue.Move.IsNone() || Moves->FindRow<FBossMoveRow>(Cue.Move, TEXT("Test"), false));
+		TestTrue(Id.ToString() + TEXT(": can play"), Cue.Chance > 0.f && Cue.MomentAt >= 0.f && Cue.MomentAt <= 1.f);
+		TestFalse(Id.ToString() + TEXT(": no empty entry in Sounds"), Cue.Sounds.Contains(nullptr));
 	});
 	return true;
 }
@@ -243,6 +272,8 @@ public:
 				{
 					Boss = *It;
 					Fight = Found;
+					Cinematic = It->FindComponentByClass<UBossCinematicComponent>();
+					Cue = It->FindComponentByClass<UBossCueComponent>();
 				}
 			}
 		}
@@ -254,6 +285,9 @@ public:
 		if (Step == 0)
 		{
 			Test->TestTrue(TEXT("waits for the player"), Fight->GetState() == EBossState::Waiting);
+			Test->TestTrue(TEXT("has an intro and a final blow"), Cinematic.IsValid() && Cinematic->HasIntro() && Cinematic->HasFinalBlow());
+			Test->TestTrue(TEXT("has a Boss Cue component"), Cue.IsValid());
+			Test->TestNotNull(TEXT("the player has a Knockdown component"), UKnockdownComponent::FindKnockdown(Player));
 			Test->TestFalse(TEXT("gate is open"), Gate->IsClosed());
 			Test->TestFalse(TEXT("exit is shut"), Director->IsRoomCleared());
 			UHealthComponent* BossHealth = UHealthComponent::FindHealthComponent(Boss.Get());
@@ -272,6 +306,11 @@ public:
 		if (Director->IsRoomCleared())
 		{
 			Test->TestFalse(TEXT("gate opens again"), Gate->IsClosed());
+			Test->TestTrue(TEXT("the final blow played"), bFinalBlowSeen);
+			Test->TestTrue(TEXT("the exit opens after the final blow"), !Cinematic.IsValid() || !Cinematic->IsPlaying());
+			Test->TestTrue(TEXT("the night sky is gone"), !Cinematic.IsValid() || Cinematic->GetNight() <= 0.f);
+			Test->TestEqual(TEXT("the game runs at normal speed again"), UGameplayStatics::GetGlobalTimeDilation(World), 1.f);
+			CheckFree(Player, TEXT("after the fight"));
 			Report();
 			return true;
 		}
@@ -280,6 +319,9 @@ public:
 			return Stop(Now - StepTime > 20.0, TEXT("the boss is gone but the room didn't clear"));
 		}
 		UHealthComponent* BossHealth = UHealthComponent::FindHealthComponent(Boss.Get());
+		CuesPlayed = Cue.IsValid() ? Cue->GetPlayedCount() : 0;
+		bFinalBlowSeen |= Cinematic.IsValid() && Cinematic->GetMoment() == EBossMoment::FinalBlow;
+		WatchKnockdown(Player, PlayerHealth, Now);
 
 		// What happened since the last frame.
 		if (PlayerHealth->GetCurrentHealth() < PlayerHealth->GetMaxHealth())
@@ -312,10 +354,21 @@ public:
 			}
 			++Pushes;
 		}
-		else if (Step == 1 && Now - StepTime > 3.0)
+		else if (Step == 1 && Pushes >= 3 && Fight->GetState() == EBossState::Starting)
 		{
-			Test->TestTrue(TEXT("gate closes"), Gate->IsClosed());
-			Test->TestTrue(TEXT("fight started"), Fight->GetState() != EBossState::Waiting && Fight->GetState() != EBossState::Starting);
+			if (!bIntroChecked)
+			{
+				bIntroChecked = true;
+				Test->TestTrue(TEXT("gate closes"), Gate->IsClosed());
+				Test->TestTrue(TEXT("the intro is playing"), Cinematic.IsValid() && Cinematic->GetMoment() == EBossMoment::Intro);
+				Test->TestTrue(TEXT("the player can't act during the intro"), AreActionsBlocked(Player));
+			}
+			return Stop(Now - StepTime > 12.0, TEXT("the intro never ends"));
+		}
+		else if (Step == 1 && Pushes >= 3)
+		{
+			Test->TestTrue(TEXT("fight started"), Fight->GetState() != EBossState::Waiting);
+			Test->TestTrue(TEXT("it is night"), Cinematic.IsValid() && Cinematic->GetNight() >= 1.f);
 			Next(2, Now);
 		}
 		else if (Step == 2 || Step == 5) // stay close and keep hitting
@@ -324,6 +377,11 @@ public:
 			{
 				const FVector Side = (Player->GetActorLocation() - BossSpot).GetSafeNormal2D();
 				Player->SetActorLocation(FVector(BossSpot.X + Side.X * 250.0, BossSpot.Y + Side.Y * 250.0, 150.0), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			if (!bFreeChecked && Now - StepTime > 0.5 && !IsDown(Player)) // half a second after the intro and after the phase change
+			{
+				bFreeChecked = true;
+				CheckFree(Player, Step == 2 ? TEXT("after the intro") : TEXT("after the phase change"));
 			}
 			if (Now - LastSwing > 0.5)
 			{
@@ -358,9 +416,12 @@ public:
 			if (Fight->GetState() == EBossState::PhaseChange)
 			{
 				Test->TestTrue(TEXT("can't be hurt during the phase change"), BossHealth->IsInvincible());
+				bPhaseMomentSeen |= Cinematic.IsValid() && Cinematic->GetMoment() == EBossMoment::PhaseChange && AreActionsBlocked(Player);
 			}
 			else if (Fight->GetPhase() == 2)
 			{
+				Test->TestTrue(TEXT("the phase change moment played"), bPhaseMomentSeen);
+				bFreeChecked = false;
 				Next(5, Now);
 			}
 			else if (Now - StepTime > 5.0)
@@ -389,6 +450,51 @@ private:
 		}
 	}
 
+	static bool AreActionsBlocked(const ACharacter* Player)
+	{
+		const USkillComponent* Skills = Player->FindComponentByClass<USkillComponent>();
+		return Skills && Skills->AreActionsBlocked();
+	}
+
+	static bool IsDown(const ACharacter* Player)
+	{
+		const UKnockdownComponent* Knockdown = UKnockdownComponent::FindKnockdown(Player);
+		return Knockdown && Knockdown->IsKnockedDown();
+	}
+
+	/** The player has every control back. */
+	void CheckFree(const ACharacter* Player, const TCHAR* When)
+	{
+		const APlayerController* Controller = Cast<APlayerController>(Player->GetController());
+		Test->TestFalse(FString::Printf(TEXT("the player can act %s"), When), AreActionsBlocked(Player));
+		Test->TestTrue(FString::Printf(TEXT("the player can move and look %s"), When),
+			Controller && !Controller->IsMoveInputIgnored() && !Controller->IsLookInputIgnored());
+	}
+
+	void WatchKnockdown(const ACharacter* Player, const UHealthComponent* PlayerHealth, double Now)
+	{
+		const bool bIsDown = IsDown(Player);
+		if (bIsDown && !bWasDown)
+		{
+			++Knockdowns;
+			DownSince = Now;
+			Test->TestTrue(TEXT("the player can't act while knocked down"), AreActionsBlocked(Player));
+		}
+		else if (bIsDown && Now - DownSince > 0.1 && PlayerHealth->GetCurrentHealth() < PlayerHealth->GetMaxHealth())
+		{
+			Test->AddError(TEXT("the player was hurt while knocked down"));
+		}
+		else if (!bIsDown && bWasDown)
+		{
+			Test->TestTrue(TEXT("a knockdown ends within 4 seconds"), Now - DownSince < 4.2);
+			if (!Cinematic.IsValid() || !Cinematic->IsPlaying())
+			{
+				CheckFree(Player, TEXT("after a knockdown"));
+			}
+		}
+		bWasDown = bIsDown;
+	}
+
 	void Next(int32 NewStep, double Now)
 	{
 		Step = NewStep;
@@ -414,11 +520,18 @@ private:
 		Test->AddInfo(FString::Printf(TEXT("Patterns used: %s. Player hit %d times, %.0f damage."), *Names, Hits, Damage));
 		Test->TestTrue(TEXT("used at least 6 different patterns"), Seen.Num() >= 6);
 		Test->TestTrue(TEXT("the boss hits a player who doesn't dodge"), Hits > 0);
+		Test->AddInfo(FString::Printf(TEXT("%d cues played."), CuesPlayed));
+		Test->TestTrue(TEXT("sounds and effects from DT_BossCuesCPP play"), CuesPlayed > 0);
+		Test->AddInfo(FString::Printf(TEXT("Knocked down %d times."), Knockdowns));
+		Test->TestTrue(TEXT("Star Pulse knocks a mashing player down"), Knockdowns > 0);
 	}
 
 	FAutomationTestBase* Test;
 	TWeakObjectPtr<AEnemyCharacterBase> Boss;
 	TWeakObjectPtr<UBossFightComponent> Fight;
+	TWeakObjectPtr<UBossCinematicComponent> Cinematic;
+	TWeakObjectPtr<UBossCueComponent> Cue;
+	int32 CuesPlayed = 0;
 	TSet<FName> Seen;
 	FName LastPattern;
 	int32 Step = 0;
@@ -428,6 +541,13 @@ private:
 	double StepTime = 0.0;
 	double LastSwing = 0.0;
 	bool bPhaseAsked = false;
+	bool bIntroChecked = false;
+	bool bFreeChecked = false;
+	bool bPhaseMomentSeen = false;
+	bool bFinalBlowSeen = false;
+	bool bWasDown = false;
+	int32 Knockdowns = 0;
+	double DownSince = 0.0;
 	int32 Pushes = 0;
 	float PushAsked = 0.f;
 	FVector PushedFrom = FVector::ZeroVector;

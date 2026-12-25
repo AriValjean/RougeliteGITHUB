@@ -7,6 +7,7 @@
 #include "Combat/StatusEffectComponent.h"
 #include "Items/WeaponBase.h"
 #include "Skills/SkillComponent.h"
+#include "CollisionQueryParams.h" // Skill Base needs it
 #include "Skills/SkillBase.h"
 
 #include "Animation/AnimInstance.h"
@@ -133,6 +134,11 @@ bool UInputBufferComponent::CanPerformAction(EBufferedAction Action) const
 
 	if (const USkillComponent* Skills = GetSkills())
 	{
+		// Knocked down or a boss moment is playing: nothing.
+		if (Skills->AreActionsBlocked())
+		{
+			return false;
+		}
 		// Mid-dash: attacks and another dash wait, unless the dash montage's Cancel Window allows them.
 		if (Skills->HasStateTag(TAG_State_Dashing) && !bWindowOpen)
 		{

@@ -4,9 +4,11 @@
 #include "Enemies/EncounterSubsystem.h"
 #include "Combat/HealthComponent.h"
 #include "Currency/CurrencyTypes.h"
+#include "EnemyAI/BossCinematicComponent.h"
 #include "Inventory/InventoryManagerComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
+#include "Components/SlateWrapperTypes.h" // Run Summary Subsystem needs it
 #include "RoomFlow/RunSummarySubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -51,12 +53,20 @@ void UEnemyInfoComponent::BeginPlay()
 		UE_LOG(LogEnemyInfo, Warning, TEXT("%s has no Health Component; drops and the boss bar won't work."), *GetNameSafe(GetOwner()));
 	}
 
-	if (bShowScreenHealthBar)
+	// A boss with an intro shows its name and health bar when the intro says so.
+	const UBossCinematicComponent* Cinematic = GetOwner() ? GetOwner()->FindComponentByClass<UBossCinematicComponent>() : nullptr;
+	if (!Cinematic || !Cinematic->HasIntro())
 	{
-		if (UEncounterSubsystem* Encounter = UEncounterSubsystem::Get(this))
-		{
-			Encounter->RegisterScreenBarEnemy(this);
-		}
+		ShowScreenHealthBar();
+	}
+}
+
+void UEnemyInfoComponent::ShowScreenHealthBar()
+{
+	UEncounterSubsystem* Encounter = bShowScreenHealthBar ? UEncounterSubsystem::Get(this) : nullptr;
+	if (Encounter && Encounter->GetScreenBarEnemy() != this)
+	{
+		Encounter->RegisterScreenBarEnemy(this);
 	}
 }
 

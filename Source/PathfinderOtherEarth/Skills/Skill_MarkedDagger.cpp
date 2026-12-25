@@ -137,7 +137,9 @@ void USkill_MarkedDagger::HandleMarkedTargetDamaged(const FDamageInfo& DamageInf
 	// Reckoning then detonates a share of it as a normal hit, so Defense applies exactly once.
 	if (const UHealthComponent* Health = UHealthComponent::FindHealthComponent(MarkedTarget.Get()))
 	{
-		StoredMarkDamage += DamageInfo.Amount * Health->GetDamageTakenMultiplier();
+		// Accessory bonuses are taken out again: Reckoning's own hit gets them, so they'd count twice.
+		const float Amount = DamageInfo.AccessoryMultiplier > 0.f ? DamageInfo.Amount / DamageInfo.AccessoryMultiplier : DamageInfo.Amount;
+		StoredMarkDamage += Amount * Health->GetDamageTakenMultiplier();
 	}
 }
 

@@ -37,6 +37,9 @@ public:
 
 	FOnBossStrikeResolved OnResolved;
 
+	/** The player was hurt by it. For a Growing Ring this can be long after On Resolved. */
+	FSimpleDelegate OnPlayerHit;
+
 	/** True until the warning is over. The boss removes these when its pattern is interrupted. */
 	bool IsWarning() const { return !bResolved; }
 
@@ -44,8 +47,8 @@ public:
 	static bool IsInsideShape(const FBossMoveRow& Move, const FVector& Origin, const FVector& Direction, const FVector& Location, float BodyRadius,
 		float RingFrom = 0.f, float RingTo = 0.f);
 
-	/** Throws a character away from a point so it lands about Distance away. */
-	static void Push(ACharacter* Character, const FVector& From, float Distance);
+	/** Throws a character away from a point so it lands about Distance away. Lift = upward speed: higher means longer in the air. */
+	static void Push(ACharacter* Character, const FVector& From, float Distance, float Lift = 350.f);
 
 	/** Someone this far above or below the strike is safe (cm). High enough that jumping doesn't help: dashing does. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss Strike", meta = (ClampMin = "50.0", Units = "cm"))

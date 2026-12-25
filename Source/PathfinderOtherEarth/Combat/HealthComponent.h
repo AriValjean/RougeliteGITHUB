@@ -57,6 +57,7 @@ public:
 
 	/**
 	 * Applies one hit. Final Damage = Amount x Damage Taken Multiplier x 100 / (Defense + 100).
+	 * The attacker's accessories can raise Amount first, and hear about the hit (and the kill) afterwards.
 	 * Does nothing (returns false) if already dead or invincible.
 	 * Fires On Damaged, On Health Changed, and On Death when health reaches 0
 	 * (or On Death Defied instead, if a Death Defiance charge was used).

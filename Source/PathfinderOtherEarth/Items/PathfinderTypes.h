@@ -222,6 +222,14 @@ struct FAttackSlot
 	FName HolsterSocket;
 
 	/**
+	 * Optional: shown instead of Weapon Mesh while this slot is holstered (a closed book that opens when drawn, a folded bow).
+	 * None = the weapon looks the same drawn and holstered. Needs a Weapon Mesh, which is the drawn look.
+	 * Give both meshes the same sockets (Muzzle, HiltSocket...). Off hand: only used when it shows the Weapon Mesh (no Off Hand Mesh).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals", meta = (DisplayName = "Holstered Mesh"))
+	TSoftObjectPtr<UStaticMesh> HolsteredMesh;
+
+	/**
 	 * What the off hand holds when it isn't a copy of the main weapon (a shield next to a hammer).
 	 * None = the off hand shows the slot's Weapon Mesh too (dual daggers, dual pistols).
 	 * Needs an Off Hand Draw Socket, and an off-hand mesh component in the weapon Blueprint (Set Off Hand Meshes).

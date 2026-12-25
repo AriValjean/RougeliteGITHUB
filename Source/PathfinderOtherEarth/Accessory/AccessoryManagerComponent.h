@@ -18,6 +18,7 @@
 
 class UAccessoryEffect;
 class UDataTable;
+struct FDamageInfo;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAccessoryChanged, FName, AccessoryID, int32, NewCount);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAccessoryObtained, FName, AccessoryID);
@@ -55,6 +56,22 @@ public:
 	/** Looks up an accessory's row. Use this in widgets instead of Get Data Table Row. */
 	UFUNCTION(BlueprintCallable, Category = "Accessories")
 	bool GetAccessoryData(FName AccessoryID, FAccessoryData& OutData) const;
+
+	/** The accessory's row, without copying it. None if the ID isn't in the table. For C++ effects. */
+	const FAccessoryData* FindRow(FName AccessoryID) const { return FindAccessoryRow(AccessoryID); }
+
+	// ------------------------------------------------------------------
+	// Combat (called by the Health Component of whoever the player hits)
+	// ------------------------------------------------------------------
+
+	/** What a hit that is about to land gets multiplied by: (1 + every "+X% damage") x every multiplier (Glass Pact). 1 = no change. */
+	float GetOutgoingDamageMultiplier(const FDamageInfo& Hit, const AActor* Target) const;
+
+	/** A weapon or skill hit landed. Not called for damage dealt by accessories, so they can't set each other off. */
+	void NotifyHitLanded(AActor* Target, const FDamageInfo& Hit, float FinalDamage);
+
+	/** The player killed something, no matter how. */
+	void NotifyKill(AActor* Victim);
 
 	/** Every accessory held this run and its stack count. Used by the Skill Component. */
 	const TMap<FName, int32>& GetAccessoryCounts() const { return AccessoryCounts; }

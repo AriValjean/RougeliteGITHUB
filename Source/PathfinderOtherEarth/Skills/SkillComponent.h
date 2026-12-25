@@ -69,6 +69,12 @@ PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Undying);
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Channeling);
 /** Skill invulnerability (Enlightenment stance): ignores damage. Its own tag, so a dash / blink ending can't switch it off. */
 PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_SkillInvulnerable);
+/** On the ground after a knockdown: no attacks, dash or skills. */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_KnockedDown);
+/** Can't be hurt from a knockdown until just after standing up. Its own tag, because it lasts a little longer than the knockdown. */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Protected);
+/** A boss moment is playing (intro, phase change, final blow): no attacks, dash or skills, and no damage. */
+PATHFINDEROTHEREARTH_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_State_Cinematic);
 
 class AWeaponProjectile;
 
@@ -421,7 +427,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Skills|Weapon Empowerment")
 	bool HasWeaponEmpowerment() const { return WeaponEmpowerments.Num() > 0; }
 
-	/** True while a skill blocks weapon attacks (State.Channeling). The weapon's Try Fire / Try Swing check this. */
+	/** True while the player can't do anything: knocked down, or a boss moment is playing. Attacks, dash and skills all check this. */
+	UFUNCTION(BlueprintPure, Category = "Skills|State")
+	bool AreActionsBlocked() const;
+
+	/** Cuts short what a knockdown should stop: aiming, channeled skills and charges. Summons and buffs keep running. */
+	UFUNCTION(BlueprintCallable, Category = "Skills|State")
+	void InterruptSkills();
+
+	/** True while a skill (State.Channeling) or Are Actions Blocked stops weapon attacks. The weapon's Try Fire / Try Swing check this. */
 	UFUNCTION(BlueprintPure, Category = "Skills|State")
 	bool AreWeaponAttacksBlocked() const;
 
@@ -462,6 +476,10 @@ public:
 	 * stealth). Uses it up: only the first hit gets it. Breaks stealth if it was still active.
 	 */
 	bool ConsumeAmbushCrit();
+
+	/** The next weapon hit within Duration seconds is a crit, like the ambush crit (Hairsbreadth Anklet). A longer window already running stays. */
+	UFUNCTION(BlueprintCallable, Category = "Skills|State")
+	void GrantGuaranteedCrit(float Duration);
 
 	/** False while the actor is stealthed. Enemy AI only targets actors that pass this. */
 	UFUNCTION(BlueprintPure, Category = "Skills|Stealth")

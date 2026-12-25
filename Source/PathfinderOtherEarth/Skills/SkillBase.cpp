@@ -191,6 +191,7 @@ bool USkillBase::ApplySkillDamage(AActor* Target, float BaseDamage, float Attack
 	Info.Amount = ComputeSkillDamage(BaseDamage, AttackDamageScaling, bCanCrit, bIsCritical);
 	Info.bIsCritical = bIsCritical;
 	Info.DamageResponse = Response;
+	Info.Source = EHitSource::Skill;
 	Info.Instigator = GetOwningCharacter();
 
 	const bool bDamaged = Health->TakeDamage(Info, FinalDamage);

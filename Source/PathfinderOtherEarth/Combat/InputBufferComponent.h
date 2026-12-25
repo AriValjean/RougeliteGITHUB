@@ -20,6 +20,7 @@
 //
 // When an action has to wait (default rules, no notifies needed):
 //   - Dead or incapacitated (stagger / stun from the Status Effect component): everything waits.
+//   - Knocked down, or a boss moment is playing (Skill component: Are Actions Blocked): everything waits.
 //   - Dashing (State.Dashing): attacks and another dash wait for the dash to end.
 //   - Mid-swing: a ranged shot waits for the swing to end or its Combo Window (Ranged Waits For Swing).
 //     A melee press goes straight to the weapon, which already queues the next combo swing itself.

@@ -87,7 +87,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   cooldowns, subclass choice, stealth, weapon empowerment, state tags), `USkillBase` + one `USkill_*` per
   skill, `SubclassTypes.h` (DT_SubclassesCPP row: parent class, stat modifiers, Weapon Row).
 - `Combat/`: Health, Status Effects (slow, stun, root, stagger, taunt, armor break, weaken, knockback/pull
-  immunities), Hit Reaction (poise), Hit Feedback (hitstop, flash), camera shake, Input Buffer, damage debug.
+  immunities), Knockdown, Hit Reaction (poise), Hit Feedback (hitstop, flash), camera shake, Input Buffer, damage debug.
 - `RoomFlow/`: `URoomFlowSubsystem` (World → Stage → Room, seeded run), `RoomPathPlanner` (which rooms may follow which; plain
   C++, tested with thousands of simulated runs), `ARoomDirector` (one per room level;
   room clears when its enemies die), `AArenaTrigger` (waves wait until the player enters the arena), `ARoomPortal`,
@@ -137,8 +137,18 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 - **Bosses and elites (rules, moves, numbers, tuning log):** https://claude.ai/artifact/PvL57Az3B7qmr6hE59vx8s. Read it before boss or elite work and
   keep it updated. User rules (2026-12-24): fits the starseed theme, aggressive, cinematic, clear predictable patterns, medium margin for error, a damaging push attack
   against button mashing, ground indicators for ranged or far-reaching attacks. The player is locked in once a boss fight starts. Gororan part 1 (the fight) is built (2026-12-25) and
-  passes its automatic tests (`PathfinderBoss.Fight`); playtested twice on 2026-12-25, with fixes in between (Halo fills and pushes, pushes reach full distance, the blade lands with the damage); the user says it feels good, debug text and moving on to the next stage work. Decided, not built: Star Pulse knocks the player down for a couple of seconds, avoiding it stays rewarded with an opening: `BP_Boss_Gororan` in `Forest_Boss_Claude`, tables, strike, gate and
-  materials in `Content/Systems/BossSystem` (sources `SourceArt/Tables/DT_Boss*.csv`). Placeholder body and effects. Part 2 (cinematics) needs its own plan.
+  passes its automatic tests (`PathfinderBoss.Fight`); playtested twice on 2026-12-25, with fixes in between (Halo fills and pushes, pushes reach full distance, the blade lands with the damage); the user says it feels good, debug text and moving on to the next stage work. The fight's assets: `BP_Boss_Gororan` in `Forest_Boss_Claude`, tables, strike, gate and
+  materials in `Content/Systems/BossSystem` (sources `SourceArt/Tables/DT_Boss*.csv`). Placeholder body and effects.
+- **Gororan part 2, built 2026-12-25, playtested once by the user** (only note: a longer intro, now 7 instead of 5 s; `PathfinderBoss.Fight` passes): Star Pulse knocks the player down for 2.5 s in total
+  (`Combat/KnockdownComponent` on `BP_PlayerCharacter`), avoiding it gives a 2.5 s opening. Intro, phase change, final blow: `EnemyAI/BossCinematicComponent` on `BP_Boss_Gororan`; the sequences in
+  `BossSystem/Cinematics` hold cameras and the boss stand-in, filmed around the boss's feet; times are in DT_BossesCPP. Night sky and mandala shader code: `SourceArt/Shaders`. He falls on his back, not on his knees: no kneeling animation yet.
+- **Boss sound, effect and music framework (built 2026-12-25; fight, boss and story tests pass; not playtested by the user):** `EnemyAI/BossCueComponent` (component `BossCue` on the boss) plays
+  `DT_BossCuesCPP` (row = one sound, effect, shake or montage at a moment; 13 placeholder test rows) and the music columns of DT_BossesCPP (no music chosen). Each move has a montage
+  `AM_Gororan_*` (five hold placeholder animations). Volume groups, distance and limits: `/Game/Systems/Audio`. Only sounds that use these groups follow the settings sliders; a default for the
+  whole game would be Project Settings → Audio → Default Sound Class = SC_SFX (not done, needs the user's yes). How-to for the user: boss doc, "How to change a boss".
+- **Animating a boss in a cinematic:** the three `LS_Gororan_*` hold a stand-in (binding tag `Boss`, never remove it) that the real boss replaces at runtime. Intro and final blow also need
+  "... Sequence Moves Body" on the Boss Cinematic component. Tested with a temporary animation in the intro and the phase change, then removed.
+- **Placed boss copies keep old values.** After changing a component on `BP_Boss_Gororan`, compare the copy in `Forest_Boss_Claude`. Through MCP, set one property (one axis) per call: each change rebuilds the component.
 - **Debug text for every boss and elite (user rule, 2026-12-25):** while playing, the screen must show which attack is being cast and when. Any new boss
   or elite needs it. Written in `EnemyAI/BossDebugText` (console `Boss.DebugText 0/1`, on by default, log LogBossText); works in a playtest (2026-12-25). Automatic for the tiers Elite and Boss.
 - **Enemy walk speed** comes from Max Walk Speed on the Character Movement component. For Gororan, neither the stats row nor the Blueprint's `walk Speed`
@@ -168,6 +178,8 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
   and `LowHealthAccessoriesShown` (1 health deal): 1 = random accessory, 3 = the player chooses. Which one is to be playtested.
 - Miser's Tooth (`Acc_Relic_MisersTooth`): secret-only accessory, damage from unspent gold.
 - Room cleared sound: Project Settings → Game → Room Flow → Sounds (no sound chosen yet).
+- Accessory table fixed 2026-12-25: a row that adds to Crit Rate, Crit Damage or Cooldown Reduction must use **Flat** (Percent multiplies the base, and base Cooldown Reduction is 0).
+  The stats page shows accessory bonuses correctly (checked in a hidden game run); it still shows decimals such as 812.5 or 2.5%, and its Accessories column also counts subclass bonuses and temporary buffs. Kaelith's Charm, Heartwood Totem and Thalvorn's Sigil are out of chests until their effects exist. Ideas: https://claude.ai/artifact/96E9RbSypdjUeU3GkD2E9v.
 - `BP_BasicChest` is the old chest, only in old Forest maps. Not built: real chest models, secrets.
 
 ## Run-end screen (built 2026-12-23)
@@ -198,7 +210,7 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 Status, rules and what is left: `Docs/Guidance.md`. Numbers: `DT_GuidanceCPP`; pictures and colors: Project Settings → Game → Guidance.
 User rules: secrets never show on the compass; ONE red arrow, only after a hit from off screen, pointing to where it came from.
 
-## Starseed origins (built 2026-12-24, NOT tested; giving-up rule added after that build)
+## Starseed origins (built 2026-12-24; table active and automatic tests pass 2026-12-25, not playtested)
 
 - Story direction (user decision 2026-12-24): the player is a starseed. Write the story as if there is ONE protagonist; the origin is an
   extra layer. Different character models per origin: decided later, nothing may depend on them.
@@ -206,8 +218,8 @@ User rules: secrets never show on the compass; ONE red arrow, only after a hit f
   origin** (user rule, like Hades: it undoes the night); closing the game mid-run counts as giving up. Never the same one twice in a
   row. Later a meta upgrade lets the player choose (`Set Origin`).
 - An origin = look and story + one small perk, no downside. Class base stats stay. Perk numbers are first guesses.
-- Data: `DT_OriginsCPP` (row struct OriginRow; starting rows in `SourceArt/Tables/DT_OriginsCPP.csv`, still to be imported next to
-  DT_ClassDefinitionsCPP). Settings: Project Settings → Game → Classes and Origins. The perk counts in the Meta column of the Stats tab.
+- Data: `DT_OriginsCPP` (row struct OriginRow; in `Content/Systems/MetaProgression_System`, imported 2026-12-25 from `SourceArt/Tables/DT_OriginsCPP.csv`). Active: `Config/DefaultGame.ini` points to it.
+  Settings: Project Settings → Game → Classes and Origins. The perk counts in the Meta column of the Stats tab (it was a fixed 0 until 2026-12-25; fixed in `w_statrow` → Refresh Row, checked for all six origins).
 - Dialogue: condition **Origin Is** and `{Origin}` in lines. Not built: showing the origin on screen, the meta upgrade.
 
 ## Dialogue and lore (built 2026-12-22)
@@ -274,7 +286,7 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave entrance room).
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.
-Bosses: `Boss.Start`, `Boss.Phase2`, `Boss.Move <row in DT_BossMovesCPP>`, `Boss.Print`, `Boss.DebugText <0|1>`; logs LogBoss, LogBossText.
+Bosses: `Boss.Start`, `Boss.Phase2`, `Boss.Move <row in DT_BossMovesCPP>`, `Boss.Print`, `Boss.DebugText <0|1>`, `Boss.Cues <0|1>`, `Boss.Moment <Intro|PhaseChange|FinalBlow>`; logs LogBoss, LogBossText, LogBossCue.
 Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood] [Count]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
 Origins: `Origin.Print`, `Origin.Set <row>`, `Origin.Reroll`.
 Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]

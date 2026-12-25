@@ -1,7 +1,7 @@
 ---,Boss,Phase,Trigger,Moves,Opening,bOpeningOnlyIfAvoided,Cooldown,Weight
 Gororan_P1_Close,Boss_Gororan,1,Close,"(""Gororan_CrescentSweep"",""Gororan_CrescentSweepNext"",""Gororan_StarfallSlam"")",2.5,False,0,1
 Gororan_P1_Far,Boss_Gororan,1,Far,"(""Gororan_FallingStars"",""Gororan_CometLeap"")",1.5,False,8,1
-Gororan_P1_Push,Boss_Gororan,1,Pressure,"(""Gororan_StarPulse"")",1.5,True,10,1
+Gororan_P1_Push,Boss_Gororan,1,Pressure,"(""Gororan_StarPulse"")",2.5,True,10,1
 Gororan_P2_Close,Boss_Gororan,2,Close,"(""Gororan_CrescentSweep"",""Gororan_CrescentSweepNext"",""Gororan_CrescentSweepNext"",""Gororan_StarfallSlam"",""Gororan_Halo"")",2.5,False,0,1
 Gororan_P2_Far,Boss_Gororan,2,Far,"(""Gororan_Constellation"",""Gororan_CometLeap"",""Gororan_StarfallSlam"",""Gororan_Halo"")",2.5,False,10,1
-Gororan_P2_Push,Boss_Gororan,2,Pressure,"(""Gororan_StarPulse"",""Gororan_CometLeap"")",1.5,True,10,1
+Gororan_P2_Push,Boss_Gororan,2,Pressure,"(""Gororan_StarPulse"",""Gororan_CometLeap"")",2.5,True,10,1

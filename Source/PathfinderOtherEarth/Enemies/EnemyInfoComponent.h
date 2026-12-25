@@ -51,6 +51,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	UHealthComponent* GetHealthComponent() const;
 
+	/** Shows the screen health bar now. Runs by itself, except for a boss with an intro: there the intro calls it. */
+	UFUNCTION(BlueprintCallable, Category = "Enemy")
+	void ShowScreenHealthBar();
+
 	/** Finds the info component on any actor. */
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	static UEnemyInfoComponent* FindEnemyInfo(const AActor* Actor);

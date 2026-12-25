@@ -105,6 +105,7 @@ void USkill_DivineShield::Explode()
 		Info.Amount = ExplosionDamage;
 		Info.bIsCritical = bCrit;
 		Info.DamageResponse = EDamageResponse::DefaultReaction;
+		Info.Source = EHitSource::Skill;
 		Info.Instigator = Character;
 		float FinalDamage = 0.f;
 		if (Health->TakeDamage(Info, FinalDamage))

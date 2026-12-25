@@ -20,6 +20,7 @@
 #include "RoomFlow/RunSummaryWidget.h"
 #include "CommonActivatableWidget.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -402,7 +403,7 @@ public:
 		{
 			if (Frames - SaveFrame < 75) { return false; }
 			const UPathfinderMetaSave* Save = Cast<UPathfinderMetaSave>(UGameplayStatics::LoadGameFromSlot(Meta->GetSaveSlotName(), 0));
-			Test->TestTrue(TEXT("saved"), Save && Save->SaveVersion == 4 && Save->Story.Runs.Deaths == Runs.Deaths && Save->Story.FoundLore.Contains(TEXT("Lore_Test"))
+			Test->TestTrue(TEXT("saved"), Save && Save->SaveVersion == 5 && Save->Story.Runs.Deaths == Runs.Deaths && Save->Story.FoundLore.Contains(TEXT("Lore_Test"))
 				&& Save->Story.HeardConversations.Contains(TEXT("Enchantress_Lore_Test")));
 			Meta->EditStoryProgress().HeardConversations.Remove(TEXT("Enchantress_Lore_Test"));
 			UGameplayStatics::OpenLevel(World, TEXT("/Game/Levels/Stages/Forest_1/Forest_ClaudeTest2"));

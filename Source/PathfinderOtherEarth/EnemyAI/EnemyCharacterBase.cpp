@@ -2,6 +2,7 @@
 
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "EnemyAI/AnimNotifyState_EnemyHitWindow.h"
+#include "EnemyAI/BossCinematicComponent.h"
 #include "EnemyAI/BossDebugText.h"
 #include "EnemyAI/BossFightComponent.h"
 #include "EnemyAI/EnemyAIController.h"
@@ -715,8 +716,12 @@ void AEnemyCharacterBase::HandleDeath(AActor* Killer)
 		Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
+	// A boss with a final blow falls to its knees instead: the Boss Cinematic component does that and hides the body at the end.
+	const UBossCinematicComponent* Cinematic = FindComponentByClass<UBossCinematicComponent>();
+	const bool bFinalBlow = Cinematic && Cinematic->HasFinalBlow();
+
 	// Placeholder death: ragdoll (replace with a death montage later).
-	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	if (USkeletalMeshComponent* MeshComp = bFinalBlow ? nullptr : GetMesh())
 	{
 		MeshComp->SetCollisionProfileName(RagdollProfileName);
 		MeshComp->SetSimulatePhysics(true);
@@ -724,7 +729,7 @@ void AEnemyCharacterBase::HandleDeath(AActor* Killer)
 
 	OnEnemyDied(Killer);
 
-	SetLifeSpan(CorpseLifeSpan);
+	SetLifeSpan(bFinalBlow ? Cinematic->GetFinalBlowTime() + 1.f : CorpseLifeSpan);
 }
 
 void AEnemyCharacterBase::GrantXP() const

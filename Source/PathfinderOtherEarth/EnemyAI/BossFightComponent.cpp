@@ -2,8 +2,10 @@
 
 #include "EnemyAI/BossFightComponent.h"
 #include "Combat/HealthComponent.h"
+#include "Combat/KnockdownComponent.h"
 #include "Combat/StatusEffectComponent.h"
 #include "EnemyAI/AnimNotifyState_EnemyHitWindow.h"
+#include "EnemyAI/BossCinematicComponent.h"
 #include "EnemyAI/BossDebugText.h"
 #include "EnemyAI/BossPatternPicker.h"
 #include "EnemyAI/BossStrike.h"
@@ -32,14 +34,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogBoss, Log, All);
 namespace
 {
 	const FName PressureGlowTag(TEXT("PressureGlow"));
-
-	/** The player counts as attacking for this long after a hit, so slow and fast weapons fill the meter alike. */
-	constexpr double HittingMemory = 1.2;
-
-	/** Steps stop this far from the player (edge to edge). */
-	constexpr float StepGap = 100.f;
-
-	constexpr float LeapHeight = 700.f;
 }
 
 UBossFightComponent::UBossFightComponent()
@@ -66,6 +60,11 @@ void UBossFightComponent::BeginPlay()
 	}
 
 	LoadRows();
+	Cinematic = GetOwner()->FindComponentByClass<UBossCinematicComponent>();
+	if (Cinematic)
+	{
+		Cinematic->SetBossRow(Boss);
+	}
 	Health->SetInvincible(true); // until the fight starts
 	Health->OnHealthChanged.AddUniqueDynamic(this, &UBossFightComponent::HandleHealthChanged);
 	Health->OnDamaged.AddUniqueDynamic(this, &UBossFightComponent::HandleDamaged);
@@ -160,6 +159,7 @@ void UBossFightComponent::StartFight()
 	{
 		Text->ReportNote(Enemy, TEXT("Fight starts"));
 	}
+	bIntroPlayed = Cinematic && Cinematic->PlayIntro();
 	OnFightStarted.Broadcast();
 }
 
@@ -198,6 +198,12 @@ float UBossFightComponent::GetTargetDistance() const
 	}
 	return FMath::Max(0.f, FVector::Dist2D(Enemy->GetActorLocation(), Target->GetActorLocation())
 		- Enemy->GetSimpleCollisionRadius() - Target->GetSimpleCollisionRadius());
+}
+
+bool UBossFightComponent::IsPlayerDown() const
+{
+	const UKnockdownComponent* Knockdown = UKnockdownComponent::FindKnockdown(UGameplayStatics::GetPlayerCharacter(this, 0));
+	return Knockdown && Knockdown->IsKnockedDown();
 }
 
 void UBossFightComponent::SetAIPaused(bool bPause)
@@ -280,10 +286,11 @@ void UBossFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	switch (State)
 	{
 	case EBossState::Starting:
-		if (InState >= Boss.StartDelay)
+		if (bIntroPlayed ? !Cinematic->IsPlaying() : InState >= Boss.StartDelay)
 		{
 			Health->SetInvincible(false);
-			NextPatternTime = Now();
+			// After an intro the player gets a moment to find their character again.
+			NextPatternTime = Now() + (bIntroPlayed ? Boss.PausePhase1 : 0.f);
 			SetState(EBossState::Ready);
 		}
 		break;
@@ -320,7 +327,8 @@ void UBossFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 				Anim->Montage_SetPlayRate(Move.Montage, 1.f / FMath::Max(0.1f, Move.Montage->RateScale));
 			}
 		}
-		if (MoveHitDone >= 0.0 && Now() - MoveHitDone >= Move.AfterHit)
+		// Knocked down by this move: the next one waits until they are back on their feet.
+		if (MoveHitDone >= 0.0 && Now() - MoveHitDone >= Move.AfterHit && !IsPlayerDown())
 		{
 			FinishMove();
 		}
@@ -354,7 +362,7 @@ void UBossFightComponent::UpdateSituation(float DeltaTime)
 	}
 	SecondsFar = Distance > Boss.FarRange ? SecondsFar + DeltaTime : 0.f;
 	SecondsNotClose = Distance > Boss.CloseRange ? SecondsNotClose + DeltaTime : 0.f;
-	Pressure = BossPatternPicker::UpdatePressure(Pressure, DeltaTime, Boss, Phase, Distance, Now() - LastHitTime <= HittingMemory,
+	Pressure = BossPatternPicker::UpdatePressure(Pressure, DeltaTime, Boss, Phase, Distance, Now() - LastHitTime <= Boss.HitMemory,
 		State == EBossState::Opening);
 	UpdateGlow();
 }
@@ -366,7 +374,7 @@ void UBossFightComponent::UpdateSituation(float DeltaTime)
 FName UBossFightComponent::PickPattern() const
 {
 	// A full pressure meter doesn't wait for the pause: the push comes right after the opening.
-	if (State != EBossState::Ready || bPhaseChangePending || !GetTarget() || (Now() < NextPatternTime && Pressure < 1.f))
+	if (State != EBossState::Ready || bPhaseChangePending || !GetTarget() || IsPlayerDown() || (Now() < NextPatternTime && Pressure < 1.f))
 	{
 		return NAME_None;
 	}
@@ -394,7 +402,7 @@ FName UBossFightComponent::PickPattern() const
 
 bool UBossFightComponent::WantsToAttack() const
 {
-	return (State == EBossState::Ready && !ForcedMove.IsNone() && GetTarget()) || !PickPattern().IsNone();
+	return (State == EBossState::Ready && !ForcedMove.IsNone() && GetTarget() && !IsPlayerDown()) || !PickPattern().IsNone();
 }
 
 bool UBossFightComponent::StartPattern()
@@ -515,7 +523,10 @@ void UBossFightComponent::SpawnStrike()
 	if (ABossStrike* Strike = GetWorld()->SpawnActor<ABossStrike>(Class, SpawnTransform, SpawnParams))
 	{
 		Strike->InitStrike(Move, Enemy->MakeHitInfo(Move.DamageMultiplier), Move.bLinkMarks && Index > 0 ? &LastMark : nullptr);
-		Strike->OnResolved.BindUObject(this, &UBossFightComponent::HandleStrikeResolved);
+		// Sent along, because a ring can still catch the player when the boss is already doing its next move.
+		const FName MoveId = Pattern.Moves.IsValidIndex(MoveIndex) ? Pattern.Moves[MoveIndex] : FName();
+		Strike->OnResolved.BindUObject(this, &UBossFightComponent::HandleStrikeResolved, MoveId, Location);
+		Strike->OnPlayerHit.BindUObject(this, &UBossFightComponent::HandleStrikeHitPlayer, MoveId, Location);
 		Strike->FinishSpawning(SpawnTransform);
 		Strikes.RemoveAll([](const ABossStrike* Old) { return !IsValid(Old) || !Old->IsWarning(); });
 		Strikes.Add(Strike);
@@ -526,12 +537,19 @@ void UBossFightComponent::SpawnStrike()
 	{
 		StartLeap(Location);
 	}
+	OnMarkShown.Broadcast(Pattern.Moves.IsValidIndex(MoveIndex) ? Pattern.Moves[MoveIndex] : FName(), Location);
 }
 
-void UBossFightComponent::HandleStrikeResolved(bool bHit)
+void UBossFightComponent::HandleStrikeResolved(bool bHit, FName MoveId, FVector Location)
 {
 	++StrikesResolved;
 	bMoveHit |= bHit;
+	OnMoveHit.Broadcast(MoveId, Location);
+}
+
+void UBossFightComponent::HandleStrikeHitPlayer(FName MoveId, FVector Location)
+{
+	OnPlayerHit.Broadcast(MoveId, Location);
 }
 
 void UBossFightComponent::FinishMove()
@@ -604,6 +622,7 @@ void UBossFightComponent::HandleInterrupted()
 		}
 		NextPatternTime = Now() + (Phase >= 2 ? Boss.PausePhase2 : Boss.PausePhase1);
 		SetState(EBossState::Ready);
+		OnPatternCut.Broadcast();
 	}
 }
 
@@ -640,7 +659,11 @@ void UBossFightComponent::StartPhaseChange()
 	ACharacter* Player = UGameplayStatics::GetPlayerCharacter(this, 0);
 	if (Player && FVector::Dist2D(Player->GetActorLocation(), Enemy->GetActorLocation()) <= Boss.PhaseChangeRange)
 	{
-		ABossStrike::Push(Player, Enemy->GetActorLocation(), Boss.PhaseChangePush);
+		ABossStrike::Push(Player, Enemy->GetActorLocation(), Boss.PhaseChangePush, Boss.PhaseChangeLift);
+	}
+	if (Cinematic)
+	{
+		Cinematic->PlayPhaseChange();
 	}
 	OnPhaseChanging.Broadcast(Phase);
 }
@@ -655,6 +678,10 @@ void UBossFightComponent::HandleDeath(AActor* Killer)
 	HandleInterrupted();
 	SetOverlay(nullptr);
 	SetState(EBossState::Dead);
+	if (Cinematic)
+	{
+		Cinematic->PlayFinalBlow();
+	}
 }
 
 // ======================================================================
@@ -665,7 +692,7 @@ void UBossFightComponent::StartStep()
 {
 	const ACharacter* Target = GetTarget();
 	UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement();
-	const float Distance = Target ? FMath::Min(Move.StepDistance, GetTargetDistance() - StepGap) : 0.f;
+	const float Distance = Target ? FMath::Min(Move.StepDistance, GetTargetDistance() - Move.StepGap) : 0.f;
 	if (!Movement || Distance <= 10.f)
 	{
 		return;
@@ -716,7 +743,7 @@ void UBossFightComponent::UpdateLeap()
 	}
 	const float Alpha = FMath::Clamp((Now() - MoveStart) / FMath::Max(0.1f, Move.Warning), 0.0, 1.0);
 	FVector Location = FMath::Lerp(LeapFrom, LeapTo, FMath::InterpEaseIn(0.f, 1.f, Alpha, 1.5f));
-	Location.Z += 4.f * LeapHeight * Alpha * (1.f - Alpha);
+	Location.Z += 4.f * Move.LeapHeight * Alpha * (1.f - Alpha);
 	Enemy->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
@@ -745,15 +772,14 @@ void UBossFightComponent::PlayMoveMontage()
 	{
 		return;
 	}
-	// The hit window opens when the swing starts. The blade comes through this much later (seconds in the animation, measured
-	// on a recording of the slam and the sweep).
-	constexpr float BladeDelay = 0.15f;
+	// The hit window opens when the swing starts. The blade comes through Montage Hit Delay later (0.15 was measured on a
+	// recording of the slam and the sweep).
 	float HitTime = 0.f;
 	for (const FAnimNotifyEvent& Notify : Move.Montage->Notifies)
 	{
 		if (Notify.NotifyStateClass && Notify.NotifyStateClass->IsA<UAnimNotifyState_EnemyHitWindow>())
 		{
-			HitTime = FMath::Min(Notify.GetTriggerTime() + BladeDelay, Notify.GetEndTriggerTime());
+			HitTime = FMath::Min(Notify.GetTriggerTime() + Move.MontageHitDelay, Notify.GetEndTriggerTime());
 			break;
 		}
 	}
@@ -774,6 +800,36 @@ bool UBossFightComponent::ForceMove(FName MoveId)
 	}
 	ForcedMove = MoveId;
 	return true;
+}
+
+bool UBossFightComponent::ReplayMoment(EBossMoment Moment)
+{
+	if (!Enemy || !Health || !Cinematic || State == EBossState::Dead || Cinematic->IsPlaying())
+	{
+		return false;
+	}
+	if (State == EBossState::Waiting && Moment == EBossMoment::Intro)
+	{
+		StartFight();
+		return true;
+	}
+	if (State == EBossState::Waiting)
+	{
+		return false; // still underground
+	}
+	if (Moment == EBossMoment::PhaseChange)
+	{
+		StartPhaseChange();
+		return true;
+	}
+	// He waits the same way as during a real intro, then goes on fighting.
+	Enemy->CancelAttack();
+	Health->SetInvincible(true);
+	SetOverlay(nullptr);
+	SetAIPaused(true);
+	SetState(EBossState::Starting);
+	bIntroPlayed = Cinematic->Replay(Moment);
+	return bIntroPlayed;
 }
 
 FString UBossFightComponent::Describe() const
@@ -823,6 +879,27 @@ static FAutoConsoleCommandWithWorld GBossPhase2Command(TEXT("Boss.Phase2"), TEXT
 			if (UHealthComponent* BossHealth = UHealthComponent::FindHealthComponent(Fight.GetOwner()); BossHealth && Fight.GetPhase() == 1)
 			{
 				BossHealth->RestoreCurrentHealth(BossHealth->GetMaxHealth() * 0.49f);
+			}
+		});
+	}), ECVF_Cheat);
+
+static FAutoConsoleCommandWithWorldAndArgs GBossMomentCommand(TEXT("Boss.Moment"), TEXT("Debug: plays a cinematic again. Boss.Moment <Intro|PhaseChange|FinalBlow>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const FString Name = Args.Num() > 0 ? Args[0] : FString();
+		const EBossMoment Moment = Name == TEXT("Intro") ? EBossMoment::Intro
+			: Name == TEXT("PhaseChange") ? EBossMoment::PhaseChange
+			: Name == TEXT("FinalBlow") ? EBossMoment::FinalBlow : EBossMoment::None;
+		if (Moment == EBossMoment::None)
+		{
+			UE_LOG(LogBoss, Warning, TEXT("Boss.Moment: use Intro, PhaseChange or FinalBlow."));
+			return;
+		}
+		ForEachBoss(World, [Moment](UBossFightComponent& Fight)
+		{
+			if (!Fight.ReplayMoment(Moment))
+			{
+				UE_LOG(LogBoss, Warning, TEXT("Boss.Moment: not possible now (the fight hasn't started, a cinematic is playing, the boss is dead, or it doesn't have this one)."));
 			}
 		});
 	}), ECVF_Cheat);

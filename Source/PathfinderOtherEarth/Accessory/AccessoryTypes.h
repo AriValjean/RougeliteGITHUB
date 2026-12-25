@@ -24,6 +24,8 @@
 #include "AccessoryTypes.generated.h"
 
 class UAccessoryEffect;
+class UNiagaraSystem;
+class USoundBase;
 
 /** Which shop card an accessory belongs to. New values go at the END so existing rows keep theirs. */
 UENUM(BlueprintType)
@@ -148,4 +150,42 @@ struct PATHFINDEROTHEREARTH_API FAccessoryData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Chance = 0.f;
+
+	// Numbers for the effects in AccessoryEffects_*.h. Each effect says there which ones it reads; the others stay 0.
+
+	/** A second strength (Frenzy Band: move speed. Thrice-Struck Bell: knockback). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect")
+	float SecondMagnitude = 0.f;
+
+	/** How long a buff or a "next hit" bonus lasts. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0", Units = "s"))
+	float Duration = 0.f;
+
+	/** Extra Duration for each copy after the first. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0", Units = "s"))
+	float DurationPerStack = 0.f;
+
+	/** How far it reaches. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0", Units = "cm"))
+	float Radius = 0.f;
+
+	/** Seconds before it can work again. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0", Units = "s"))
+	float InternalCooldown = 0.f;
+
+	/** What has to be true first: a health fraction (0.9 = 90%), or for Frenzy Band the seconds the kills must fall in. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0.0"))
+	float Threshold = 0.f;
+
+	/** How many: hits, kills, dashes, stacks or targets. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (ClampMin = "0"))
+	int32 Count = 0;
+
+	/** Effect played where it happens (explosion, lightning, shockwave). Optional. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect", meta = (DisplayName = "Trigger FX"))
+	TSoftObjectPtr<UNiagaraSystem> TriggerFX;
+
+	/** Sound played where it happens. Optional. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessory|Effect")
+	TSoftObjectPtr<USoundBase> TriggerSound;
 };

@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/SkillComponent.cpp
 
 #include "Skills/SkillComponent.h"
+#include "CollisionQueryParams.h" // Skill Base needs it
 #include "Skills/SkillBase.h"
 #include "Items/WeaponManagerComponent.h"
 #include "Items/WeaponProjectile.h"
@@ -24,6 +25,9 @@ UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_DivineShield, "State.DivineShield", "Di
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Undying, "State.Undying", "Last Rites: health can't drop below 1.");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Channeling, "State.Channeling", "A skill is channeling: weapon attacks (M1 / M2) are blocked, dashing is still allowed.");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_SkillInvulnerable, "State.SkillInvulnerable", "A skill makes the player invulnerable (Enlightenment stance).");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_KnockedDown, "State.KnockedDown", "On the ground after a knockdown: no attacks, dash or skills.");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Protected, "State.Protected", "Can't be hurt: from a knockdown until just after standing up.");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(TAG_State_Cinematic, "State.Cinematic", "A boss moment is playing: no attacks, dash or skills, and no damage.");
 
 namespace
 {
@@ -114,6 +118,11 @@ void USkillComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 {
+	if (AreActionsBlocked())
+	{
+		return false;
+	}
+
 	// Using a different skill (e.g. dash) while aiming cancels the aim.
 	if (bIsTargetingSkill && Slot != TargetingSlot)
 	{
@@ -303,7 +312,7 @@ void USkillComponent::BeginSkillInput(ESkillSlot Slot)
 {
 	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
 	UWorld* World = GetWorld();
-	if (!Equipped || !Equipped->Skill || !World)
+	if (!Equipped || !Equipped->Skill || !World || AreActionsBlocked())
 	{
 		return;
 	}
@@ -1092,9 +1101,33 @@ FWeaponEmpowerment USkillComponent::GetWeaponEmpowerment() const
 	return Combined;
 }
 
+bool USkillComponent::AreActionsBlocked() const
+{
+	return StateTags.HasTag(TAG_State_KnockedDown) || StateTags.HasTag(TAG_State_Cinematic);
+}
+
+void USkillComponent::InterruptSkills()
+{
+	CancelTargeting();
+	const bool bChanneling = StateTags.HasTag(TAG_State_Channeling);
+	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
+	{
+		USkillBase* Skill = Pair.Value.Skill;
+		if (!Skill || !Skill->IsActive())
+		{
+			continue;
+		}
+		// Channels hold the Channeling tag and are always the Ultimate; charges are the skills an attack press ends.
+		if (Skill->EndsOnAttackInput() || (bChanneling && Pair.Key == ESkillSlot::Ultimate))
+		{
+			Skill->EndSkill();
+		}
+	}
+}
+
 bool USkillComponent::AreWeaponAttacksBlocked() const
 {
-	return StateTags.HasTag(TAG_State_Channeling);
+	return StateTags.HasTag(TAG_State_Channeling) || AreActionsBlocked();
 }
 
 void USkillComponent::NotifyWeaponHit(AActor* Target, float FinalDamage, bool bWasCritical, bool bMelee)
@@ -1215,6 +1248,17 @@ bool USkillComponent::ConsumeAmbushCrit()
 	return false;
 }
 
+void USkillComponent::GrantGuaranteedCrit(float Duration)
+{
+	UWorld* World = GetWorld();
+	if (!World || Duration <= 0.f || World->GetTimerManager().GetTimerRemaining(AmbushTimer) >= Duration)
+	{
+		return;
+	}
+	StateTags.AddTag(TAG_State_AmbushCrit);
+	World->GetTimerManager().SetTimer(AmbushTimer, this, &USkillComponent::ClearAmbushCrit, Duration, false);
+}
+
 void USkillComponent::ClearAmbushCrit()
 {
 	if (UWorld* World = GetWorld())
@@ -1259,5 +1303,5 @@ bool USkillComponent::HasStateTag(FGameplayTag Tag) const
 bool USkillComponent::IsInvincible() const
 {
 	return StateTags.HasTag(TAG_State_Invincible) || StateTags.HasTag(TAG_State_DivineShield)
-		|| StateTags.HasTag(TAG_State_SkillInvulnerable);
+		|| StateTags.HasTag(TAG_State_SkillInvulnerable) || StateTags.HasTag(TAG_State_Protected) || StateTags.HasTag(TAG_State_Cinematic);
 }

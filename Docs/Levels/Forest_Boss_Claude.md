@@ -52,14 +52,15 @@ that (see the doc's tuning log). Second playtest the same day as Rogue: feels go
 | Actor | Details |
 | --- | --- |
 | Player start | (-44, 0) on the terrace, facing +X |
-| Boss | BP_Boss_Gororan at (20, 0), scale 3, facing the entrance. Waits, and can't be hurt, until the arena trigger. The placed copy's Max Walk Speed is 450 |
+| Boss | BP_Boss_Gororan at (20, 0), scale 3, facing the entrance. Waits, and can't be hurt, until the arena trigger. The placed copy's Max Walk Speed is 450. Starts underground and rises in the intro |
 | Arena trigger | BP_ArenaTrigger at (-28, 0), just past the ramp foot, Y scale 2.9. Starts the fight |
 | Boss gate | BP_BossGate at (-36, 0) on the ramp. Wall of starlight: closes when the fight starts, opens when the room is cleared |
 | Spawn points (6) | For adds the boss may summon: 31 m from the center at 20, 90, 160, 200, 270 and 340 degrees, facing the center |
 | Room director | (-44, -5) on the terrace |
 | Stage portal | BP_BasePortal at (44, 0), on the ground, yaw 90, Portal Index 0, in the exit alcove (height and rotation fixed 2026-12-18) |
 | Nav mesh bounds | x -49..48 m, y -40..40 m, z -5..12 m. Nav built 2026-12-25 (rebuild with Build > Build Paths after moving anything solid) |
-| Lighting | Template sky, sun, fog, clouds and sky sphere grouped in the Lighting folder |
+| Lighting | Template sky, sun, fog, clouds and sky sphere grouped in the Lighting folder. The boss intro turns it to night while playing, the final blow back to day |
+| Room director | Clear Delay 4.2 s, so the exit opens after the final blow (4 s) |
 
 ## Comparison with the rules (Docs/LevelDesignDecisions.md)
 
@@ -100,7 +101,7 @@ Unfinished as of 2026-12-25:
   while the old room unloads. Still to decide: whether the player is locked in at all, and its Forest look (mist,
   roots growing over the doorway, a stone slab or thorns). If there is no lock-in, rename the BO_Gate shapes to
   Entrance.
-- **Gororan: the fight is built (2026-12-25), cinematics are not.** After the first real playtest, revisit the arena size, the pillars (remove
+- **Gororan: the fight and the three cinematics are built (2026-12-25); playtested, the intro is now 7 s.** Still to revisit: the arena size, the pillars (remove
   them for a big charger, keep them for a ranged boss), the soft bank and the add spawn points.
 - The boss gate's look was toned down after an editor capture and not looked at again.
 - The test confirms the room clears and the gate opens when Gororan dies. Moving on to the next stage works (user, 2026-12-25).

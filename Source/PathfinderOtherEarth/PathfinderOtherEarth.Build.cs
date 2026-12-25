@@ -25,6 +25,9 @@ public class PathfinderOtherEarth : ModuleRules
 		// Slate is needed by CommonUI widgets.
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
+		// Boss intros, phase changes and final blows are Level Sequences.
+		PrivateDependencyModuleNames.AddRange(new string[] { "LevelSequence", "MovieScene", "MovieSceneTracks" });
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 

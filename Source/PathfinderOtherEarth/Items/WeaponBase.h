@@ -597,6 +597,13 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> MeleeOffHandRowMesh;
 
+	/** Each slot's row Holstered Mesh (a closed book). None = the slot looks the same drawn and holstered. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> RangedHolsteredRowMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> MeleeHolsteredRowMesh;
+
 	/** Loaded on equip from each slot's soft Projectile Class (UPROPERTY so it stays loaded while equipped). */
 	UPROPERTY(Transient)
 	TSubclassOf<AActor> RangedProjectileClass;
@@ -676,6 +683,9 @@ private:
 
 	/** Puts the loaded row meshes on the slot mesh components (no-op until both are known). */
 	void ApplyRowMeshes();
+
+	/** Remembers which slots are in the hand, and swaps between Weapon Mesh and Holstered Mesh for rows that have one. */
+	void SetSlotsInHand(bool bRanged, bool bMelee);
 	void PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<UAnimMontage>>& OutMontages);
 
 	FName RangedDrawSocket;
@@ -687,6 +697,8 @@ private:
 	FName MeleeOffHandDrawSocket;
 	FName MeleeOffHandHolsterSocket;
 	bool bIsDrawn = false;
+	bool bRangedSlotOut = false; // that slot's weapon is in the hand right now (picks Weapon Mesh or Holstered Mesh)
+	bool bMeleeSlotOut = false;
 	bool bMeleeInHand = false; // One Weapon In Hand: which slot Draw brings out (last one used)
 
 	// Ranged

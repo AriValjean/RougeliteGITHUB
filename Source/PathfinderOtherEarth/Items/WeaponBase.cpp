@@ -295,6 +295,8 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	MeleeRowMesh = InMeleeSlot.WeaponMesh.LoadSynchronous();
 	RangedOffHandRowMesh = InRangedSlot.OffHandMesh.LoadSynchronous();
 	MeleeOffHandRowMesh = InMeleeSlot.OffHandMesh.LoadSynchronous();
+	RangedHolsteredRowMesh = InRangedSlot.HolsteredMesh.LoadSynchronous();
+	MeleeHolsteredRowMesh = InMeleeSlot.HolsteredMesh.LoadSynchronous();
 	ApplyRowMeshes();
 
 	LoadedSlotAssets.Reset();
@@ -537,17 +539,21 @@ void AWeaponBase::ApplyRowMeshes()
 		}
 	};
 
+	// Holstered slots show their Holstered Mesh, if the row has one (closed book); otherwise the Weapon Mesh.
+	UStaticMesh* RangedLook = !bRangedSlotOut && RangedHolsteredRowMesh ? RangedHolsteredRowMesh.Get() : RangedRowMesh.Get();
+	UStaticMesh* MeleeLook = !bMeleeSlotOut && MeleeHolsteredRowMesh ? MeleeHolsteredRowMesh.Get() : MeleeRowMesh.Get();
+
 	// One weapon for both slots (staff, greatsword): the melee slot's mesh wins, ranged as fallback.
 	if (RangedMesh && RangedMesh == MeleeMesh)
 	{
-		ApplyOne(MeleeMesh, MeleeRowMesh ? MeleeRowMesh.Get() : RangedRowMesh.Get(), TEXT("shared"));
+		ApplyOne(MeleeMesh, MeleeLook ? MeleeLook : RangedLook, TEXT("shared"));
 		return;
 	}
-	ApplyOne(RangedMesh, RangedRowMesh, TEXT("ranged"));
-	ApplyOne(MeleeMesh, MeleeRowMesh, TEXT("melee"));
+	ApplyOne(RangedMesh, RangedLook, TEXT("ranged"));
+	ApplyOne(MeleeMesh, MeleeLook, TEXT("melee"));
 	// Off hand: the slot's own Off Hand Mesh (shield), else the same mesh as the main hand (dual wield).
-	ApplyOne(RangedOffHandMesh, RangedOffHandRowMesh ? RangedOffHandRowMesh.Get() : RangedRowMesh.Get(), TEXT("ranged off-hand"));
-	ApplyOne(MeleeOffHandMesh, MeleeOffHandRowMesh ? MeleeOffHandRowMesh.Get() : MeleeRowMesh.Get(), TEXT("melee off-hand"));
+	ApplyOne(RangedOffHandMesh, RangedOffHandRowMesh ? RangedOffHandRowMesh.Get() : RangedLook, TEXT("ranged off-hand"));
+	ApplyOne(MeleeOffHandMesh, MeleeOffHandRowMesh ? MeleeOffHandRowMesh.Get() : MeleeLook, TEXT("melee off-hand"));
 
 	// No Off Hand Draw Socket in the row = nothing in the off hand (two-handed weapon): hide it instead of leaving it at the feet.
 	if (RangedOffHandMesh)
@@ -557,6 +563,18 @@ void AWeaponBase::ApplyRowMeshes()
 	if (MeleeOffHandMesh)
 	{
 		MeleeOffHandMesh->SetVisibility(!MeleeOffHandDrawSocket.IsNone(), /*bPropagateToChildren*/ true);
+	}
+}
+
+void AWeaponBase::SetSlotsInHand(bool bRanged, bool bMelee)
+{
+	bRangedSlotOut = bRanged;
+	bMeleeSlotOut = bMelee;
+
+	// Rows without a Holstered Mesh never change look, so leave their meshes alone.
+	if (RangedHolsteredRowMesh || MeleeHolsteredRowMesh)
+	{
+		ApplyRowMeshes();
 	}
 }
 
@@ -594,11 +612,16 @@ void AWeaponBase::DrawSlot(bool bMelee)
 	// Same mesh for both slots (staff): just put it in the hand.
 	if (RangedMesh && RangedMesh == MeleeMesh)
 	{
+		SetSlotsInHand(true, true);
 		AttachOne(MeleeMesh, MeleeDrawSocket.IsNone() ? RangedDrawSocket : MeleeDrawSocket);
 		return;
 	}
 
-	// Used weapon in the hand, the other one holstered.
+	// Used weapon in the hand, the other one holstered. Without a holster socket the other one stays where it is.
+	const bool bOtherCanHolster = bMelee
+		? !(RangedHolsterSocket.IsNone() && RangedOffHandHolsterSocket.IsNone())
+		: !(MeleeHolsterSocket.IsNone() && MeleeOffHandHolsterSocket.IsNone());
+	SetSlotsInHand(!bMelee || (bRangedSlotOut && !bOtherCanHolster), bMelee || (bMeleeSlotOut && !bOtherCanHolster));
 	AttachOne(bMelee ? MeleeMesh.Get() : RangedMesh.Get(), bMelee ? MeleeDrawSocket : RangedDrawSocket);
 	const FName OtherHolster = bMelee ? RangedHolsterSocket : MeleeHolsterSocket;
 	if (!OtherHolster.IsNone())
@@ -629,6 +652,7 @@ void AWeaponBase::AttachMeshesToSockets(bool bToHands)
 		return;
 	}
 	bIsDrawn = bToHands;
+	SetSlotsInHand(bToHands, bToHands); // open or close weapons that have a Holstered Mesh
 
 	// Snap position and rotation to the socket, keep the component's own scale.
 	const FAttachmentTransformRules Rules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget,
@@ -1037,6 +1061,7 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	Info.HitstopDuration = Slot.Hitstop > 0.f ? Slot.Hitstop : (bMelee ? DefaultMeleeHitstop : 0.f);
 	Info.bHitstopInstigator = bMelee;
 	Info.bIsMelee = bMelee;
+	Info.Source = bMelee ? EHitSource::WeaponMelee : EHitSource::WeaponRanged;
 	Info.bBlockableShot = !bMelee && Slot.Delivery == EAttackDelivery::Hitscan;
 	Info.Instigator = GetOwner();
 

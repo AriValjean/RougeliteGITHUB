@@ -160,6 +160,47 @@ void UAccessoryManagerComponent::ApplyStatModifiers(const FAccessoryData& Data, 
 }
 
 // ----------------------------------------------------------------------------
+// Combat
+// ----------------------------------------------------------------------------
+
+float UAccessoryManagerComponent::GetOutgoingDamageMultiplier(const FDamageInfo& Hit, const AActor* Target) const
+{
+	float Bonus = 0.f;
+	float Multiplier = 1.f;
+	for (const TPair<FName, TObjectPtr<UAccessoryEffect>>& Pair : AccessoryEffects)
+	{
+		if (const UAccessoryEffect* Effect = Pair.Value)
+		{
+			Bonus += Effect->GetDamageBonus(Hit, Target);
+			Multiplier *= Effect->GetDamageMultiplier(Hit, Target);
+		}
+	}
+	return FMath::Max(0.f, (1.f + Bonus) * Multiplier);
+}
+
+void UAccessoryManagerComponent::NotifyHitLanded(AActor* Target, const FDamageInfo& Hit, float FinalDamage)
+{
+	for (const TPair<FName, TObjectPtr<UAccessoryEffect>>& Pair : AccessoryEffects)
+	{
+		if (Pair.Value)
+		{
+			Pair.Value->NotifyHitLanded(Target, Hit, FinalDamage);
+		}
+	}
+}
+
+void UAccessoryManagerComponent::NotifyKill(AActor* Victim)
+{
+	for (const TPair<FName, TObjectPtr<UAccessoryEffect>>& Pair : AccessoryEffects)
+	{
+		if (Pair.Value)
+		{
+			Pair.Value->NotifyKill(Victim);
+		}
+	}
+}
+
+// ----------------------------------------------------------------------------
 // Requirements
 // ----------------------------------------------------------------------------
 

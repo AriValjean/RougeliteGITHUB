@@ -27,6 +27,18 @@ enum class EDamageResponse : uint8
 	Knockback
 };
 
+/** Where a hit came from. Accessories read it to know which hits they react to. */
+UENUM(BlueprintType)
+enum class EHitSource : uint8
+{
+	Other,
+	WeaponMelee UMETA(DisplayName = "Weapon Melee"),
+	WeaponRanged UMETA(DisplayName = "Weapon Ranged"),
+	Skill,
+	/** Dealt by an accessory (explosion, lightning, shockwave). Gets no accessory bonuses and never sets off other accessories' hit effects. */
+	Accessory
+};
+
 /**
  * One hit of damage. Make it, fill it, pass it to UHealthComponent::TakeDamage.
  * Amount is the damage BEFORE the target's Defense; the health component applies Defense.
@@ -70,6 +82,14 @@ struct PATHFINDEROTHEREARTH_API FDamageInfo
 	/** A normal weapon shot (hitscan or a projectile that doesn't pierce). A Tank's front shield stops these. Skills, melee and piercing shots leave it off. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
 	bool bBlockableShot = false;
+
+	/** Melee slot, ranged slot, skill or accessory. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	EHitSource Source = EHitSource::Other;
+
+	/** Filled in by the health component: what the attacker's accessories multiplied Amount by. 1 = nothing. */
+	UPROPERTY(BlueprintReadOnly, Category = "Damage")
+	float AccessoryMultiplier = 1.f;
 
 	/** Who dealt the damage (the player character or the enemy). Passed on to On Death as the killer. */
 	UPROPERTY(BlueprintReadWrite, Category = "Damage")

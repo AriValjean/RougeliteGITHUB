@@ -42,12 +42,12 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | Daredevil | Dual pistols + sword | Astral projectiles instead of the guns (hitscan stays) + oversized Astral Greatsword |
 | Assassin | Dual daggers, throwing knife | Stays |
 | Ranger | Bow + dagger | Stays |
-| Crossbowman | Crossbow + dagger | Not decided |
+| Crossbowman | Crossbow + dagger | Not decided: wrist bow on her now, chakram model ready (below) |
 | Deadeye | Shotgun | Astral projectile: long shot on M1, close cone on M2, same logic |
 | Wizard | Staff | Stays |
-| BattleMage | Spellbook | Not decided |
+| BattleMage | Spellbook | Not decided: astral spellbook on her now, gravity orb model ready (below) |
 | Monk | Fists | Stays, with nebula hand wraps that look like flaming / aura fists (user, 2026-12-25; nebula wraps on her, flames not built) |
-| Warrior | Spear | Not decided |
+| Warrior | Spear | Not decided: five grey / silver models to choose from (below) |
 | Paladin | Hammer | Stays |
 | DarkKnight | Scythe | Moonblade |
 
@@ -136,8 +136,83 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
   Logo on the guard, front and back. In `Wpn_Rogue_Common_IronRevolver` > Melee Slot, user: "looks good" (2026-12-25); whether its hits land was not mentioned. Two new sockets on `SKM_Quinn`: `Rogue_M2_Draw` (hand_r, sharp edge
   forward) and `Rogue_M2_Holster_Hip` (pelvis, right hip, blade angled back). Why: in the old holster spot the guard cut into her hip. Old values: Weapon Mesh None (showed
   `SM_Sword_001_01` from `BP_RogueWeaponBase`), Draw Socket `hand_R_Weapon`, Holster Socket `Rogue_M2_Holster_Socket`; all kept.
-- **VFX pass: after ALL weapon models are finished** (user decision 2026-12-25). The flames and glow seen in the reference images become a Niagara aura on every
-  weapon; don't build any aura before that. Idea for the Monk, not approved: small flicker when idle, full flames when fighting, bigger during Enlightenment.
+- **Warrior: weapon not decided** (user, 2026-12-25): five models from the user's images to choose from, all with GREY / SILVER nebula (user). One shared instance `MI_Nebula_Warrior`:
+  dark smoky grey with bright silver wisps, so it still reads next to the chrome. Gold, bronze, leather and wood in the images are chrome (two-material rule). Keep all five.
+  | Mesh | From image | Size | Tip above hand | Triangles | Holster socket |
+  | --- | --- | --- | --- | --- | --- |
+  | `SM_AstralDoubleSpear` | the double-ended staff dropped from the Wizard | 179 cm | 100 cm | 11,400 | `Warrior_Holster_DoubleSpear` |
+  | `SM_AstralDoubleGlaive` | Astral Double Glaive | 199 cm | 100 cm | 31,100 | `Warrior_Holster_DoubleGlaive` |
+  | `SM_AstralGreataxe` | Astral Greataxe | 171 cm, head 55 wide | 100 cm | 40,000 | `Warrior_Holster_Greataxe` |
+  | `SM_AstralRunedGreatsword` | teal rune sword | 150 cm | 118 cm | 24,600 | `Warrior_Holster_RunedGreatsword` |
+  | `SM_AstralFlameGreatsword` | fire sword | 150 cm | 121 cm | 20,900 | `Warrior_Holster_FlameGreatsword` |
+  To switch: `Wpn_Warrior_Common_IronGreatsword` > Melee Slot > Weapon Mesh `SM_Astral<name>` and Holster Socket `Warrior_Holster_<name>`. Draw Socket stays `Warrior_M2_Draw`. These sockets are new on `SKM_Quinn` (origin of every model = right
+  hand). Each weapon has its own holster socket with a matching name (2026-12-25): with one shared socket per kind, the user kept ending up with the wrong one. Spear, glaive and axe: same spot the user called fine in game. Greatswords: blade down, handle over the right shoulder. Seen in game, user: "looks good now" (2026-12-25). Double-ended weapons only hit with the top half (hilt to top tip). The axe has a HookTipSocket. Attack montages are still placeholders.
+  Old values: Weapon Mesh None (red lance from `BP_Warrior_WeaponBase`), `Warrior_M1_Draw`, `Warrior_M1_Holster`; all kept.
+- **Seven more models** (2026-12-25, user: "make this at once then correct if we need to"). First versions, NOT seen in game and not approved yet. Own nebula instance each
+  (`MI_Nebula_<name>`), all Nanite.
+  | Mesh | From | Size | Nebula | Status |
+  | --- | --- | --- | --- | --- |
+  | `SM_AstralChakram` | user image | 53 cm, 27,400 triangles | green | For the Crossbowman, not on her. Fits the hand with `Warrior_M2_Draw`. Star is nebula only, no plate (user, earlier) |
+  | `SM_AstralWarFan` | user image | 77 cm tall, 86 wide, 36,900 | teal and gold | For no class, just a model to have (user). Origin at the grip |
+  | `SM_AstralWarFan_NoHandle` | user request | 51 cm tall, 86 wide, 29,300 | shares `MI_Nebula_WarFan` | Same fan without handle, ring and cord. Origin in the middle of the star |
+  | `SM_AstralThrowingStar` | user image | 29 cm, 15,800 | purple and gold | For no class, just to have (user) |
+  | `SM_AstralThrowingKnife` | user image | 35 cm, 4,300, points to +X like the arrow | red | The Assassin's left click: Mesh in `BP_WeaponProjectile_ThrowingKnife`, scale 1 (user approved, 2026-12-25; it was `SM_Arrow_01` at scale 3). Hit size and speed unchanged. NOT seen in game |
+  | `SM_AstralSpellbook` | user image | 17 x 25 cm, 85,400 | blue | Replaced on her by the open and closed books below, kept. Covers, spine and ornaments all chrome; only the starseed star and the pages are nebula (user, 2026-12-25; the first version had nebula behind the ornaments and "looks off"). Small figures became leaves and birds. User may touch up this model |
+  | `SM_AstralWristBow` | own design, no image | 40 cm wide, 22,800 | blue, yellow wisps | On the Crossbowman, strapped to the left forearm. Doesn't fold, string doesn't move |
+  | `SM_AstralGravityOrb` | own design, no image | 31 cm, 14,200 | violet | Battle Mage alternative. One mesh: rings spinning on their own needs separate meshes and Blueprint work |
+  New sockets on `SKM_Quinn`: `Crossbowman_WristBow` (lowerarm_l), `Battlemage_Book` and `Battlemage_Orb` (hand_l, floating above the open left palm).
+  - `Wpn_Crossbowman_Base` > Ranged Slot: Weapon Mesh `SM_AstralWristBow`, Draw and Holster Socket `Crossbowman_WristBow` (always worn). Old: None, `Crossbowman_M1_Draw`, `Crossbowman_M1_Holster`.
+  - **Spellbook, open when drawn and closed when holstered** (user, 2026-12-25, with four reference pictures). Chrome cover and nebula stars, two page styles, user is leaning toward off-white and hasn't decided:
+    `SM_AstralSpellbook_Closed` / `_Open` (nebula pages, chrome runes) and `SM_AstralSpellbook_Closed_Paper` / `_Open_Paper` (off-white pages, nebula runes). 20 x 25 cm closed, 39 cm wide open.
+    Off-white is a third material, the only exception to the two-material rule: `MI_Paper` (`Content/Materials/Weapon_Materials/Paper`; Paper Color, Glow). Runes are own shapes, modeled as thin geometry.
+    Nanite is OFF on the two open books on purpose (it swallows the thin runes).
+    New sockets on `SKM_Quinn`: `Battlemage_Book_Open` (hand_l: upright above the palm, pages toward the player) and `Battlemage_Book_Holster` (pelvis, left hip, for the closed book).
+    Switch between open and closed (C++ built 2026-12-25, user approved. Seen in game: closed book at the hip, open book in the hand; user: hip position "is fine i think". open book: see the book idle below): attack slots have an optional **Holstered Mesh** (`PathfinderTypes.h`, `WeaponBase.h/.cpp`: Set Slots In Hand
+    swaps it on Draw / Holster; empty = no change). `Wpn_Battlemage_Base`, both slots: Holstered Mesh `SM_AstralSpellbook_Closed_Paper`, Holster Socket and Off Hand Holster Socket `Battlemage_Book_Holster` (both were None).
+    `BP_Battlemage_WeaponBase` shows the book through **Set Off Hand Meshes** (same component for both slots), so its **Off Hand** sockets count, and BOTH slots need an Off Hand Draw Socket: the melee slot had
+    none, which hid the book since the off-hand change. Fixed in the table 2026-12-25 (Off Hand Draw Socket `Battlemage_Book_Open` in both slots; it was `Battlemage_Draw` / None).
+  - **Book idle** (user approved 2026-12-25, not judged by the user yet): `Content/Animations/Classes/Battlemage/AS_Battlemage_Book_Idle`, 8 s loop on `SK_Mannequin`, left palm up, right hand relaxed. Made with
+    `SourceArt/Scripts/Animations/book_idle.py` (uses the IK solver in `hammer_anim.py`; it prints the socket values that fit the pose). `Battlemage_Book_Open` was refitted to this pose, so in any other pose (a melee swing) the open
+    book still hangs wrong. Played by `ABP_Battlemage_Layers` (same folder, made 2026-12-25, user approved; seen in game 2026-12-25: idle and run hold the book well. Melee swings the left arm down, so the book hangs upside down at her knee),
+    set as Linked Anim Layer Class on `BP_Battlemage_WeaponBase` (was None). A copy of `ABP_ClassLayersBase`, not a child: while the book is drawn, Idle Layer blends to the book idle and Run Layer keeps the left arm
+    (from `clavicle_l`) in the pose, about 0.25 s fade. Book away = the normal idle and run. Jumping puts the weapon away on purpose, and there will be no aerial combat (user, 2026-12-25), so no book pose is needed in the air.
+    **Attacks with the book** (user approved 2026-12-25; seen in game the same day: cast, combo and book arm all work, no visible sliding): `AM_Battlemage_Cast` (ranged, second half of `AS_Attack_01_01`) and a 3-hit melee combo `AM_Battlemage_Melee_01` to `_03`
+    (`AS_Combo_Attack_01_01`, `AS_Combo_Attack_05_01`, `AS_Skill_05`), same folder, set in `Wpn_Battlemage_Base` (melee Combo Count 1 -> 3; the old montage `AM_Combo_Attack_01_01_Battlemage` is kept, unused).
+    They play in two new slots, `BattlemageCast` and `BattlemageMelee`, inside `ABP_Battlemage_Layers` UNDER the book arm, so skills and dashes (DefaultSlot in `ABP_PlayerCharacter`) still use both arms.
+    That needs Use Main Instance Montage Evaluation Data on the layer (on). While running the cast only moves the upper body (`spine_01`). `SK_Mannequin` got the Mage pack skeleton as a compatible skeleton.
+    Montage length can't be changed through MCP, so hits end early with Blend Out Trigger Time (0.55 / 0.60 / 0.40 = 0.70 / 0.65 / 0.85 s).
+    Notifies to place by hand (60 fps frames, corrected from the user's video; all three placed by the user; hit 2's Combo Window starts at 30): Weapon Burst 11 / 15 / 23 (now about frame 6, before the hand swings), Combo Window 21 to 39 / 24 to 39 / 33 to 51.
+    Hit 2 has its own animation since 2026-12-25 (user approved): `AS_Battlemage_Melee_02`. User rule for it: the LEFT foot steps forward and the character moves with it. The pack clip leads with the right foot and then freezes,
+    so the legs are mirrored, the hips turn less, and the freeze is cut. Left foot lands at 0.27 s with the strike, then the right foot catches up. Root motion on, 72 cm forward (57 cm with the strike). Second version, not seen in game yet
+    (the first one kept the right foot in front; user rejected it). Made with `SourceArt/Scripts/Animations/melee_step.py`, which reads the pack clip straight from its .uasset (no FBX export needed). `DRIVE` sets the distance, `TIME` the speed.
+    User OK 2026-12-25: hits 2 and 3 end sooner (were 0.90 / 1.10 s, she froze in the end pose) and the cast blends in over 0.03 s (was 0.08, the hand was late for the orb). To check in game.
+    Her row has Damage 0 in both slots.
+    Importing an animation FBX through MCP: Skeletal Mesh Tools import_file into `/Temp/...` with import_animations, then duplicate the animation into `/Game`. The extra mesh stays in `/Temp` and disappears when Unreal closes.
+  - `Wpn_Battlemage_Base` > both slots now: Weapon Mesh `SM_AstralSpellbook_Open_Paper`, Draw Socket `Battlemage_Book_Open`. First version: `SM_AstralSpellbook`, `Battlemage_Book`. Old: None, `Battlemage_Draw`. For the orb: Weapon Mesh `SM_AstralGravityOrb` and Off Hand Draw Socket `Battlemage_Orb` in both slots.
+- **VFX pass: started 2026-12-25** (user; it was planned for after all weapon models, but the Warrior, Paladin and Deadeye weapons are still undecided). The flames and glow seen in the reference images become a Niagara
+  aura on every weapon. Part 1 is built (below), the aura is not. Attack slots already have Trail / Muzzle / Impact / Critical Impact / Tracer FX fields (empty for almost every weapon); there is no aura field. Idea for the Monk, not approved: small flicker when
+  idle, full flames when fighting, bigger during Enlightenment. Watch out: red = enemy danger, purple = champions, gold = chests, white = health shards in the level design colors.
+  - **Part 1, built 2026-12-25. The sword trail was seen in game, user: "looks good".** Own effects, because the asset packs don't match the theme (user). In `Content/VFX/Weapons`: `NS_Astral_Trail` (red nebula arc with star specks, as
+    long as the blade), `NS_Astral_Hit` and `NS_Astral_Hit_Crit` (starseed star flash with wisps), materials `M_FX_NebulaTrail`, `M_FX_NebulaSprite`, textures `T_FX_*`. Set in `DT_WeaponDataCPP` row `Wpn_Rogue_Common_IronRevolver`,
+    Melee Slot: Trail FX. The two star hits are no longer used (kept): too small in game and hidden behind her body. Replaced by the bursts below.
+  - **Hit bursts, flat first version, 2026-12-25** (seen in game, user: "the impact fx look flat"; replaced by the 3D version below, kept) (user's idea, from a picture of a purple spike burst). User rule: **normal hits are white, critical hits have the color of the weapon's nebula.**
+    `NS_Hit_Burst` (white, 0.24 s) and `NS_Astral_CritBurst` (bigger, nebula color, starseed star in the middle, wisps, 0.3 s). Which weapons: normal hit in Impact FX of both slots of all 12, crit in Critical Impact FX of the Rogue's sword and pistol
+    (`Wpn_Rogue_Common_IronRevolver`). Other weapons show the white burst on crits until each weapon has its own color (Part 2). The star is there because the Wizard and Warrior nebula are white / silver. Pistol: Impact FX Scale 0.6.
+    Made with material `M_FX_Spike` and texture `T_FX_Spike`. Drawn 120 cm closer to the camera, so the player's body doesn't hide it. White spikes have a gray edge, or they vanish on bright floors.
+    The orange crit flash on the enemy's body is older and separate: Critical Flash Color in the Hit Feedback component. The user likes it.
+    To undo: Impact FX and Critical Impact FX back to None.
+  - **Hit bursts in 3D, built 2026-12-25, in use, NOT tested in real play:** `NS_Hit_Burst_3D` and `NS_Astral_CritBurst_3D`, on the same weapons as the flat ones (to go back: pick the names without `_3D`).
+    Layers: blinding short flash that blooms, 3D crystal needles (`SM_FX_Spike`), tilted shockwave ring (`SM_FX_Ring`, crits two), tumbling chips that fall (`SM_FX_Shard`), fine sparks, nebula mist 0.04 s later. Crits also the
+    starseed star and a short light on enemy and floor (no shadows). Material `M_FX_HitMesh` gives every facet its own shade; its CameraOffset (110 cm) keeps the shapes in front of the player. Needles lean toward the attacker (the effect's +X).
+    What the pack `Content/SlashHitVFX` taught (user imported it as a reference: NS_Hit_Sword, _Stick, _Fist): no 3D shapes there, the depth comes from many layers with different lifetimes, very bright flashes, about 100 tiny sparks that slow down,
+    and late smoke. Nothing from the pack is used in these effects.
+  - To tune it: open the effect > User Parameters. Trail: Color, BladeLength (84 cm), TrailLife (0.24 s), SparkRate. Hits: Color, Size. Brightness and how solid it looks: BodyOpacity, WispGlow, EdgeGlow, StarGlow in the materials.
+  - Part 2, not planned with the user yet (needs C++ and a yes): the aura, and one color per weapon so every weapon shares these effects.
+  - Source: `SourceArt/Textures/VFX` (`make_fx_textures.py`, `make_fx_meshes.py` and the `.obj` files, `build_effects.py`, `effects.json`, `run_in_unreal.py`, the `.hlsl` files hold the material code). Building effects through MCP, what went wrong:
+    never set InterpolatedSpawnMode from a script (crashed the editor twice), and don't rebuild an effect while it is open or playing. A freshly built or duplicated effect may refuse to start until it is loaded again from its
+    saved file (log: "Error initializing data interfaces"), or ignore its size, color and camera offset (small white shapes; this also hit the star in `NS_Astral_Hit`). Fix, always do it after building: the four steps at the top
+    of `run_in_unreal.py` (save, reload from the saved file with `fx.ForceCompileOnLoad 1`, check, save). To see a hit in slow motion while Unreal is in the background: empty level, World Settings > Max Undilated Frame Time 0.009, Simulate. If an effect ever doesn't show: restart Unreal, or open it, press Compile and save.
+- **Animation tuning gets its own session** (user, 2026-12-25). The Battle Mage's attacks are "fine for now".
 - **Extra weapon models later** (user, 2026-12-25): more models besides the class weapons above, for example a war axe and chakrams.
 - **Starseed logo** on weapons (user rule, 2026-12-24): eight-pointed star, taller than wide. Reference: `SourceArt/Logo/StarseedLogo_reference.png`.
   Point lengths from the center: up and down 1, left and right 0.81, diagonals 0.73.

@@ -24,6 +24,8 @@
 //   mesh on equip, so a new weapon is just a new row. None = keep the Blueprint's mesh (starters).
 //   A row mesh is shown at scale 1: size the mesh asset itself (Static Mesh editor -> Build Scale), not the component.
 //   Melee meshes need HiltSocket + BladeTipSocket (swing trace); ranged meshes need Muzzle (projectiles).
+//   Hooked melee meshes (scythes) also need HookTipSocket on the blade's point: the swing then traces the handle
+//   (HiltSocket -> BladeTipSocket) and the blade (BladeTipSocket -> HookTipSocket).
 //
 // SOCKETS (data-driven): each attack slot's Draw Socket / Holster Socket (DT_WeaponDataCPP) say where
 //   that slot's mesh goes in hand and when holstered. Call Set Weapon Meshes once with the Blueprint's
@@ -71,7 +73,8 @@
 // HITS: every weapon hit should go through Apply Weapon Hit (melee trace, hitscan) or the Weapon Projectile
 //   (projectiles), so the shared rules run in one place: damage + crit, slot knockback, the skill component's
 //   Weapon Empowerment (Armor Break on hit), and On Weapon Hit / On Weapon Kill for skills and accessories.
-//   Melee Trace And Damage = the whole swing trace in C++ (HiltSocket -> BladeTipSocket, Melee Range Multiplier).
+//   Melee Trace And Damage = the whole swing trace in C++ (HiltSocket -> BladeTipSocket, then -> HookTipSocket if the
+//   mesh has one, Melee Range Multiplier). Pathfinder.DebugDamage 1 draws the traced shapes.
 //   Hitscan Trace And Damage = the whole hitscan shot in C++ (camera trace, Apply Weapon Hit, Tracer FX).
 //   Each hit also carries the slot's Stagger Power (poise damage for the enemy's Hit Reaction component) and
 //   plays the slot's Impact Sound / Impact FX (critical versions on crits) at the enemy. Set them per slot in DT_WeaponDataCPP.
@@ -634,7 +637,7 @@ protected:
 private:
 	void AttachMeshesToSockets(bool bToHands);
 
-	/** Melee Trace And Damage for one blade (HiltSocket -> BladeTipSocket). Returns new enemies hit. */
+	/** Melee Trace And Damage for one blade (HiltSocket -> BladeTipSocket -> optional HookTipSocket). Returns new enemies hit. */
 	int32 TraceBladeAndDamage(const USceneComponent* Blade, float TraceRadius);
 
 	/** Unarmed Melee: trace one fist along the character's skeleton (bLeft = left fist). */

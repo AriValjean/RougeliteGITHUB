@@ -1916,10 +1916,22 @@ int32 AWeaponBase::TraceBladeAndDamage(const USceneComponent* Blade, float Trace
 	}
 
 	// Reach x Melee Range Multiplier (Enlightenment): the trace extends past the tip along the blade.
+	const float Reach = GetMeleeRangeMultiplier();
 	const FVector Start = Blade->GetSocketLocation(HiltSocket);
 	const FVector Tip = Blade->GetSocketLocation(TipSocket);
-	const FVector End = Start + (Tip - Start) * GetMeleeRangeMultiplier();
-	return TraceSegmentAndDamage(Start, End, TraceRadius);
+	const FVector End = Start + (Tip - Start) * Reach;
+	int32 NewHits = TraceSegmentAndDamage(Start, End, TraceRadius);
+
+	// Hooked weapons (scythes): the blade leaves the handle at an angle, so one straight line can't cover both.
+	// A mesh with a HookTipSocket gets a second line from the head (Blade Tip Socket) to the blade's point.
+	// Both lines share the swing's hit list, so an enemy is still hit once per swing.
+	static const FName HookSocket(TEXT("HookTipSocket"));
+	if (Blade->DoesSocketExist(HookSocket))
+	{
+		const FVector Hook = Blade->GetSocketLocation(HookSocket);
+		NewHits += TraceSegmentAndDamage(End, End + (Hook - Tip) * Reach, TraceRadius);
+	}
+	return NewHits;
 }
 
 USkeletalMeshComponent* AWeaponBase::GetOwnerBody() const
@@ -1993,6 +2005,15 @@ int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& En
 		{
 			++NewHits;
 		}
+	}
+
+	// Pathfinder.DebugDamage 1: show the swept shape for a second (red = nothing new hit, green = hit).
+	if (PathfinderDamageDebug::IsEnabled())
+	{
+		const float Radius = FMath::Max(1.f, TraceRadius);
+		const FVector Axis = (End - Start).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		DrawDebugCapsule(World, (Start + End) * 0.5f, FVector::Dist(Start, End) * 0.5f + Radius, Radius,
+			FRotationMatrix::MakeFromZ(Axis).ToQuat(), NewHits > 0 ? FColor::Green : FColor::Red, false, 1.f);
 	}
 	return NewHits;
 }

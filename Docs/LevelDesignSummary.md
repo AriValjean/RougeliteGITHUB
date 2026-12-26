@@ -75,7 +75,7 @@ Combat arenas (section 3). All sizes are starting points to confirm in playtests
   simple shapes during the blockout.
 - Every arena: at least two open directions from any spot, no dead ends or sharp corners, one clear 30 m sightline.
   Solid objects are at least 2.5 m tall so they clearly block shots. Nothing overhead below 6 m, including bridges.
-- Camera: Target Arm Length 350 (3.5 m). Keep solid objects at least 4 m from each other and from the arena wall.
+- Camera: over the right shoulder, Target Arm Length 340 (3.4 m) and 0.6 m to the right (since 2026-12-26). Keep solid objects at least 4 m from each other and from the arena wall.
 - Spawn points: 10 to 14 around the edge and on raised areas, spread over all sides, some on the far side of the entrance.
 - Hazards: only ones the player sets off, such as exploding plants. They hurt enemies only, and enemies can't trigger them.
 

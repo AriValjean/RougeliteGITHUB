@@ -300,7 +300,7 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 `Run.StartAtStage <N>`, `Run.ReturnToCamp` (counts as giving up: no run-end screen), `Run.ShowSummary [Won]` (sample numbers), `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
 Dash: `Dash.DebugAssist 1` draws the enemy a dash bends toward.
-Camera test views (`Core/CameraViewSubsystem`, written 2026-12-26, not built or tested yet; no view picked yet): `Camera.View.<Current|ROR2|Returnal|GodOfWar|EldenRing|Wide|High>`, `Camera.Swap`, `Camera.Set <Distance|Side|Height|FOV> <n>`, `Camera.Print`.
+Camera: the main camera is the Returnal view (user's pick, 2026-12-26), set on `CameraBoom` / `FollowCamera` in `BP_PlayerCharacter`: Distance 340, Side 60 (right), Height 85 above the capsule's middle, FOV 90. Test views in `Core/CameraViewSubsystem` stay in the project (user wants to compare as the game grows): `Camera.View.<Current|Original|ROR2|Returnal|GodOfWar|EldenRing|Wide|High>` (Current = main camera, Original = the old centered one: 410 / 0 / 112 / 90), `Camera.Swap`, `Camera.Set <Distance|Side|Height|FOV> <n>`, `Camera.Print`. Views tested in play; `Original` and Swap on Current are written but not built yet.
 Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave entrance room).
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.

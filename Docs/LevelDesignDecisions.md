@@ -344,7 +344,7 @@ Most rooms are clearings, so each one needs its own identity. No two clearings i
 - Nothing hangs lower than 6 meters over the arena floor, including bridges.
 - Solid objects keep their spacing near the arena edge, so the camera is not squeezed between a rock and the wall.
 - Every arena is checked by playing it with the real camera, not from the editor’s top view.
-- **Check:** the camera sits 3.5 meters behind the player (Target Arm Length 350). Solid objects stay at least 4 meters from each other and from the arena wall, so it fits behind the player. If the player can zoom out further, test the gaps at the furthest zoom.
+- **Check:** the camera sits 3.4 meters behind the player and 0.6 meters to the right (over the shoulder, Target Arm Length 340, since Dec 26, 2026). Test walls on the player's right side too. Solid objects stay at least 4 meters from each other and from the arena wall, so it fits behind the player. If the player can zoom out further, test the gaps at the furthest zoom.
 
 ### Spawn points and enemy movement
 

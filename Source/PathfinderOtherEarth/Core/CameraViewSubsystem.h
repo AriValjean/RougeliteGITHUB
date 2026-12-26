@@ -46,7 +46,7 @@ class PATHFINDEROTHEREARTH_API UCameraViewSubsystem : public UGameInstanceSubsys
 	GENERATED_BODY()
 
 public:
-	/** Glides to a view by name (Current, ROR2, Returnal, GodOfWar, EldenRing, Wide, High). False if there is no such view. */
+	/** Glides to a view by name (Current, Original, ROR2, Returnal, GodOfWar, EldenRing, Wide, High). False if there is no such view. */
 	bool SetView(FName ViewName);
 
 	/** Right shoulder <-> left shoulder. */
@@ -95,7 +95,7 @@ private:
 
 	bool bReady = false;
 
-	/** The view in use. While bUseOriginal is on, the Blueprint's own values are used and Numbers is ignored. */
+	/** The view in use. While bUseOriginal is on ("Current"), the Blueprint's own values are used and Numbers is ignored. */
 	FName CurrentView = TEXT("Current");
 	FCameraViewNumbers Numbers;
 	bool bUseOriginal = true;

@@ -1,7 +1,9 @@
 // CameraViewSubsystem.cpp
 // Console commands (not compiled into Shipping builds):
 //
-//   Camera.View.Current      The camera as set up in BP_PlayerCharacter (the game starts on this).
+//   Camera.View.Current      The main camera, as set up in BP_PlayerCharacter (the game starts on this).
+//                            Since 2026-12-26 that is the Returnal view.
+//   Camera.View.Original     The main camera before 2026-12-26: centered.
 //   Camera.View.ROR2         Risk of Rain 2: far back, high, centered, looks further up and down.
 //   Camera.View.Returnal     Offset, with room to see the fight.
 //   Camera.View.GodOfWar     Close and tight over the shoulder.
@@ -50,12 +52,17 @@ namespace CameraViews
 	/** Distance, Side, Height, Field Of View, Pitch Limit. "Current" isn't here: it is read from the Blueprint. */
 	static const FEntry Entries[] =
 	{
+		// BP_PlayerCharacter's camera until 2026-12-26 (Target Arm Length 350, Socket Offset Z 70, camera at -60 / 0 / 34).
+		{ TEXT("Original"),  {  410.f,  0.f, 112.f, 90.f,  0.f } },
+
 		// Numbers from RoR2's survivor modding template (10 m back, 0.8 + 1.37 m up, 70 degrees);
 		// field of view 60 vertical = about 91 horizontal on a 16:9 screen.
 		{ TEXT("ROR2"),      { 1000.f,  0.f, 217.f, 91.f, 70.f } },
 
-		// First guesses, tune by feel.
+		// The user's pick for the main camera (2026-12-26): BP_PlayerCharacter holds the same numbers.
 		{ TEXT("Returnal"),  {  340.f, 60.f,  85.f, 90.f,  0.f } },
+
+		// First guess, tune by feel.
 		{ TEXT("GodOfWar"),  {  210.f, 55.f,  65.f, 75.f,  0.f } },
 
 		// Defaults of Elden Ring's LockCamParam: 4 m back, 1.42 m above the feet (the capsule's middle is at 0.9 m),
@@ -131,7 +138,7 @@ void UCameraViewSubsystem::Tick(float DeltaTime)
 		OriginalPitchMax = Controller->PlayerCameraManager->ViewPitchMax;
 		bGliding = false;
 
-		if (!bUseOriginal)
+		if (!bUseOriginal || bLeftShoulder)
 		{
 			ApplyView(true);
 		}
@@ -228,12 +235,18 @@ FCameraViewNumbers UCameraViewSubsystem::ToNumbers(const FRigValues& Values, con
 
 UCameraViewSubsystem::FRigValues UCameraViewSubsystem::GetTargetRig(const USpringArmComponent& Arm) const
 {
+	FRigValues Values;
 	if (bUseOriginal)
 	{
-		return OriginalRig;
+		Values = OriginalRig;
+		if (bLeftShoulder)
+		{
+			Values.SocketOffset.Y *= -1.f;
+			Values.CameraLocation.Y *= -1.f;
+		}
+		return Values;
 	}
 
-	FRigValues Values;
 	Values.ArmLength = FMath::Min(Numbers.Distance, CameraViews::MaxArmLength);
 
 	// Side and any extra distance turn with the camera (Socket Offset). Height lifts the point the camera
@@ -241,7 +254,7 @@ UCameraViewSubsystem::FRigValues UCameraViewSubsystem::GetTargetRig(const USprin
 	Values.SocketOffset = FVector(Values.ArmLength - Numbers.Distance, bLeftShoulder ? -Numbers.Side : Numbers.Side, 0.f);
 	Values.TargetOffset = FVector(0.f, 0.f, Numbers.Height - Arm.GetRelativeLocation().Z);
 
-	// The Blueprint's camera sits 60 cm behind the arm's end, where the wall check doesn't reach. Here it sits on the end.
+	// The camera sits exactly on the arm's end, so the wall check covers the whole distance.
 	Values.CameraLocation = FVector::ZeroVector;
 	Values.FieldOfView = Numbers.FieldOfView;
 	return Values;
@@ -311,7 +324,8 @@ bool UCameraViewSubsystem::SetView(FName ViewName)
 
 void UCameraViewSubsystem::SwapShoulder()
 {
-	if (bUseOriginal || FMath::IsNearlyZero(Numbers.Side))
+	const float Side = bUseOriginal ? OriginalRig.SocketOffset.Y + OriginalRig.CameraLocation.Y : Numbers.Side;
+	if (FMath::IsNearlyZero(Side))
 	{
 		CameraViews::Say(FString::Printf(TEXT("Camera.Swap: %s is centered, there is no shoulder to swap."), *CurrentView.ToString()));
 		return;
@@ -423,7 +437,9 @@ namespace CameraViews
 }
 
 static FAutoConsoleCommandWithWorld GCameraViewCurrentCommand(TEXT("Camera.View.Current"),
-	TEXT("Debug: the camera as set up in BP_PlayerCharacter."), CameraViews::MakeViewCommand(TEXT("Current")), ECVF_Cheat);
+	TEXT("Debug: the main camera, as set up in BP_PlayerCharacter."), CameraViews::MakeViewCommand(TEXT("Current")), ECVF_Cheat);
+static FAutoConsoleCommandWithWorld GCameraViewOriginalCommand(TEXT("Camera.View.Original"),
+	TEXT("Debug: the centered main camera from before 2026-12-26."), CameraViews::MakeViewCommand(TEXT("Original")), ECVF_Cheat);
 static FAutoConsoleCommandWithWorld GCameraViewRor2Command(TEXT("Camera.View.ROR2"),
 	TEXT("Debug: Risk of Rain 2 camera (far back, high, centered)."), CameraViews::MakeViewCommand(TEXT("ROR2")), ECVF_Cheat);
 static FAutoConsoleCommandWithWorld GCameraViewReturnalCommand(TEXT("Camera.View.Returnal"),

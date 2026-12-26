@@ -100,6 +100,7 @@ class UAnimInstance;
 class UStaticMesh;
 class USkillComponent;
 class UAnimMontage;
+class UPrimitiveComponent;
 
 UCLASS(Abstract, Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
@@ -260,9 +261,47 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack")
 	AActor* SpawnAttackProjectile(bool bMelee = false);
 
-	/** World point under the crosshair (camera trace up to Range, ignoring the player and their weapons). */
+	/**
+	 * World point under the crosshair: a living enemy, solid scenery, or the point at Range if there is nothing.
+	 * Things beside or behind the player are skipped (see Get Aim Ray).
+	 */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	FVector GetCrosshairAimPoint(float Range = 10000.f) const;
+
+	/**
+	 * True when the ranged slot's shot would hit scenery before it reaches what the crosshair points at (the camera sees
+	 * past a rock the character stands behind). The crosshair shows it. Always false for Strike / Area Burst.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	bool IsRangedShotBlocked() const;
+
+	// ---- Aiming shared by weapons and skills (C++ only) ----
+
+	/**
+	 * The line the crosshair points along. It starts level with the shooter instead of at the camera, so nothing between
+	 * the camera and the shooter can catch the shot (needed for an over-the-shoulder camera).
+	 */
+	static void GetAimRay(const AActor* Shooter, FVector& OutStart, FVector& OutDirection);
+
+	/** Get Crosshair Aim Point for any shooter. OutComponent (optional) = what the crosshair is on, None for nothing. */
+	static FVector FindCrosshairAimPoint(const AActor* Shooter, float Range, const UPrimitiveComponent** OutComponent = nullptr);
+
+	/**
+	 * What a shot from Start to End hits first, with the same rules as a Weapon Projectile: living enemies (their
+	 * shields too) and solid scenery; triggers, pickups, corpses and friendly characters don't stop it.
+	 * OutEnemy = the enemy hit (also when it was hit on something it holds), None for scenery.
+	 * bSkipStartOverlaps: ignore whatever Start is already inside of. Radius: how thick the shot is (0 = a line).
+	 */
+	static bool TraceShot(const AActor* Shooter, const FVector& Start, const FVector& End, bool bSkipStartOverlaps,
+		FHitResult& OutHit, AActor*& OutEnemy, float Radius = 0.f);
+
+	/**
+	 * Where a shot should start: Muzzle normally. The weapon moves with the animation, so next to cover it can be behind a
+	 * rock while the character has a clear shot; then the shot starts at the chest, where the crosshair's blocked check
+	 * looks from. Radius = how thick the shot is. AimComponent = what the crosshair is on (None is fine).
+	 */
+	static FVector GetClearShotStart(const AActor* Shooter, const FVector& Muzzle, const FVector& AimPoint, float Radius,
+		const UPrimitiveComponent* AimComponent = nullptr);
 
 	/** Links Linked Anim Layer Class into the owner's anim BP again (e.g. after the owner's anim BP was replaced). */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
@@ -323,8 +362,8 @@ public:
 	int32 MeleeTraceAndDamage(float TraceRadius = 20.f, EWeaponHand Hand = EWeaponHand::MainHand);
 
 	/**
-	 * The hitscan shot in C++ (e.g. the Rogue's pistol): line trace from the camera through the crosshair out to the
-	 * ranged slot's Trace Range, stopping at the first wall or pawn; Apply Weapon Hit on what it hit (damage, crit,
+	 * The hitscan shot in C++ (e.g. the Rogue's pistol): finds the point under the crosshair (up to the ranged slot's
+	 * Trace Range), then traces from the character's chest to it, so cover stops it; Apply Weapon Hit on the enemy it hit (damage, crit,
 	 * impact sound / FX, poise, on-hit effects); Tracer FX from the gun's muzzle to where the shot landed.
 	 * Call it once per shot from the Blueprint (Ranged Linetrace and damage). Returns the actor damaged, or None.
 	 */
@@ -687,6 +726,34 @@ private:
 
 	/** Shared sweep: hits every enemy between Start and End not yet hit this swing. */
 	int32 TraceSegmentAndDamage(const FVector& Start, const FVector& End, float TraceRadius);
+
+	/**
+	 * Trace Segment And Damage, plus the space the segment crossed since the last frame, so fast swings don't skip
+	 * enemies at low frame rates. SegmentId tells the segments of one weapon apart (each blade, hook and fist).
+	 */
+	int32 SweepSegmentAndDamage(int32 SegmentId, const FVector& Start, const FVector& End, float TraceRadius);
+
+	/** Where a melee segment was the last time it was traced. */
+	struct FMeleeSegmentSample
+	{
+		FVector Start = FVector::ZeroVector;
+		FVector End = FVector::ZeroVector;
+		uint64 Frame = 0;
+	};
+	TMap<int32, FMeleeSegmentSample> LastMeleeSegments;
+
+	/** Where shots are checked from: the shooter's chest. Steady, unlike the muzzle, which moves with the animation. */
+	static FVector GetShotOrigin(const AActor* Shooter);
+
+	/** True when scenery stops a shot this thick on its way from Origin to the aim point (AimComponent = what is aimed at). */
+	static bool IsShotPathBlocked(const AActor* Shooter, const FVector& Origin, const FVector& AimPoint,
+		const UPrimitiveComponent* AimComponent, float Radius);
+
+	/** How thick this projectile class is (its Hit Radius). 0 for None or a class that isn't a Weapon Projectile. */
+	static float GetProjectileRadius(TSubclassOf<AActor> ProjectileClass);
+
+	/** The class M1 fires right now: the ranged slot's Projectile Class, or the one a skill swapped in. */
+	TSubclassOf<AActor> GetCurrentRangedProjectileClass() const;
 
 	/** The owner character's skeletal mesh (None if the owner isn't a Character). */
 	USkeletalMeshComponent* GetOwnerBody() const;

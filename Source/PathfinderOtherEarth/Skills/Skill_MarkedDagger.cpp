@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/Skill_MarkedDagger.cpp
 
 #include "Skills/Skill_MarkedDagger.h"
+#include "Items/WeaponBase.h"
 #include "Skills/SkillComponent.h"
 #include "Skills/SkillProjectile.h"
 #include "Combat/HealthComponent.h"
@@ -37,8 +38,9 @@ void USkill_MarkedDagger::ActivateSkill_Implementation()
 		return;
 	}
 
-	const FVector Start = GetThrowLocation();
 	const FVector AimPoint = GetCrosshairAimPoint(Definition.Range);
+	// Next to cover the weapon can be blocked while the character isn't: then the shot starts at the chest (like the weapons).
+	const FVector Start = AWeaponBase::GetClearShotStart(Character, GetThrowLocation(), AimPoint, 12.f);
 	FVector Direction = (AimPoint - Start).GetSafeNormal();
 	if (Direction.IsNearlyZero())
 	{

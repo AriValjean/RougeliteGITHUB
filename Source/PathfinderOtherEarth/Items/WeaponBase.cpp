@@ -35,6 +35,27 @@ namespace
 {
 	/** Armor Break source name for on-hit empowerment (refreshes, never stacks). */
 	const FName OnHitArmorBreakSource(TEXT("WeaponOnHit"));
+
+	/** Chest height above the middle of the capsule. */
+	constexpr float ShotOriginHeight = 40.f;
+
+	/** The crosshair only counts as blocked when the shot stops at least this far short of the aim point. */
+	constexpr float BlockedShotTolerance = 75.f;
+
+	/** A target a shot can hurt: alive, not the shooter, not the player (same as AWeaponProjectile::IsValidTarget). */
+	bool IsShotTarget(const AActor* Actor, const AActor* Shooter)
+	{
+		if (!Actor || Actor == Shooter)
+		{
+			return false;
+		}
+		if (const APawn* Pawn = Cast<APawn>(Actor); Pawn && Pawn->IsPlayerControlled())
+		{
+			return false;
+		}
+		const UHealthComponent* Health = UHealthComponent::FindHealthComponent(Actor);
+		return Health && !Health->IsDead();
+	}
 }
 
 AWeaponBase::AWeaponBase()
@@ -337,38 +358,211 @@ UAnimMontage* AWeaponBase::GetAttackMontage(bool bMelee) const
 FVector AWeaponBase::GetCrosshairAimPoint(float Range) const
 {
 	const AActor* OwnerActor = GetOwner();
-	const UWorld* World = GetWorld();
-	if (!OwnerActor || !World)
+	return OwnerActor ? FindCrosshairAimPoint(OwnerActor, Range) : GetActorLocation() + GetActorForwardVector() * Range;
+}
+
+void AWeaponBase::GetAimRay(const AActor* Shooter, FVector& OutStart, FVector& OutDirection)
+{
+	OutStart = FVector::ZeroVector;
+	OutDirection = FVector::ForwardVector;
+	if (!Shooter)
 	{
-		return GetActorLocation() + GetActorForwardVector() * Range;
+		return;
 	}
 
-	// Start at the camera (player), or the owner's eyes (anything else).
+	// The camera (player), or the shooter's eyes (anything else).
 	FVector ViewLocation;
 	FRotator ViewRotation;
-	OwnerActor->GetActorEyesViewPoint(ViewLocation, ViewRotation);
-	if (const APawn* Pawn = Cast<APawn>(OwnerActor))
+	Shooter->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+	if (const APawn* Pawn = Cast<APawn>(Shooter))
 	{
 		if (const APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
 		{
 			PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
 		}
 	}
-	const FVector End = ViewLocation + ViewRotation.Vector() * Range;
+	OutDirection = ViewRotation.Vector();
 
-	// Ignore the player and everything attached to them (this weapon included).
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponCrosshairAim), false);
-	Params.AddIgnoredActor(OwnerActor);
-	TArray<AActor*> Attached;
-	OwnerActor->GetAttachedActors(Attached, true, true);
-	Params.AddIgnoredActors(Attached);
+	// Slide the start along the view until it is level with the front of the shooter. Still exactly on the crosshair's line.
+	const float Ahead = FVector::DotProduct(Shooter->GetActorLocation() - ViewLocation, OutDirection) + Shooter->GetSimpleCollisionRadius();
+	OutStart = ViewLocation + OutDirection * FMath::Max(0.f, Ahead);
+}
+
+FVector AWeaponBase::GetShotOrigin(const AActor* Shooter)
+{
+	return Shooter ? Shooter->GetActorLocation() + FVector(0.f, 0.f, ShotOriginHeight) : FVector::ZeroVector;
+}
+
+FVector AWeaponBase::FindCrosshairAimPoint(const AActor* Shooter, float Range, const UPrimitiveComponent** OutComponent)
+{
+	FVector Start;
+	FVector Direction;
+	GetAimRay(Shooter, Start, Direction);
+	const FVector End = Start + Direction * Range;
 
 	FHitResult Hit;
-	if (World->LineTraceSingleByChannel(Hit, ViewLocation, End, ECC_Visibility, Params))
+	AActor* Enemy = nullptr;
+	const bool bHit = TraceShot(Shooter, Start, End, /*bSkipStartOverlaps*/ true, Hit, Enemy);
+	if (OutComponent)
 	{
-		return Hit.ImpactPoint;
+		*OutComponent = bHit ? Hit.GetComponent() : nullptr;
 	}
-	return End;
+	return bHit ? FVector(Hit.ImpactPoint) : End;
+}
+
+bool AWeaponBase::TraceShot(const AActor* Shooter, const FVector& Start, const FVector& End, bool bSkipStartOverlaps,
+	FHitResult& OutHit, AActor*& OutEnemy, float Radius)
+{
+	OutHit = FHitResult();
+	OutEnemy = nullptr;
+	const UWorld* World = Shooter ? Shooter->GetWorld() : nullptr;
+	if (!World)
+	{
+		return false;
+	}
+
+	// Never the shooter, anything attached to them (weapons) or anything they own (their projectiles in flight).
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponShot), false);
+	Params.AddIgnoredActor(Shooter);
+	TArray<AActor*> Attached;
+	Shooter->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+	for (const AActor* Child : Shooter->Children)
+	{
+		if (Child)
+		{
+			Params.AddIgnoredActor(Child);
+		}
+	}
+
+	// 1) Scenery, tested the way a Weapon Projectile flies: solid static / movable meshes block it, triggers don't.
+	FCollisionResponseParams Responses(ECR_Ignore);
+	Responses.CollisionResponse.SetResponse(ECC_WorldStatic, ECR_Block);
+	Responses.CollisionResponse.SetResponse(ECC_WorldDynamic, ECR_Block);
+	FCollisionQueryParams SceneryParams = Params;
+	const FCollisionShape Shape = FCollisionShape::MakeSphere(FMath::Max(0.f, Radius)); // radius 0 = a line trace
+	FHitResult SceneryHit;
+	bool bScenery = false;
+	constexpr int32 MaxStartOverlaps = 4;
+	for (int32 Try = 0; Try <= MaxStartOverlaps; ++Try)
+	{
+		bScenery = World->SweepSingleByChannel(SceneryHit, Start, End, FQuat::Identity, ECC_WorldDynamic, Shape, SceneryParams, Responses);
+		if (!bScenery || !bSkipStartOverlaps || !SceneryHit.bStartPenetrating || !SceneryHit.GetComponent())
+		{
+			break;
+		}
+		SceneryParams.AddIgnoredComponent(SceneryHit.GetComponent()); // Start is inside this one: look past it
+		bScenery = false;
+	}
+
+	// 2) Living enemies in front of that scenery. By object type, because enemy shields only overlap.
+	const FVector EnemyEnd = bScenery ? FVector(SceneryHit.Location) : End;
+	TArray<FHitResult> PawnHits;
+	World->SweepMultiByObjectType(PawnHits, Start, EnemyEnd, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), Shape, Params);
+	for (const FHitResult& PawnHit : PawnHits) // nearest first
+	{
+		if (bSkipStartOverlaps && PawnHit.bStartPenetrating)
+		{
+			continue;
+		}
+		if (IsShotTarget(PawnHit.GetActor(), Shooter))
+		{
+			OutHit = PawnHit;
+			OutEnemy = PawnHit.GetActor();
+			return true;
+		}
+	}
+
+	if (!bScenery)
+	{
+		return false;
+	}
+	OutHit = SceneryHit;
+
+	// Something an enemy holds (a sword attached to it) counts as hitting that enemy, like it does for projectiles.
+	AActor* Blocker = SceneryHit.GetActor();
+	for (AActor* Candidate : { Blocker, Blocker ? Blocker->GetAttachParentActor() : nullptr, Blocker ? Blocker->GetOwner() : nullptr })
+	{
+		if (IsShotTarget(Candidate, Shooter))
+		{
+			OutEnemy = Candidate;
+			break;
+		}
+	}
+	return true;
+}
+
+bool AWeaponBase::IsShotPathBlocked(const AActor* Shooter, const FVector& Origin, const FVector& AimPoint,
+	const UPrimitiveComponent* AimComponent, float Radius)
+{
+	auto StopsShort = [&AimPoint](const FHitResult& Hit)
+	{
+		return FVector::Dist(Hit.ImpactPoint, AimPoint) > BlockedShotTolerance;
+	};
+
+	// The middle of the shot.
+	FHitResult Hit;
+	AActor* Enemy = nullptr;
+	if (TraceShot(Shooter, Origin, AimPoint, /*bSkipStartOverlaps*/ false, Hit, Enemy) && !Enemy && StopsShort(Hit))
+	{
+		return true;
+	}
+	if (Radius <= 0.f)
+	{
+		return false;
+	}
+
+	// Its full thickness, so it can't clip the edge of a rock. Touching what is aimed at doesn't count: a thick shot
+	// aimed at the ground far away always touches that ground a little early.
+	return TraceShot(Shooter, Origin, AimPoint, /*bSkipStartOverlaps*/ false, Hit, Enemy, Radius)
+		&& !Enemy && Hit.GetComponent() != AimComponent && StopsShort(Hit);
+}
+
+FVector AWeaponBase::GetClearShotStart(const AActor* Shooter, const FVector& Muzzle, const FVector& AimPoint, float Radius,
+	const UPrimitiveComponent* AimComponent)
+{
+	const FVector Chest = GetShotOrigin(Shooter);
+	if (!Shooter || !IsShotPathBlocked(Shooter, Muzzle, AimPoint, AimComponent, Radius)
+		|| IsShotPathBlocked(Shooter, Chest, AimPoint, AimComponent, Radius))
+	{
+		return Muzzle;
+	}
+
+	// Just in front of the body (never past the target), so it doesn't appear inside the character.
+	const FVector ToAim = AimPoint - Chest;
+	return Chest + ToAim.GetSafeNormal() * FMath::Min(Shooter->GetSimpleCollisionRadius(), ToAim.Size() * 0.5f);
+}
+
+float AWeaponBase::GetProjectileRadius(TSubclassOf<AActor> ProjectileClass)
+{
+	const AWeaponProjectile* Defaults = ProjectileClass ? Cast<AWeaponProjectile>(ProjectileClass->GetDefaultObject()) : nullptr;
+	return Defaults ? Defaults->HitRadius : 0.f;
+}
+
+TSubclassOf<AActor> AWeaponBase::GetCurrentRangedProjectileClass() const
+{
+	if (const USkillComponent* Skills = GetOwnerSkills())
+	{
+		const FWeaponEmpowerment Empowerment = Skills->GetWeaponEmpowerment();
+		if (Empowerment.RangedProjectileOverride)
+		{
+			return Empowerment.RangedProjectileOverride.Get();
+		}
+	}
+	return GetProjectileClass(false);
+}
+
+bool AWeaponBase::IsRangedShotBlocked() const
+{
+	const AActor* OwnerActor = GetOwner();
+	if (!OwnerActor || (RangedSlotData.Delivery != EAttackDelivery::Projectile && RangedSlotData.Delivery != EAttackDelivery::Hitscan))
+	{
+		return false;
+	}
+	const UPrimitiveComponent* AimComponent = nullptr;
+	const FVector AimPoint = FindCrosshairAimPoint(OwnerActor, RangedSlotData.TraceRange > 0.f ? RangedSlotData.TraceRange : 10000.f, &AimComponent);
+	const float Radius = RangedSlotData.Delivery == EAttackDelivery::Projectile ? GetProjectileRadius(GetCurrentRangedProjectileClass()) : 0.f;
+	return IsShotPathBlocked(OwnerActor, GetShotOrigin(OwnerActor), AimPoint, AimComponent, Radius);
 }
 
 AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
@@ -397,12 +591,20 @@ AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 	}
 
 	// Muzzle: the slot mesh's "Muzzle" socket, else the mesh, else (no mesh: thrown knife) the slot's hand.
-	const FVector Muzzle = GetSlotMuzzleLocation(bMelee);
+	FVector Muzzle = GetSlotMuzzleLocation(bMelee);
 
 	// Aim at whatever is under the crosshair, so shots land where the player points even though they
 	// leave from the weapon. If the aim point is behind / on top of the muzzle, fly along the camera instead.
 	const float Range = Slot.TraceRange > 0.f ? Slot.TraceRange : 10000.f;
-	const FVector AimPoint = GetCrosshairAimPoint(Range);
+	const UPrimitiveComponent* AimComponent = nullptr;
+	const AActor* Shooter = GetOwner();
+	const FVector AimPoint = Shooter ? FindCrosshairAimPoint(Shooter, Range, &AimComponent) : GetCrosshairAimPoint(Range);
+
+	// Next to cover the weapon can be blocked while the character isn't: then it starts at the chest.
+	if (Shooter)
+	{
+		Muzzle = GetClearShotStart(Shooter, Muzzle, AimPoint, GetProjectileRadius(ProjectileClass), AimComponent);
+	}
 	FVector Direction = AimPoint - Muzzle;
 	FVector CameraForward = GetActorForwardVector();
 	if (const AActor* OwnerActor = GetOwner())
@@ -848,6 +1050,7 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 {
 	MeleeComboIndex = bContinueCombo ? (MeleeComboIndex + 1) % MeleeComboCount : 0;
 	MeleeHitActorsThisSwing.Reset(); // every swing can hit each enemy once
+	LastMeleeSegments.Reset();
 	bSwingQueued = false;
 	bComboWindowOpen = false;
 	bWindowSeenThisSwing = false;
@@ -1397,40 +1600,28 @@ AActor* AWeaponBase::HitscanTraceAndDamage()
 		return nullptr;
 	}
 
-	// From the camera through the crosshair (the owner's eyes for non-players), out to the slot's Trace Range.
-	FVector ViewLocation;
-	FRotator ViewRotation;
-	OwnerActor->GetActorEyesViewPoint(ViewLocation, ViewRotation);
-	if (const APawn* Pawn = Cast<APawn>(OwnerActor))
-	{
-		if (const APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
-		{
-			PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
-		}
-	}
+	// 1) What the crosshair points at. 2) A straight shot there from the chest, so cover the camera can see past stops it.
 	const float Range = RangedSlotData.TraceRange > 0.f ? RangedSlotData.TraceRange : 10000.f;
-	const FVector TraceEnd = ViewLocation + ViewRotation.Vector() * Range;
+	const FVector AimPoint = FindCrosshairAimPoint(OwnerActor, Range);
+	const FVector Origin = GetShotOrigin(OwnerActor);
+	FVector AimStart;
+	FVector ViewDirection;
+	GetAimRay(OwnerActor, AimStart, ViewDirection);
+	FVector Direction = (AimPoint - Origin).GetSafeNormal();
+	if (Direction.IsNearlyZero() || FVector::DotProduct(Direction, ViewDirection) < 0.f)
+	{
+		Direction = ViewDirection; // aiming at something right against the character
+	}
 
-	// Stops at the first wall, prop or pawn, so shots no longer pass through walls.
-	FCollisionObjectQueryParams Objects;
-	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
-	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
-	Objects.AddObjectTypesToQuery(ECC_Pawn);
-
-	// Never the shooter or anything attached to them (this weapon included).
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponHitscan), false);
-	Params.AddIgnoredActor(OwnerActor);
-	TArray<AActor*> Attached;
-	OwnerActor->GetAttachedActors(Attached, true, true);
-	Params.AddIgnoredActors(Attached);
-
+	// A little past the aim point: it lies exactly on the surface, and the shot has to reach into it.
+	const FVector TraceEnd = Origin + Direction * (FVector::Dist(Origin, AimPoint) + 30.f);
 	FHitResult Hit;
-	const bool bHit = World->LineTraceSingleByObjectType(Hit, ViewLocation, TraceEnd, Objects, Params);
+	AActor* HitActor = nullptr;
+	const bool bHit = TraceShot(OwnerActor, Origin, TraceEnd, /*bSkipStartOverlaps*/ false, Hit, HitActor);
 
 	// The tracer leaves from the gun and ends where the shot landed (or flies out to full range on a miss).
 	PlayTracerFX(GetMuzzleLocation(), bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
 
-	AActor* HitActor = bHit ? Hit.GetActor() : nullptr;
 	if (!HitActor)
 	{
 		return nullptr;
@@ -2106,7 +2297,8 @@ int32 AWeaponBase::TraceBladeAndDamage(const USceneComponent* Blade, float Trace
 	const FVector Start = Blade->GetSocketLocation(HiltSocket);
 	const FVector Tip = Blade->GetSocketLocation(TipSocket);
 	const FVector End = Start + (Tip - Start) * Reach;
-	int32 NewHits = TraceSegmentAndDamage(Start, End, TraceRadius);
+	const int32 SegmentId = Blade == MeleeOffHandMesh.Get() ? 2 : 0; // 0 / 1 = main blade / hook, 2 / 3 = off hand, 4 / 5 = fists
+	int32 NewHits = SweepSegmentAndDamage(SegmentId, Start, End, TraceRadius);
 
 	// Hooked weapons (scythes): the blade leaves the handle at an angle, so one straight line can't cover both.
 	// A mesh with a HookTipSocket gets a second line from the head (Blade Tip Socket) to the blade's point.
@@ -2115,7 +2307,7 @@ int32 AWeaponBase::TraceBladeAndDamage(const USceneComponent* Blade, float Trace
 	if (Blade->DoesSocketExist(HookSocket))
 	{
 		const FVector Hook = Blade->GetSocketLocation(HookSocket);
-		NewHits += TraceSegmentAndDamage(End, End + (Hook - Tip) * Reach, TraceRadius);
+		NewHits += SweepSegmentAndDamage(SegmentId + 1, End, End + (Hook - Tip) * Reach, TraceRadius);
 	}
 	return NewHits;
 }
@@ -2147,7 +2339,43 @@ int32 AWeaponBase::TraceFistAndDamage(bool bLeft, float TraceRadius)
 	const FVector Start = Body->GetSocketLocation(StartSocket);
 	const FVector Knuckles = Body->GetSocketLocation(EndSocket);
 	const FVector End = Start + (Knuckles - Start) * Reach;
-	return TraceSegmentAndDamage(Start, End, TraceRadius * Reach);
+	return SweepSegmentAndDamage(bLeft ? 5 : 4, Start, End, TraceRadius * Reach);
+}
+
+int32 AWeaponBase::SweepSegmentAndDamage(int32 SegmentId, const FVector& Start, const FVector& End, float TraceRadius)
+{
+	int32 NewHits = 0;
+
+	// Only from the frame right before this one: a gap means a new hit window, and the blade wasn't "live" in between.
+	const FMeleeSegmentSample* Last = LastMeleeSegments.Find(SegmentId);
+	if (Last && Last->Frame + 1 == GFrameCounter)
+	{
+		const FVector LastStart = Last->Start;
+		const FVector LastEnd = Last->End;
+		const float Moved = FMath::Max(FVector::Dist(LastStart, Start), FVector::Dist(LastEnd, End));
+
+		// In-between copies close enough together that no enemy (capsule radius about 35) fits in a gap.
+		// A huge jump is a teleport (blink, dash), not a swing.
+		constexpr float MaxSwingMove = 600.f;
+		constexpr int32 MaxSteps = 12;
+		if (Moved < MaxSwingMove)
+		{
+			const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Moved / (FMath::Max(1.f, TraceRadius) + 25.f)), 1, MaxSteps);
+			for (int32 Step = 1; Step < Steps; ++Step)
+			{
+				const float Alpha = static_cast<float>(Step) / Steps;
+				NewHits += TraceSegmentAndDamage(FMath::Lerp(LastStart, Start, Alpha), FMath::Lerp(LastEnd, End, Alpha), TraceRadius);
+			}
+		}
+	}
+
+	FMeleeSegmentSample Sample;
+	Sample.Start = Start;
+	Sample.End = End;
+	Sample.Frame = GFrameCounter;
+	LastMeleeSegments.Add(SegmentId, Sample);
+
+	return NewHits + TraceSegmentAndDamage(Start, End, TraceRadius);
 }
 
 int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& End, float TraceRadius)

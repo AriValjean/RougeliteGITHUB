@@ -220,24 +220,8 @@ FVector USkillBase::GetCrosshairAimPoint(float Range) const
 		return FVector::ZeroVector;
 	}
 
-	// Start at the camera, like the weapons' crosshair trace.
-	FVector ViewLocation = Character->GetActorLocation();
-	FRotator ViewRotation = Character->GetControlRotation();
-	if (const APlayerController* PC = Cast<APlayerController>(Character->GetController()))
-	{
-		PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
-	}
-
-	const FVector End = ViewLocation + ViewRotation.Vector() * Range;
-
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillCrosshairAim), false);
-	IgnoreOwnerAndGear(Params);
-	if (World->LineTraceSingleByChannel(Hit, ViewLocation, End, ECC_Visibility, Params))
-	{
-		return Hit.ImpactPoint;
-	}
-	return End;
+	// The weapons' crosshair trace: starts level with the character and stops on living enemies and solid scenery.
+	return AWeaponBase::FindCrosshairAimPoint(Character, Range);
 }
 
 FVector USkillBase::GetGroundTargetLocation(float Range) const

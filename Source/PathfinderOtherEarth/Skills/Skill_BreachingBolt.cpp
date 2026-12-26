@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/Skill_BreachingBolt.cpp
 
 #include "Skills/Skill_BreachingBolt.h"
+#include "Items/WeaponBase.h"
 #include "Skills/SkillComponent.h"
 #include "Skills/SkillProjectile.h"
 #include "Combat/StatusEffectComponent.h"
@@ -35,7 +36,9 @@ void USkill_BreachingBolt::ActivateSkill_Implementation()
 		AimPoint = GetCrosshairAimPoint(Definition.Range);
 	}
 
-	const FVector Start = GetRangedMuzzleLocation();
+	const float BoltRadius = Definition.Radius > 0.f ? GetModifiedValue(ESkillStat::Radius, Definition.Radius) : 30.f;
+	// Next to cover the weapon can be blocked while the character isn't: then the shot starts at the chest (like the weapons).
+	const FVector Start = AWeaponBase::GetClearShotStart(Character, GetRangedMuzzleLocation(), AimPoint, BoltRadius);
 	FVector Direction = (AimPoint - Start).GetSafeNormal();
 	if (Direction.IsNearlyZero())
 	{
@@ -54,7 +57,7 @@ void USkill_BreachingBolt::ActivateSkill_Implementation()
 	if (ASkillProjectile* Bolt = World->SpawnActor<ASkillProjectile>(ClassToSpawn, Start, Direction.Rotation(), Params))
 	{
 		Bolt->bPierceTargets = true;
-		Bolt->SetHitRadius(Definition.Radius > 0.f ? GetModifiedValue(ESkillStat::Radius, Definition.Radius) : 30.f);
+		Bolt->SetHitRadius(BoltRadius);
 		Bolt->OnProjectileHitTarget.AddDynamic(this, &USkill_BreachingBolt::HandleBoltHit);
 		Bolt->Launch(Direction, Definition.ProjectileSpeed, Definition.Range);
 	}

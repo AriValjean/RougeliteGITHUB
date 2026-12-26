@@ -122,6 +122,11 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   Still open: skill damage (many 20 to 60) is now low next to weapons; Assassin, Daredevil and Monk have no melee montages, so their melee can't hit.
 - Every weapon hit goes through **Apply Weapon Hit** (or AWeaponProjectile), so damage, crit, impact FX,
   poise and on-hit effects run in one place. Abilities never crit unless the player has `Skill.CanCrit`.
+- **Aiming (2026-12-26, works in play; the chest fallback for skills and Ricochet's cover check are built, not confirmed in play yet):** weapons and skills aim through `AWeaponBase::FindCrosshairAimPoint` (starts level with the
+  character, stops on living enemies and scenery); shots are checked with `AWeaponBase::TraceShot` (same rules as projectiles, finds enemy shields). Don't
+  trace from the camera with Visibility: enemies ignore it. Cover stops guns too (user decision). `Is Ranged Shot Blocked` turns the crosshair red
+  (`Blocked Texture` in `W_Crosshair` = `crosshair-063`, the default one, size 48; user's pick). It checks from the chest, as thick as the projectile's Hit Radius; if the muzzle is behind cover but
+  the chest isn't, the shot starts at the chest (`AWeaponBase::GetClearShotStart`; weapons and Volley, Breaching Bolt, Marksman's Shot, Marked Dagger, Open Season). Melee also sweeps the space the blade crossed since the last frame. Ricochet's first shot stops at cover the same way.
 - Soft references must be loaded before use (Set Attack Slots preloads weapon assets on equip).
 - Blueprint child overrides must call Parent unless replacing on purpose.
 - Socket names in DT_WeaponDataCPP are plain text: renaming a skeleton socket does not update the table.

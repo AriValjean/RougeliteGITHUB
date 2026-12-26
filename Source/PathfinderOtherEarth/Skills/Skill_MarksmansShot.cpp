@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/Skill_MarksmansShot.cpp
 
 #include "Skills/Skill_MarksmansShot.h"
+#include "Items/WeaponBase.h"
 #include "Skills/SkillComponent.h"
 #include "GameFramework/Character.h"
 #include "Engine/World.h"
@@ -101,7 +102,8 @@ void USkill_MarksmansShot::ActivateSkill_Implementation()
 	const float BaseDamage = GetModifiedValue(ESkillStat::Damage, Definition.Damage) * FMath::Lerp(1.f, FullMultiplier, Charge);
 
 	// The shot line: from the bow toward the aim point, stopped by the first wall.
-	const FVector Start = GetRangedMuzzleLocation();
+	// Next to cover the weapon can be blocked while the character isn't: then the shot starts at the chest (like the weapons).
+	const FVector Start = AWeaponBase::GetClearShotStart(Character, GetRangedMuzzleLocation(), AimPoint, 0.f);
 	FVector Direction = (AimPoint - Start).GetSafeNormal();
 	if (Direction.IsNearlyZero())
 	{

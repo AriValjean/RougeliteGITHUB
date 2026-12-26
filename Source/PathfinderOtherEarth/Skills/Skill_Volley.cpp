@@ -2,6 +2,7 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/Skill_Volley.cpp
 
 #include "Skills/Skill_Volley.h"
+#include "Items/WeaponBase.h"
 #include "Skills/SkillComponent.h"
 #include "Skills/SkillProjectile.h"
 #include "Combat/StatusEffectComponent.h"
@@ -36,8 +37,10 @@ void USkill_Volley::ActivateSkill_Implementation()
 		return;
 	}
 
-	const FVector Start = GetFireLocation();
-	FVector AimDirection = (GetCrosshairAimPoint(Definition.Range) - Start).GetSafeNormal();
+	const FVector AimPoint = GetCrosshairAimPoint(Definition.Range);
+	// Next to cover the weapon can be blocked while the character isn't: then the shot starts at the chest (like the weapons).
+	const FVector Start = AWeaponBase::GetClearShotStart(Character, GetFireLocation(), AimPoint, 12.f);
+	FVector AimDirection = (AimPoint - Start).GetSafeNormal();
 	if (AimDirection.IsNearlyZero())
 	{
 		AimDirection = Character->GetActorForwardVector();

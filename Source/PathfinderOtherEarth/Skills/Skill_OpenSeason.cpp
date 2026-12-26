@@ -120,8 +120,9 @@ void USkill_OpenSeason::FireBolt()
 		FaceTarget();
 	}
 
-	const FVector Start = GetRangedMuzzleLocation();
 	const FVector End = Target->GetActorLocation();
+	// Next to cover the weapon can be blocked while the character isn't: then the shot starts at the chest (like the weapons).
+	const FVector Start = AWeaponBase::GetClearShotStart(Character, GetRangedMuzzleLocation(), End, 0.f);
 
 	// Only walls block the bolt (level geometry; other enemies don't).
 	FHitResult WallHit;

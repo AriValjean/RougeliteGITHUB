@@ -55,15 +55,12 @@ AActor* USkill_Ricochet::TraceFirstTarget(FVector& OutEnd) const
 		return nullptr;
 	}
 
-	// From the camera through the crosshair, like the Rogue's normal hitscan shot.
-	FVector ViewLocation = Character->GetActorLocation();
-	FRotator ViewRotation = Character->GetControlRotation();
-	if (const APlayerController* PC = Cast<APlayerController>(Character->GetController()))
-	{
-		PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
-	}
+	// Along the crosshair, starting level with the character (nothing beside or behind it can catch the shot).
+	FVector AimStart;
+	FVector AimDirection;
+	AWeaponBase::GetAimRay(Character, AimStart, AimDirection);
 	const float Range = FMath::Max(100.f, Definition.Range);
-	FVector End = ViewLocation + ViewRotation.Vector() * Range;
+	FVector End = AimStart + AimDirection * Range;
 
 	// 1) Stop at the first wall.
 	{
@@ -71,7 +68,7 @@ AActor* USkill_Ricochet::TraceFirstTarget(FVector& OutEnd) const
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(RicochetWall), false);
 		FCollisionResponseParams Responses;
 		const ECollisionChannel Channel = GetWorldTraceSettings(Params, Responses);
-		if (World->LineTraceSingleByChannel(WallHit, ViewLocation, End, Channel, Params, Responses))
+		if (World->LineTraceSingleByChannel(WallHit, AimStart, End, Channel, Params, Responses))
 		{
 			End = WallHit.ImpactPoint;
 		}
@@ -82,17 +79,40 @@ AActor* USkill_Ricochet::TraceFirstTarget(FVector& OutEnd) const
 	TArray<FHitResult> Hits;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(RicochetShot), false);
 	IgnoreOwnerAndGear(Params);
-	World->SweepMultiByObjectType(Hits, ViewLocation, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+	World->SweepMultiByObjectType(Hits, AimStart, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
 		FCollisionShape::MakeSphere(FMath::Max(1.f, ShotRadius)), Params);
+
+	// Where weapon shots are checked from (AWeaponBase: chest, 40 above the middle of the capsule).
+	const FVector Chest = Character->GetActorLocation() + FVector(0.f, 0.f, 40.f);
+	FHitResult PathHit;
+	AActor* PathEnemy = nullptr;
 
 	for (const FHitResult& Hit : Hits) // already sorted nearest first
 	{
 		AActor* Actor = Hit.GetActor();
-		if (IsValidEnemy(Actor))
+		if (!IsValidEnemy(Actor))
 		{
-			OutEnd = Actor->GetActorLocation();
-			return Actor;
+			continue;
 		}
+
+		// 3) A clear shot there from the chest, like the guns: cover the camera can see past still stops it.
+		if (AWeaponBase::TraceShot(Character, Chest, Hit.ImpactPoint, /*bSkipStartOverlaps*/ false, PathHit, PathEnemy))
+		{
+			if (!PathEnemy)
+			{
+				OutEnd = PathHit.ImpactPoint; // the shot is spent on the rock
+				return nullptr;
+			}
+			Actor = PathEnemy; // the first enemy in the way
+		}
+		OutEnd = Actor->GetActorLocation();
+		return Actor;
+	}
+
+	// Nobody under the crosshair: the tracer stops at cover too.
+	if (AWeaponBase::TraceShot(Character, Chest, OutEnd, /*bSkipStartOverlaps*/ false, PathHit, PathEnemy) && !PathEnemy)
+	{
+		OutEnd = PathHit.ImpactPoint;
 	}
 	return nullptr;
 }

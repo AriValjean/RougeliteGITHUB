@@ -106,6 +106,15 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Attack Montage"))
 	TArray<TSoftObjectPtr<UAnimMontage>> AttackMontage;
 
+	/**
+	 * Put-away animation of THIS slot's weapon (UpperBody slot, with a "Holster Weapon" notify where it reaches its
+	 * holster). Played when this weapon is the one in the hand. Loaded on equip.
+	 * Empty = the weapon Blueprint's Holster Montage, except a melee weapon that swaps with a ranged one
+	 * (One Weapon In Hand): that one is put away instantly, so it never plays the ranged weapon's animation.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Holster Montage"))
+	TSoftObjectPtr<UAnimMontage> HolsterMontage;
+
 	/** Hitscan: trace length. Projectile: max travel distance (0 = the projectile Blueprint's Default Range). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (DisplayName = "Trace Range"))
 	float TraceRange = 0.f;

@@ -210,9 +210,9 @@ void AWeaponBase::CancelAutoHolster()
 		bHolsterPending = false;
 		// Stop the put-away if it is still playing (an attack usually replaces it anyway).
 		UAnimInstance* Anim = GetOwnerAnimInstance();
-		if (Anim && HolsterMontage && Anim->Montage_IsPlaying(HolsterMontage))
+		if (Anim && PlayingHolsterMontage && Anim->Montage_IsPlaying(PlayingHolsterMontage))
 		{
-			Anim->Montage_Stop(0.1f, HolsterMontage);
+			Anim->Montage_Stop(0.1f, PlayingHolsterMontage);
 		}
 	}
 }
@@ -259,6 +259,20 @@ void AWeaponBase::StopRangedMontages(UAnimInstance* Anim) const
 	}
 }
 
+UAnimMontage* AWeaponBase::GetActiveHolsterMontage() const
+{
+	if (UAnimMontage* SlotMontage = bMeleeInHand ? MeleeHolsterMontage.Get() : RangedHolsterMontage.Get())
+	{
+		return SlotMontage;
+	}
+	// The melee weapon that swaps with a ranged one must not play the ranged weapon's put-away.
+	if (bOneWeaponInHand && bMeleeInHand)
+	{
+		return nullptr;
+	}
+	return HolsterMontage;
+}
+
 void AWeaponBase::TryAutoHolster()
 {
 	if (!bIsDrawn || bHolsterPending)
@@ -290,16 +304,18 @@ void AWeaponBase::TryAutoHolster()
 	bQuickHolster = false;
 
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
-	if (!HolsterMontage || !Character || !Anim || Character->PlayAnimMontage(HolsterMontage, HolsterPlayRate) <= 0.f)
+	UAnimMontage* Montage = GetActiveHolsterMontage(); // the bow's or the dagger's: whichever is in the hand
+	if (!Montage || !Character || !Anim || Character->PlayAnimMontage(Montage, HolsterPlayRate) <= 0.f)
 	{
 		Holster(); // no put-away animation: holster instantly
 		return;
 	}
 
 	bHolsterPending = true;
+	PlayingHolsterMontage = Montage;
 	FOnMontageBlendingOutStarted BlendingOut;
 	BlendingOut.BindUObject(this, &AWeaponBase::OnHolsterMontageBlendingOut);
-	Anim->Montage_SetBlendingOutDelegate(BlendingOut, HolsterMontage);
+	Anim->Montage_SetBlendingOutDelegate(BlendingOut, Montage);
 }
 
 void AWeaponBase::NotifyHolsterPoint()
@@ -313,7 +329,7 @@ void AWeaponBase::NotifyHolsterPoint()
 
 void AWeaponBase::OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
 {
-	if (Montage != HolsterMontage || !bHolsterPending)
+	if (Montage != PlayingHolsterMontage || !bHolsterPending)
 	{
 		return;
 	}
@@ -369,6 +385,8 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	LoadedSlotAssets.Reset();
 	PreloadSlotAssets(InRangedSlot, RangedMontages);
 	PreloadSlotAssets(InMeleeSlot, MeleeMontages);
+	RangedHolsterMontage = InRangedSlot.HolsterMontage.LoadSynchronous();
+	MeleeHolsterMontage = InMeleeSlot.HolsterMontage.LoadSynchronous();
 
 	if (MeleeMontages.Num() > 0 && MeleeMontages.Num() != MeleeComboCount)
 	{
@@ -1025,6 +1043,7 @@ void AWeaponBase::PerformFire()
 
 	RestartAutoHolsterTimer(); // back in combat: put-away happens Auto Holster Delay after the last attack
 
+	bMeleeInHand = false; // last weapon used (picks the Holster Montage)
 	if (bOneWeaponInHand)
 	{
 		DrawSlot(false); // ranged weapon to the hand, melee weapon to its holster
@@ -1103,6 +1122,7 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 	BindAnimEvents();
 	RestartAutoHolsterTimer();
 
+	bMeleeInHand = true; // last weapon used (picks the Holster Montage)
 	if (bOneWeaponInHand)
 	{
 		DrawSlot(true); // melee weapon to the hand, ranged weapon to its holster

@@ -68,6 +68,8 @@
 //   the UpperBody slot so it works while running) and the weapons go to their holster sockets at the montage's
 //   "Holster Weapon" notify (AnimNotify_HolsterWeapon), or when it finishes if it has none. Attacking cancels it.
 //   It waits while any other montage plays (attacks, dodges, skills). No Holster Montage = holster instantly.
+//   Each attack slot has its own Holster Montage (DT_WeaponDataCPP); the weapon in the hand decides which one plays
+//   (classes that hold both weapons: the one that attacked last). See GetActiveHolsterMontage.
 //   Auto Holster Delay 0 = never auto-holster.
 //   QUICK PUT-AWAY: Put Away Weapon (sprint start, jump) cuts this weapon's own ranged shot animation and plays the
 //   Holster Montage at Quick Holster Play Rate. Melee swings, dodges and skills still finish first.
@@ -509,7 +511,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation")
 	TSubclassOf<UAnimInstance> LinkedAnimLayerClass;
 
-	/** Put-away animation played on auto-holster (UpperBody slot). Add a "Holster Weapon" notify where the weapon reaches the back. */
+	/**
+	 * Fallback put-away animation (UpperBody slot) for slots whose own Holster Montage (DT_WeaponDataCPP) is empty.
+	 * Not used for the melee weapon of a One Weapon In Hand class. Add a "Holster Weapon" notify where the weapon
+	 * reaches its holster.
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation")
 	TObjectPtr<UAnimMontage> HolsterMontage;
 
@@ -787,7 +793,7 @@ private:
 	bool bIsDrawn = false;
 	bool bRangedSlotOut = false; // that slot's weapon is in the hand right now (picks Weapon Mesh or Holstered Mesh)
 	bool bMeleeSlotOut = false;
-	bool bMeleeInHand = false; // One Weapon In Hand: which slot Draw brings out (last one used)
+	bool bMeleeInHand = false; // last slot used: which one Draw brings out (One Weapon In Hand) and whose Holster Montage plays
 
 	// Ranged
 	void PerformFire();
@@ -827,6 +833,16 @@ private:
 
 	// Auto-holster
 	void TryAutoHolster();
+	/** The put-away animation for the weapon in the hand (its slot's Holster Montage, else the fallback). Can be null. */
+	UAnimMontage* GetActiveHolsterMontage() const;
+	/** Each slot's Holster Montage, loaded on equip. */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> RangedHolsterMontage;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> MeleeHolsterMontage;
+	/** The put-away montage that is playing now (set when a put-away starts). */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> PlayingHolsterMontage;
 	void CancelAutoHolster();
 	void OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 	/** True if a montage other than this weapon's ranged shots is playing (skill, dodge, stagger...): don't cut it. */

@@ -10,6 +10,9 @@
 //   TravelToPortal()    -> called by the portal the player uses; opens the next room
 //   EndRun()            -> resets, shows the run-end screen (killed or won, not when giving up) and returns to camp
 //
+// It also owns the player's run state: StartRun and EndRun reset it (ResetRunState) and TravelToPortal saves the player, so
+// portals, menus and debug commands never have to. The state itself lives in UPathfinderRunSubsystem and UPathfinderMetaSubsystem.
+//
 // Which rooms may follow which is decided in RoomPathPlanner (rules at the top of RoomPathPlanner.h). Boss rooms are handled here:
 // one portal to the next stage's Start room, or back to camp after the last stage.
 
@@ -33,12 +36,13 @@ class PATHFINDEROTHEREARTH_API URoomFlowSubsystem : public UGameInstanceSubsyste
 
 public:
 	/** Starts a new run in WorldId (None = Starting World from Project Settings) and opens its first Start room.
+	 *  The player starts clean: nothing from camp or an earlier run carries over (weapons and materials stay).
 	 *  Seed 0 = random seed. Returns false if the tables are missing data (see Output Log, LogRoomFlow). */
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	bool StartRun(FName WorldId = NAME_None, int32 Seed = 0);
 
 	/** Same as StartRun, but opens the Start room of StageNumber (1-based: 3 = the third stage) instead of stage 1.
-	 *  For testing (Run.StartAtStage console command). Use it from camp: the player's run state isn't reset. */
+	 *  For testing (Run.StartAtStage console command). The player starts clean, like in a normal run. */
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	bool StartRunAtStage(int32 StageNumber, FName WorldId = NAME_None, int32 Seed = 0);
 
@@ -57,7 +61,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	const TArray<FPortalOption>& GetPortalOptions() const { return PortalOptions; }
 
-	/** Opens the room behind a portal option. Save run state BEFORE calling this. */
+	/** Saves the player (accessories, health) and opens the room behind a portal option. */
 	UFUNCTION(BlueprintCallable, Category = "Room Flow")
 	bool TravelToPortal(const FPortalOption& Option);
 
@@ -155,6 +159,10 @@ private:
 	/** Portal Index of every exit in the current level. */
 	TArray<int32> FindPortalIndexes() const;
 	void ResetStageState();
+	/** The one place run data is reset: accessories, health, subclass, Gold, "earned this run" and Death Defiance. */
+	void ResetRunState();
+	/** Remembers the player's accessories and health for the next room. */
+	void SavePlayer();
 	void EnsureRunForCurrentLevel();
 	void OpenCamp();
 
@@ -162,6 +170,7 @@ private:
 	int32 GetStageCount() const;
 
 	class UPathfinderMetaSubsystem* GetMeta() const;
+	class UPathfinderRunSubsystem* GetRunData() const;
 	class URunSummarySubsystem* GetSummary() const;
 
 	/** How the current run will be recorded when End Run is called. */

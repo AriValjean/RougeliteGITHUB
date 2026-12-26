@@ -3,7 +3,6 @@
 #include "RoomFlow/RoomPortal.h"
 #include "Guidance/ExitSymbol.h"
 #include "Guidance/GuidanceSettings.h"
-#include "Meta/PathfinderMetaSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -98,16 +97,6 @@ bool ARoomPortal::UsePortal()
 		{
 			bPortalActive = true; // Missing table data (see LogRoomFlow): let the player try again.
 			return false;
-		}
-
-		// New run: reset per-run currencies (Gold), clear "earned this run" (Memoria counter), refill Death Defiance.
-		// The level opens next frame, so the new room starts with a clean run state.
-		if (const UGameInstance* GI = GetGameInstance())
-		{
-			if (UPathfinderMetaSubsystem* Meta = GI->GetSubsystem<UPathfinderMetaSubsystem>())
-			{
-				Meta->BeginRun();
-			}
 		}
 
 		UE_LOG(LogRoomPortal, Log, TEXT("%s: new run started."), *GetName());

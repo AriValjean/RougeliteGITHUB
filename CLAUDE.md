@@ -74,7 +74,7 @@ record, so any session must be able to pick up from them.
 2026-12-25: this is for C++ ONLY. **Things held in Unreal (Blueprints, tables, art, effects, maps) need no double yes and no 24 hours:**
 one yes from the user is enough. Before deleting one, check what uses it and that it's committed in Git.
 C++: two yeses in chat, at least 24 hours apart, tracked in the Claude Doc "Deletion list" (https://claude.ai/artifact/25gx8efiwQYaH7zo7MYZQs):
-"Delete candidates" → ask once "Are you sure?" → "Approved for deletion" → 24 hours → final yes → delete. A final no = back to candidates.
+the user asks to add it to "Delete candidates" (= first yes) → 24 hours → the user confirms the removal (= second yes) → "Approved for deletion" → plan → delete.
 Rider can't see Blueprints, maps, montages or tables, so a clean build proves nothing. Check with
 `python SourceArt/Scripts/CodeCleanup/code_users.py check <names>` before, and `... broken` after (must be 0).
 

@@ -4,11 +4,14 @@
 #include "RoomFlow/RoomFlowSettings.h"
 #include "RoomFlow/RoomPortal.h"
 #include "RoomFlow/RunSummarySubsystem.h"
+#include "Core/PathfinderRunSubsystem.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Enemies/EnemyInfoComponent.h"
@@ -85,6 +88,8 @@ bool URoomFlowSubsystem::StartRunAtStage(int32 StageNumber, FName WorldId, int32
 		}
 		Meta->RecordRunStarted(GetOverallStageNumber());
 	}
+	// The level opens next frame, so the first room already finds a clean run state.
+	ResetRunState();
 	PendingResult = ERunResult::Abandoned;
 	if (URunSummarySubsystem* Summary = GetSummary())
 	{
@@ -99,6 +104,34 @@ UPathfinderMetaSubsystem* URoomFlowSubsystem::GetMeta() const
 {
 	const UGameInstance* GI = GetGameInstance();
 	return GI ? GI->GetSubsystem<UPathfinderMetaSubsystem>() : nullptr;
+}
+
+UPathfinderRunSubsystem* URoomFlowSubsystem::GetRunData() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	return GI ? GI->GetSubsystem<UPathfinderRunSubsystem>() : nullptr;
+}
+
+void URoomFlowSubsystem::ResetRunState()
+{
+	if (UPathfinderRunSubsystem* RunData = GetRunData())
+	{
+		RunData->ResetRun(); // accessories, health, subclass
+	}
+	if (UPathfinderMetaSubsystem* Meta = GetMeta())
+	{
+		Meta->BeginRun(); // Gold, "earned this run", Death Defiance
+	}
+}
+
+void URoomFlowSubsystem::SavePlayer()
+{
+	const UGameInstance* GI = GetGameInstance();
+	const APlayerController* Player = GI ? GI->GetFirstLocalPlayerController() : nullptr;
+	if (UPathfinderRunSubsystem* RunData = GetRunData())
+	{
+		RunData->SavePlayer(Player ? Player->GetPawn() : nullptr);
+	}
 }
 
 URunSummarySubsystem* URoomFlowSubsystem::GetSummary() const
@@ -179,6 +212,7 @@ void URoomFlowSubsystem::EndRun(bool bTravelToCamp)
 	RoomsCompletedThisRun = 0;
 	Path = FRoomPathState();
 	ResetStageState();
+	ResetRunState(); // after the run-end screen's numbers were frozen above
 
 	UE_LOG(LogRoomFlow, Log, TEXT("Run ended."));
 
@@ -478,6 +512,7 @@ bool URoomFlowSubsystem::TravelToPortal(const FPortalOption& InOption)
 		UE_LOG(LogRoomFlow, Log, TEXT("Advancing to stage %d ('%s')."), GetStageNumber(), *GetCurrentStageId().ToString());
 	}
 
+	SavePlayer();
 	return OpenRoom(Option);
 }
 

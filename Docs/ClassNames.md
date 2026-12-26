@@ -46,14 +46,16 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | Deadeye | Shotgun | Astral projectile: long shot on M1, close cone on M2, same logic |
 | Wizard | Staff | Stays |
 | BattleMage | Spellbook | Not decided: astral spellbook on her now, gravity orb model ready (below) |
-| Monk | Fists | Stays, with nebula hand wraps that look like flaming / aura fists (user, 2026-12-25; nebula wraps on her, flames not built) |
+| Monk | Fists | Stays, with nebula hand wraps that look like flaming / aura fists (user, 2026-12-25; nebula wraps on her; flames built 2026-12-25, not tested in game) |
 | Warrior | Spear | Not decided: five grey / silver models to choose from (below) |
 | Paladin | Hammer | Stays |
 | DarkKnight | Scythe | Moonblade |
 
 ### Weapon models
 
-- Source in `SourceArt/Weapons/<Mesh>.blend` + `.fbx`, imported to `Content/items/Weapons`. Material slots `M_Nebula` (own instance per
+- Source in `SourceArt/Weapons/<Mesh>.blend` + `.fbx`, imported to the class folder in `Content/items/Weapons` (user, 2026-12-25; for example `Rogue_Weapons`, `Paladin_Weapon`). Only models without a class stay in
+  `Weapons` itself: chakram (user: leave it out), throwing star, both war fans. Models two classes share sit with the main class (`SM_AstralRangerDagger`, `BP_WeaponProjectile_StaffBolt`). Weapon VFX stay together in `Content/VFX/Weapons`
+  (user, 2026-12-25), because all classes share them. Move assets only inside Unreal. Material slots `M_Nebula` (own instance per
   weapon) and `M_Chrome` (one shared `MI_Chrome`). Resize in Blender and reimport, never by scaling Quinn's sockets.
 - No needle-thin triangles (keep every corner above about 0.005 radians): they give Unreal's "nearly zero tangents / bi-normals" warning on import. Harmless without a
   normal map, but fix it in Blender (merge close points, flip the long edge). Fixed on `SM_AstralSword` 2026-12-25.
@@ -190,24 +192,35 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
     Importing an animation FBX through MCP: Skeletal Mesh Tools import_file into `/Temp/...` with import_animations, then duplicate the animation into `/Game`. The extra mesh stays in `/Temp` and disappears when Unreal closes.
   - `Wpn_Battlemage_Base` > both slots now: Weapon Mesh `SM_AstralSpellbook_Open_Paper`, Draw Socket `Battlemage_Book_Open`. First version: `SM_AstralSpellbook`, `Battlemage_Book`. Old: None, `Battlemage_Draw`. For the orb: Weapon Mesh `SM_AstralGravityOrb` and Off Hand Draw Socket `Battlemage_Orb` in both slots.
 - **VFX pass: started 2026-12-25** (user; it was planned for after all weapon models, but the Warrior, Paladin and Deadeye weapons are still undecided). The flames and glow seen in the reference images become a Niagara
-  aura on every weapon. Part 1 is built (below), the aura is not. Attack slots already have Trail / Muzzle / Impact / Critical Impact / Tracer FX fields (empty for almost every weapon); there is no aura field. Idea for the Monk, not approved: small flicker when
+  aura on every weapon. Parts 1 and 2 are built (below). Idea for the Monk, not built: small flicker when
   idle, full flames when fighting, bigger during Enlightenment. Watch out: red = enemy danger, purple = champions, gold = chests, white = health shards in the level design colors.
   - **Part 1, built 2026-12-25. The sword trail was seen in game, user: "looks good".** Own effects, because the asset packs don't match the theme (user). In `Content/VFX/Weapons`: `NS_Astral_Trail` (red nebula arc with star specks, as
     long as the blade), `NS_Astral_Hit` and `NS_Astral_Hit_Crit` (starseed star flash with wisps), materials `M_FX_NebulaTrail`, `M_FX_NebulaSprite`, textures `T_FX_*`. Set in `DT_WeaponDataCPP` row `Wpn_Rogue_Common_IronRevolver`,
     Melee Slot: Trail FX. The two star hits are no longer used (kept): too small in game and hidden behind her body. Replaced by the bursts below.
   - **Hit bursts, flat first version, 2026-12-25** (seen in game, user: "the impact fx look flat"; replaced by the 3D version below, kept) (user's idea, from a picture of a purple spike burst). User rule: **normal hits are white, critical hits have the color of the weapon's nebula.**
     `NS_Hit_Burst` (white, 0.24 s) and `NS_Astral_CritBurst` (bigger, nebula color, starseed star in the middle, wisps, 0.3 s). Which weapons: normal hit in Impact FX of both slots of all 12, crit in Critical Impact FX of the Rogue's sword and pistol
-    (`Wpn_Rogue_Common_IronRevolver`). Other weapons show the white burst on crits until each weapon has its own color (Part 2). The star is there because the Wizard and Warrior nebula are white / silver. Pistol: Impact FX Scale 0.6.
+    (`Wpn_Rogue_Common_IronRevolver`). Since Part 2 every weapon has it. The star is there because the Wizard and Warrior nebula are white / silver. Pistol: Impact FX Scale 0.6.
     Made with material `M_FX_Spike` and texture `T_FX_Spike`. Drawn 120 cm closer to the camera, so the player's body doesn't hide it. White spikes have a gray edge, or they vanish on bright floors.
     The orange crit flash on the enemy's body is older and separate: Critical Flash Color in the Hit Feedback component. The user likes it.
     To undo: Impact FX and Critical Impact FX back to None.
-  - **Hit bursts in 3D, built 2026-12-25, in use, NOT tested in real play:** `NS_Hit_Burst_3D` and `NS_Astral_CritBurst_3D`, on the same weapons as the flat ones (to go back: pick the names without `_3D`).
+  - **Hit bursts in 3D, built 2026-12-25, in use** (user: "looks good"; crowds and performance not tested)**:** `NS_Hit_Burst_3D` and `NS_Astral_CritBurst_3D`, on the same weapons as the flat ones (to go back: pick the names without `_3D`).
     Layers: blinding short flash that blooms, 3D crystal needles (`SM_FX_Spike`), tilted shockwave ring (`SM_FX_Ring`, crits two), tumbling chips that fall (`SM_FX_Shard`), fine sparks, nebula mist 0.04 s later. Crits also the
     starseed star and a short light on enemy and floor (no shadows). Material `M_FX_HitMesh` gives every facet its own shade; its CameraOffset (110 cm) keeps the shapes in front of the player. Needles lean toward the attacker (the effect's +X).
     What the pack `Content/SlashHitVFX` taught (user imported it as a reference: NS_Hit_Sword, _Stick, _Fist): no 3D shapes there, the depth comes from many layers with different lifetimes, very bright flashes, about 100 tiny sparks that slow down,
     and late smoke. Nothing from the pack is used in these effects.
   - To tune it: open the effect > User Parameters. Trail: Color, BladeLength (84 cm), TrailLife (0.24 s), SparkRate. Hits: Color, Size. Brightness and how solid it looks: BodyOpacity, WispGlow, EdgeGlow, StarGlow in the materials.
-  - Part 2, not planned with the user yet (needs C++ and a yes): the aura, and one color per weapon so every weapon shares these effects.
+  - **Part 2: weapon colors and aura, built 2026-12-25** (user approved the plan). Tested in Play In Editor with the Rogue only (sword drawn, swung, holstered). Other classes, Monk fists, crits per color and performance: NOT tested.
+    Two new fields in every attack slot (`PathfinderTypes.h`), category Feedback: **FX Color** (alpha 0 = effects keep their own color) and **Aura FX**. FX Color goes to the user parameter `Color` of Critical Impact FX, Trail, Tracer, Muzzle and Aura.
+    Impact FX never gets it, so normal hits stay white. All rows in `DT_WeaponDataCPP` are filled in: red Rogue / Assassin / Daredevil, silver Warrior, green Ranger / Deadeye (first guess, no model) / Crossbowman's dagger, white Wizard,
+    gold Paladin, purple Dark Knight, teal Monk, blue Battle Mage / Crossbowman's wrist bow. Every weapon now has `NS_Astral_CritBurst_3D`; every weapon that swings has `NS_Astral_Trail` (replaced the Ranger dagger's FountainLightweight).
+    Trails measure the blade (HiltSocket to TrailSocket, at most 130 cm) and turn themselves along it (`BeginWeaponTrail`). They only show where the swing montage has a Weapon Trail notify: Rogue 3 of 3, the shared `Primary_Attack_B_Montage` 1.
+    Aura: `AWeaponBase::UpdateAuras`, called by Set Slots In Hand. On while that slot is in the hand, fades out when holstered. `NS_Astral_Aura` is born on the nebula parts of the mesh it is attached to (StaticMeshLocation, Triangle Sampling Mode Random
+    (Section Filter), material slot 0). So on a new weapon model: `M_Nebula` must be material slot 0, and turn on **Allow CPU Access** and **Support Uniformly Distributed Sampling** (done on the 12 models in use). `NS_Astral_Aura_Fists` sits on the Monk's fist sockets.
+    **Second version, 2026-12-25** (user, after playing: crits missing, normal hits hardly visible, "a lot more" aura, rather too much than too little for now). Aura: four layers (Glow, Shroud, Flames, Specks) that cover the nebula parts.
+    Hits: 1.5 times bigger, last longer, dark smoke behind them for a moment so white shows on a bright floor. Seen in the user's own play test 2026-12-25: "everything else is fine", only the crit had to be about 30% smaller, so `NS_Astral_CritBurst_3D` > User Parameters > Size is 0.7 (all weapons).
+    Cause of the missing crits: the effects were stored half compiled, which only shows after Unreal restarts. See `run_in_unreal.py` (settle step) for the fix and the restart test. The older flat effects (`NS_Hit_Burst`, `NS_Astral_CritBurst`, `NS_Astral_Hit`, `NS_Astral_Hit_Crit`) may still have it; nothing uses them.
+    To tune: open the effect > User Parameters > Amount, Size, Brightness. To turn one off: Aura FX back to None. The Rogue's pistol has no aura (no nebula on that model).
+    Watch out with MCP: Data Table Tools set_rows on ONE field inside a slot resets the slot's other fields. Always send the whole slot and compare all rows before saving. After reloading an effect, wait until it is compiled (about 30 s) before judging it.
   - Source: `SourceArt/Textures/VFX` (`make_fx_textures.py`, `make_fx_meshes.py` and the `.obj` files, `build_effects.py`, `effects.json`, `run_in_unreal.py`, the `.hlsl` files hold the material code). Building effects through MCP, what went wrong:
     never set InterpolatedSpawnMode from a script (crashed the editor twice), and don't rebuild an effect while it is open or playing. A freshly built or duplicated effect may refuse to start until it is loaded again from its
     saved file (log: "Error initializing data interfaces"), or ignore its size, color and camera offset (small white shapes; this also hit the star in `NS_Astral_Hit`). Fix, always do it after building: the four steps at the top

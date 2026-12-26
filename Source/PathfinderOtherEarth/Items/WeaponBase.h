@@ -409,6 +409,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
 	void PlayTracerFX(FVector Start, FVector End);
 
+	/**
+	 * Internal (this weapon and its projectiles): gives an effect the slot's FX Color (Niagara user parameter "Color").
+	 * Does nothing when FX Color isn't set (alpha 0). Effects without a "Color" parameter ignore it.
+	 */
+	static void ApplyFXColor(UNiagaraComponent* Effect, const FAttackSlot& Slot);
+
 	/** Blueprint hook: a weapon hit landed (hit FX, hit-stop, sound). Melee Hit = right click slot. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Damage")
 	void OnWeaponHitLanded(AActor* HitActor, float FinalDamage, bool bWasCritical, bool bMeleeHit);
@@ -642,6 +648,10 @@ protected:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UNiagaraComponent>> ActiveTrails;
 
+	/** The auras playing right now (one per weapon mesh or fist in the hand). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UNiagaraComponent>> ActiveAuras;
+
 	/** Each slot's Attack Montage array, loaded on equip (same order as the data table). */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UAnimMontage>> RangedMontages;
@@ -686,6 +696,10 @@ private:
 
 	/** Remembers which slots are in the hand, and swaps between Weapon Mesh and Holstered Mesh for rows that have one. */
 	void SetSlotsInHand(bool bRanged, bool bMelee);
+
+	/** Starts each slot's Aura FX on what is in the hand now, and fades out the others. Safe to call every attack. */
+	void UpdateAuras();
+	void StopAuras();
 	void PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<UAnimMontage>>& OutMontages);
 
 	FName RangedDrawSocket;

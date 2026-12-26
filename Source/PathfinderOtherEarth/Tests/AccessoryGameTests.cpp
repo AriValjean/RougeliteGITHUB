@@ -13,6 +13,7 @@
 #include "Combat/HealthComponent.h"
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -149,7 +150,6 @@ public:
 			if (Waited < 1.5) { return false; }
 			Give(TEXT("Acc_Footwear_HairsbreadthAnklet"));
 			Give(TEXT("Acc_Relic_ThriceStruckBell"));
-			Give(TEXT("Acc_Neckwear_StubbornHeartChoker"));
 			Dashes = 0;
 			return Next();
 		case 8:
@@ -187,6 +187,9 @@ public:
 		case 10: // Choker, then a real melee hit with Oculus and the Sigil
 		{
 			if (Waited < 1.0) { return false; }
+			// Put on right before the hit: the room has real enemies, and one of their hits would use up the barrier and its cooldown.
+			Health->ClearBarrier();
+			Give(TEXT("Acc_Neckwear_StubbornHeartChoker"));
 			HurtPlayer(Health->GetMaxHealth() * 0.2f / (100.f / (100.f + Health->GetEffectiveDefense())));
 			Test->TestEqual(TEXT("big hit: 8% barrier"), Health->GetBarrier(), Health->GetMaxHealth() * 0.08f, 0.1f);
 

@@ -107,6 +107,7 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	RestoreOrientAfterLunge();
 	EndWeaponTrail();
+	StopAuras();
 
 	// Take this class's idle / run layers back out (unless the next weapon already brought the same ones).
 	if (LinkedAnimLayerClass && !IsLayerClassUsedByOtherWeapon())
@@ -313,6 +314,7 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 		UE_LOG(LogWeaponBase, Warning, TEXT("%s: ranged Combo Count is %d but the ranged slot has %d Attack Montages. Make them match."),
 			*GetName(), RangedComboCount, RangedMontages.Num());
 	}
+	UpdateAuras(); // only matters when the slots change while the weapon is already in the hand
 }
 
 UAnimMontage* AWeaponBase::GetAttackMontage(bool bMelee) const
@@ -494,6 +496,7 @@ void AWeaponBase::PreloadSlotAssets(const FAttackSlot& Slot, TArray<TObjectPtr<U
 	LoadPath(Slot.TrailFX.ToSoftObjectPath());
 	LoadPath(Slot.TracerFX.ToSoftObjectPath());
 	LoadPath(Slot.MuzzleFX.ToSoftObjectPath());
+	LoadPath(Slot.AuraFX.ToSoftObjectPath());
 }
 
 // ----------------------------------------------------------------------
@@ -576,6 +579,7 @@ void AWeaponBase::SetSlotsInHand(bool bRanged, bool bMelee)
 	{
 		ApplyRowMeshes();
 	}
+	UpdateAuras(); // after the meshes, so an aura starts on the drawn look (open book)
 }
 
 void AWeaponBase::Draw_Implementation()
@@ -1449,8 +1453,123 @@ void AWeaponBase::PlayMuzzleFX()
 	static const FName MuzzleSocket(TEXT("Muzzle"));
 	const FName Socket = Gun->DoesSocketExist(MuzzleSocket) ? MuzzleSocket : NAME_None;
 	// Attached, so the flash stays on the gun while it moves; pooled because it plays every shot.
-	UNiagaraFunctionLibrary::SpawnSystemAttached(System, Gun, Socket, RangedSlotData.MuzzleOffset, FRotator::ZeroRotator,
-		EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease);
+	ApplyFXColor(UNiagaraFunctionLibrary::SpawnSystemAttached(System, Gun, Socket, RangedSlotData.MuzzleOffset, FRotator::ZeroRotator,
+		EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease), RangedSlotData);
+}
+
+void AWeaponBase::ApplyFXColor(UNiagaraComponent* Effect, const FAttackSlot& Slot)
+{
+	static const FName ColorParameter(TEXT("Color"));
+	if (Effect && Slot.FXColor.A > 0.f)
+	{
+		Effect->SetVariableLinearColor(ColorParameter, Slot.FXColor);
+	}
+}
+
+void AWeaponBase::UpdateAuras()
+{
+	/** One place an aura belongs right now. */
+	struct FAuraSpot
+	{
+		USceneComponent* Parent = nullptr;
+		FName Socket;
+		UNiagaraSystem* System = nullptr;
+		const FAttackSlot* Slot = nullptr;
+	};
+	TArray<FAuraSpot, TInlineAllocator<4>> Spots;
+
+	auto AddMesh = [&Spots](USceneComponent* Mesh, const FAttackSlot& Slot)
+	{
+		// Get(), not LoadSynchronous(): preloaded on equip.
+		UNiagaraSystem* System = Slot.AuraFX.Get();
+		const UStaticMeshComponent* StaticMesh = Cast<UStaticMeshComponent>(Mesh);
+		if (System && StaticMesh && StaticMesh->GetStaticMesh() && StaticMesh->IsVisible())
+		{
+			Spots.Add({ Mesh, NAME_None, System, &Slot });
+		}
+	};
+
+	if (RangedMesh && RangedMesh == MeleeMesh)
+	{
+		// One weapon for both slots (staff, book): one aura, the melee slot's wins, ranged as fallback.
+		if (bRangedSlotOut || bMeleeSlotOut)
+		{
+			AddMesh(MeleeMesh, MeleeSlotData.AuraFX.IsNull() ? RangedSlotData : MeleeSlotData);
+		}
+	}
+	else
+	{
+		if (bRangedSlotOut)
+		{
+			AddMesh(RangedMesh, RangedSlotData);
+			AddMesh(RangedOffHandMesh, RangedSlotData);
+		}
+		if (bMeleeSlotOut)
+		{
+			AddMesh(MeleeMesh, MeleeSlotData);
+			AddMesh(MeleeOffHandMesh, MeleeSlotData);
+		}
+	}
+
+	// Fists: no weapon mesh, so both hands burn while she fights (with either slot).
+	if (bUnarmedMelee && (bRangedSlotOut || bMeleeSlotOut))
+	{
+		USkeletalMeshComponent* Body = GetOwnerBody();
+		if (UNiagaraSystem* System = MeleeSlotData.AuraFX.Get(); System && Body)
+		{
+			for (const FName Socket : { RightFistEndSocket, LeftFistEndSocket })
+			{
+				if (Body->DoesSocketExist(Socket))
+				{
+					Spots.Add({ Body, Socket, System, &MeleeSlotData });
+				}
+			}
+		}
+	}
+
+	// Keep the auras that are already right (this runs on every attack), fade out the others.
+	for (int32 Index = ActiveAuras.Num() - 1; Index >= 0; --Index)
+	{
+		UNiagaraComponent* Aura = ActiveAuras[Index];
+		const int32 Match = IsValid(Aura) && Aura->IsActive() ? Spots.IndexOfByPredicate([Aura](const FAuraSpot& Spot)
+		{
+			return Aura->GetAttachParent() == Spot.Parent && Aura->GetAttachSocketName() == Spot.Socket && Aura->GetAsset() == Spot.System;
+		}) : INDEX_NONE;
+		if (Match != INDEX_NONE)
+		{
+			ApplyFXColor(Aura, *Spots[Match].Slot);
+			Spots.RemoveAt(Match);
+			continue;
+		}
+		if (IsValid(Aura))
+		{
+			Aura->Deactivate(); // the last wisps fade out, then it destroys itself (auto destroy)
+		}
+		ActiveAuras.RemoveAt(Index);
+	}
+
+	for (const FAuraSpot& Spot : Spots)
+	{
+		// Not pooled: we keep a pointer to it until the weapon is put away.
+		if (UNiagaraComponent* Aura = UNiagaraFunctionLibrary::SpawnSystemAttached(Spot.System, Spot.Parent, Spot.Socket, FVector::ZeroVector,
+			FRotator::ZeroRotator, EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
+		{
+			ApplyFXColor(Aura, *Spot.Slot);
+			ActiveAuras.Add(Aura);
+		}
+	}
+}
+
+void AWeaponBase::StopAuras()
+{
+	for (const TObjectPtr<UNiagaraComponent>& Aura : ActiveAuras)
+	{
+		if (IsValid(Aura))
+		{
+			Aura->Deactivate();
+		}
+	}
+	ActiveAuras.Reset();
 }
 
 void AWeaponBase::BeginWeaponTrail(EWeaponHand Hand)
@@ -1474,11 +1593,34 @@ void AWeaponBase::BeginWeaponTrail(EWeaponHand Hand)
 		const FName Socket = Blade->DoesSocketExist(TrailSocket) ? TrailSocket
 			: (Blade->DoesSocketExist(TipSocket) ? TipSocket : NAME_None);
 
+		// Blade trails (NS_Astral_Trail) hang along the effect's +Y, from the tip back toward the hand, "BladeLength" cm wide.
+		// Measured here, so the same effect fits a dagger and a greatsword. The limit keeps long handles (scythe) out of it.
+		static const FName HiltSocket(TEXT("HiltSocket"));
+		static const FName BladeLengthParameter(TEXT("BladeLength"));
+		constexpr float MaxTrailLength = 130.f;
+		float BladeLength = 0.f;
+		FRotator TrailRotation = FRotator::ZeroRotator;
+		if (!Socket.IsNone() && Blade->DoesSocketExist(HiltSocket))
+		{
+			const FTransform TipTransform = Blade->GetSocketTransform(Socket);
+			const FVector HiltToTip = TipTransform.GetLocation() - Blade->GetSocketLocation(HiltSocket);
+			if (HiltToTip.SizeSquared() > 1.f)
+			{
+				BladeLength = FMath::Min(static_cast<float>(HiltToTip.Size()), MaxTrailLength);
+				TrailRotation = FRotationMatrix::MakeFromY(TipTransform.InverseTransformVectorNoScale(HiltToTip)).Rotator();
+			}
+		}
+
 		// Not pooled: we keep a pointer to it until the swing ends, and a pooled component could be handed to
 		// someone else if it finished on its own first.
-		if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Blade, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
-			EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
+		if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Blade, Socket, FVector::ZeroVector, TrailRotation,
+			EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
 		{
+			ApplyFXColor(Trail, MeleeSlotData);
+			if (BladeLength > 0.f)
+			{
+				Trail->SetVariableFloat(BladeLengthParameter, BladeLength);
+			}
 			ActiveTrails.Add(Trail);
 		}
 	};
@@ -1494,6 +1636,7 @@ void AWeaponBase::BeginWeaponTrail(EWeaponHand Hand)
 				if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Body, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
 					EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
 				{
+					ApplyFXColor(Trail, MeleeSlotData);
 					ActiveTrails.Add(Trail);
 				}
 			}
@@ -1544,6 +1687,7 @@ void AWeaponBase::PlayTracerFX(FVector Start, FVector End)
 	if (UNiagaraComponent* Tracer = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, Start, Rotation, FVector(1.f),
 		/*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease))
 	{
+		ApplyFXColor(Tracer, RangedSlotData);
 		Tracer->SetVariableVec3(TEXT("BeamEnd"), End); // beam effects read User.BeamEnd; streak effects just use the rotation
 	}
 }
@@ -1552,6 +1696,7 @@ void AWeaponBase::PlayImpactFX(const UObject* WorldContextObject, const FAttackS
 {
 	// Get(), not LoadSynchronous(): preloaded on equip, so a hit never causes a loading hitch.
 	UNiagaraSystem* System = bIsCritical ? Slot.CriticalImpactFX.Get() : nullptr;
+	const bool bUseWeaponColor = System != nullptr; // only crits take the weapon's color, normal hits stay white
 	if (!System)
 	{
 		System = Slot.ImpactFX.Get();
@@ -1563,8 +1708,12 @@ void AWeaponBase::PlayImpactFX(const UObject* WorldContextObject, const FAttackS
 
 	const FRotator Rotation = FacingDirection.IsNearlyZero() ? FRotator::ZeroRotator : FacingDirection.Rotation();
 	// AutoRelease = taken from Niagara's component pool and handed back when it finishes (cheap for frequent hits).
-	UNiagaraFunctionLibrary::SpawnSystemAtLocation(WorldContextObject, System, Location, Rotation,
+	UNiagaraComponent* Impact = UNiagaraFunctionLibrary::SpawnSystemAtLocation(WorldContextObject, System, Location, Rotation,
 		FVector(Slot.ImpactFXScale), /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::AutoRelease);
+	if (bUseWeaponColor)
+	{
+		ApplyFXColor(Impact, Slot);
+	}
 }
 
 void AWeaponBase::PlayImpactSound(const UObject* WorldContextObject, const FAttackSlot& Slot, bool bIsCritical, const FVector& Location)

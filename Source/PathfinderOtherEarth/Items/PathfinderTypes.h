@@ -187,6 +187,22 @@ struct FAttackSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Tracer FX"))
 	TSoftObjectPtr<UNiagaraSystem> TracerFX;
 
+	/**
+	 * The color of this slot's weapon (its nebula). Sent to the Niagara user parameter "Color" of Critical Impact FX,
+	 * Trail FX, Tracer FX, Muzzle FX and Aura FX, so all weapons share the same effects. Impact FX (normal hits) stays
+	 * as authored: white for every weapon. Alpha 0 = not set, every effect keeps its own color.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "FX Color"))
+	FLinearColor FXColor = FLinearColor(0.f, 0.f, 0.f, 0.f);
+
+	/**
+	 * Loops on the weapon while this slot is in the hand and fades out when it is holstered. Attached to the slot's mesh
+	 * (and its off-hand mesh), so the effect can read the mesh's shape: Static Mesh data interface, Source Mode Attach
+	 * Parent (the mesh needs Allow CPU Access in a packaged game). Unarmed Melee: attached to both fists instead.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Aura FX"))
+	TSoftObjectPtr<UNiagaraSystem> AuraFX;
+
 	/** Muzzle flash, spawned at the ranged mesh's "Muzzle" socket (plus Muzzle Offset) every shot. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback", meta = (DisplayName = "Muzzle FX"))
 	TSoftObjectPtr<UNiagaraSystem> MuzzleFX;

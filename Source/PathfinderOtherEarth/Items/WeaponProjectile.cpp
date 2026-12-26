@@ -133,6 +133,7 @@ void AWeaponProjectile::BeginPlay()
 			FVector(1.f), /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None);
 		if (TrailComponent)
 		{
+			AWeaponBase::ApplyFXColor(TrailComponent, SlotData);
 			TrailComponent->AttachToComponent(GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
 		}
 	}

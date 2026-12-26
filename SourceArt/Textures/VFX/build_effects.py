@@ -2,7 +2,7 @@
 writes effects.json. Unreal then carries the steps out through the Unreal MCP (run_in_unreal.py; each step is one NiagaraToolset call;
 "$12" in a step means the module name that step 12 returned).
 trail(s,True) and hit(...,test=True) make slow versions that play by themselves, for looking at them in Simulate."""
-import sys
+import re, sys
 import json
 N='NiagaraToolsets.NiagaraToolset_System.'
 A='editor_toolset.toolsets.asset.AssetTools.'
@@ -187,7 +187,7 @@ def burst3d(sy,crit):
     """The hit with real depth (user: the flat burst "looks flat", 2026-12-25). Lessons from the SlashHitVFX pack (NS_Hit_Sword, _Stick, _Fist): many layers with different
     lifetimes, a blinding short flash that blooms, lots of tiny sparks that really fly and slow down, smoke a moment later. Added here: 3D needles, chips and ring.
     +X of the effect points at the attacker, so the needles lean out of the enemy instead of into it."""
-    SC='(User.Size * Engine.Owner.Scale.x)'; X='Particles.NormalizedAge'; k=1.0 if not crit else 1.45
+    SC='(User.Size * Engine.Owner.Scale.x)'; X='Particles.NormalizedAge'; k=1.5 if not crit else 2.1   # user, 2026-12-25: hits were not noticeable (was 1.0 / 1.45)
     CAM=110   # everything is drawn this much closer to the camera (the 3D shapes: CameraOffset in M_FX_HitMesh)
     OUT='Engine.Owner.SystemXAxis'
     ball='(rand(float3(2, 2, 2)) - 1.0 + float3(0.001, 0, 0))'
@@ -205,8 +205,15 @@ def burst3d(sy,crit):
         e=base(nm,1,'%.2f'%(lf*(1 if not crit else 1.3)))
         e.params(PS,StartSize=('f','%.1f * %s'%(size*k,SC)),DynamicMaterialParameter=('v4','float4(0, %.2f, 0, 0)'%(b*(1 if not crit else 1.5))),CameraOffset=('f','%d.0'%(CAM-10)))
         e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.8 + 0.4 * %s)'%X)); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+    # 1b. dark smoke behind it for a moment, so white and pale colors also stand out on a bright floor
+    e=base('Backing',6 if not crit else 9,'lerp(0.2, 0.32, rand(1.0))' if not crit else 'lerp(0.26, 0.4, rand(1.0))')
+    e.params(PS,Dir=('v3','normalize(%s)'%ball))
+    e.params(PS,StartSize=('f','lerp(70.0, 105.0, rand(1.0)) * %.2f * %s'%(k/1.5,SC)),SpriteRotation=('f','rand(1.0) * 360.0'),Velocity=('v3','Particles.Dir * lerp(120.0, 330.0, rand(1.0)) * %.2f * %s'%(k/1.5,SC)),
+             DynamicMaterialParameter=('v4','float4(0, 0, 2.2, rand(1.0))'),CameraOffset=('f','%d.0'%(CAM-60)))
+    e.params(PU,Color=('col','float4(User.Color.rgb * %s, 1.0 - %s)'%('0.02' if not crit else '0.05',X)),SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.7 + 0.6 * %s)'%X),Velocity=slow(7))
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
     # 2. needles in all directions, some right at the camera
-    n,L,lf=(16,104.0,.25) if not crit else (26,150.0,.34)
+    n,L,lf=(22,165.0,.32) if not crit else (36,240.0,.42)
     e=base('Needles',n,'%.2f * lerp(0.65, 1.0, rand(1.0))'%lf)
     e.params(PS,Dir=('v3','normalize(normalize(%s) + %s * 0.5)'%(ball,OUT)))
     e.params(PS,StartSize=('f','%.4f * lerp(0.35, 1.0, pow(rand(1.0), 1.4)) * %s'%(L/100,SC)),MeshOrientation=('q',QUAT),Velocity=('v3','Particles.Dir * %.1f * %s'%(150*k,SC)),
@@ -226,7 +233,7 @@ def burst3d(sy,crit):
              Velocity=('v3','Particles.Velocity * saturate(1.0 - 2.5 * Engine.DeltaTime) + float3(0, 0, -900) * Engine.DeltaTime'))
     e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.swap('Mesh',**mesh('SM_FX_Shard'))
     # 5. fine sparks: fast, thin, slowing down hard; the last few hang in the air
-    e=base('Sparks',26 if not crit else 52,'lerp(0.12, %s, pow(rand(1.0), 2.0))'%('0.45' if not crit else '0.6'))
+    e=base('Sparks',40 if not crit else 80,'lerp(0.12, %s, pow(rand(1.0), 2.0))'%('0.45' if not crit else '0.6'))
     e.params(PS,Dir=('v3','normalize(normalize(%s) + %s * 0.35)'%(ball,OUT)))
     e.params(PS,StartSize=('f','lerp(9.0, 26.0, rand(1.0)) * %s'%SC),Velocity=('v3','Particles.Dir * lerp(250.0, 1150.0, rand(1.0)) * %.2f * %s'%(k,SC)),
              DynamicMaterialParameter=('v4','float4(1, 2.0, 0.6, rand(1.0))'),CameraOffset=('f','%d.0'%CAM))
@@ -242,12 +249,51 @@ def burst3d(sy,crit):
     e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
     if crit:
         # 7. the starseed star, so a crit also has its own shape on white weapons
-        e=base('Star',1,'0.3')
-        e.params(PS,StartSize=('f','104.0 * %s'%SC),SpriteRotation=('f','(rand(1.0) - 0.5) * 16.0'),DynamicMaterialParameter=('v4','float4(1.2, 0, 0, 0)'),CameraOffset=('f','%d.0'%(CAM+12)))
+        e=base('Star',1,'0.38')
+        e.params(PS,StartSize=('f','165.0 * %s'%SC),SpriteRotation=('f','(rand(1.0) - 0.5) * 16.0'),DynamicMaterialParameter=('v4','float4(1.2, 0, 0, 0)'),CameraOffset=('f','%d.0'%(CAM+12)))
         e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.55 + 0.55 * (1.0 - (1.0 - {0}) * (1.0 - {0})))'.format(X))); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
         # 8. light on the enemy and the floor (no shadows)
         e=base('Light',1,'0.16')
         e.params(PS,LightRadius=('f','420.0 * %s'%SC)); e.params(PU,Color=('col','float4(User.Color.rgb * 8.0 * (1.0 - {0}) * (1.0 - {0}), 1.0)'.format(X))); e.swap('Light',bAlphaScalesBrightness=False)
+
+AURA_VARS=lambda amount,size,bright: [('Color','col',RED,'Main color of the aura. The game sets it from FX Color in DT_WeaponDataCPP.'),
+           ('Amount','f',{'value':amount},'How many wisps and star specks. Half the number = half as many.'),
+           ('Size','f',{'value':size},'Makes every wisp and speck bigger or smaller.'),
+           ('Brightness','f',{'value':bright},'How strong the wisps and the glow look. Lower it if the aura hides too much.')]
+def aura(sy,fists):
+    """Nebula flames on a drawn weapon (started and stopped by AWeaponBase::UpdateAuras). Weapon: born on the nebula parts of the mesh the effect is attached to
+    (material slot 0 = M_Nebula on every weapon; the mesh needs Allow CPU Access and Support Uniformly Distributed Sampling). Fists: born around the knuckles.
+    They keep most of the hand's speed, so they lean back while running instead of leaving a long trail behind."""
+    ball='normalize(rand(float3(2, 2, 2)) - 1.0 + float3(0.001, 0, 0))'
+    X='Particles.NormalizedAge'
+    FADE='saturate(%s * 7.0) * (1.0 - %s * %s)'%(X,X,X)
+    q,k=(.5,.8) if fists else (1.0,1.0)
+    # Heavy on purpose (user, 2026-12-25: "a lot more, I want it to really cover the blade", rather too much than too little). Amount turns it down.
+    #      name     per second life                              size (cm)                             size over age (width, height)                                  up  material mix (star, glow, puff, offset)                      camera
+    rows=[('Glow',   26,'lerp(0.5, 0.8, rand(1.0))',  'lerp(44.0, 70.0, rand(1.0))',          'float2(1, 1) * (0.8 + 0.3 * x)',                              8, 'float4(0, 0.13 * User.Brightness, 0, 0)',                    0),
+          ('Shroud', 130,'lerp(0.25, 0.42, rand(1.0))','lerp(18.0, 32.0, rand(1.0))',         'float2(1, 1) * (0.8 + 0.35 * x)',                             22,'float4(0, 0.03, 1.05 * User.Brightness, rand(1.0))',         2),
+          ('Flames', 150,'lerp(0.4, 0.8, rand(1.0))', 'lerp(16.0, 34.0, rand(1.0))',          'float2(0.75 - 0.35 * x, 1.45 - 0.4 * x)',                     95,'float4(0, 0.03, 1.2 * User.Brightness, rand(1.0))',          4),
+          ('Specks', 40,'lerp(0.5, 1.1, rand(1.0))',  'lerp(4.0, 11.0, pow(rand(1.0), 2.0))', 'float2(1, 1) * (1.0 - x * x)',                                60,'float4(1.2, 0.5, 0, 0)',                                     6)]
+    rows=[(nm,rate*q,life,size+' * %.2f'%k,grow,up,mix,cam) for nm,rate,life,size,grow,up,mix,cam in rows]
+    for nm,rate,life,size,grow,up,mix,cam in rows:
+        e=Em(sy,nm,'Minimal')
+        e.put(EU,'EmitterState','Life Cycle Mode',en(LCM,'NewEnumerator1')); e.put(EU,'EmitterState','Loop Behavior',en(LOOP,'NewEnumerator0'))
+        e.ensure(EU,'Emitter/SpawnRate'); e.put(EU,'SpawnRate','SpawnRate',hl('%d.0 * User.Amount'%rate))
+        e.put(PS,I,'Lifetime',hl(life))
+        if fists:
+            e.put(PS,I,'UsePositionOffset',bo(True)); e.put(PS,I,'Position Offset Coordinate Space',en(SPACE,'Simulation')); e.put(PS,I,'Position Offset',hl('%s * lerp(2.0, 6.5, rand(1.0))'%ball))
+        else:
+            m=e.add(PS,'Spawn/Location/StaticMeshLocation')
+            e.put(PS,m,'Static Mesh',{'struct':ref(E+'DataInterface'),'value':{'propertyValues':json.dumps({'sourceMode':'Default','previewMesh':ref(SWORD),'sectionFilter':{'allowedMaterialSlots':[0]},'bCaptureTransformsPerFrame':True})}})
+            e.put(PS,m,'Triangle Sampling Mode',en('/Niagara/Enums/StaticMesh/ENiagara_StaticTriangleMode.ENiagara_StaticTriangleMode','NewEnumerator1'))   # Random (Section Filter)
+        e.params(PS,Velocity=('v3','{0} * min(1.0, 550.0 / max(length({0}), 1.0)) + float3(0, 0, {1:.1f}) * lerp(0.6, 1.4, rand(1.0)) + {2} * {3:.1f}'.format('Engine.Owner.Velocity * 0.85',up,ball,up*.22)))
+        e.params(PS,StartSize=('f','%s * User.Size'%size),SpriteRotation=('f','(rand(1.0) - 0.5) * 40.0' if nm in ('Specks','Flames') else 'rand(1.0) * 360.0'),
+                 DynamicMaterialParameter=('v4',mix),CameraOffset=('f','%d.0'%cam))
+        e.params(PU,Color=('col','float4(User.Color.rgb, %s)'%FADE),SpriteSize=('v2','Particles.StartSize * '+re.sub(r'\bx\b',X,grow)),
+                 Velocity=('v3','Particles.Velocity * saturate(1.0 - 1.2 * Engine.DeltaTime)'))
+        e.ensure(PU,'Solvers/SolveForcesAndVelocity')
+        e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+SWORD='/Game/items/Weapons/Rogue_Weapons/SM_AstralSword.SM_AstralSword'
 
 def make(name,uservars,*parts):
     sy=fresh(name,uservars)
@@ -260,4 +306,6 @@ if __name__=='__main__':
                'NS_Hit_Burst':json.loads(json.dumps(make('NS_Hit_Burst',[(HIT_VARS[0][0],'col',WHITE,HIT_VARS[0][3]),HIT_VARS[1]],lambda s:burst(s,False,False)))),
                'NS_Astral_CritBurst':json.loads(json.dumps(make('NS_Astral_CritBurst',HIT_VARS,lambda s:burst(s,True,False)))),
                'NS_Hit_Burst_3D':json.loads(json.dumps(make('NS_Hit_Burst_3D',[(HIT_VARS[0][0],'col',WHITE,HIT_VARS[0][3]),HIT_VARS[1]],lambda s:burst3d(s,False)))),
-               'NS_Astral_CritBurst_3D':json.loads(json.dumps(make('NS_Astral_CritBurst_3D',HIT_VARS,lambda s:burst3d(s,True))))},open(sys.argv[1]+'/effects.json','w'))
+               'NS_Astral_CritBurst_3D':json.loads(json.dumps(make('NS_Astral_CritBurst_3D',[HIT_VARS[0],('Size','f',{'value':0.7},HIT_VARS[1][3])],lambda s:burst3d(s,True)))),
+               'NS_Astral_Aura':json.loads(json.dumps(make('NS_Astral_Aura',AURA_VARS(1.0,1.0,1.0),lambda s:aura(s,False)))),
+               'NS_Astral_Aura_Fists':json.loads(json.dumps(make('NS_Astral_Aura_Fists',AURA_VARS(1.0,1.0,1.0),lambda s:aura(s,True))))},open(sys.argv[1]+'/effects.json','w'))

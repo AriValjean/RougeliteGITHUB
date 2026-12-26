@@ -20,7 +20,9 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "NiagaraSystem.h"
 #include "Skills/SkillComponent.h"
+#include "Sound/SoundBase.h"
 #include "Stats/StatsManagerComponent.h"
 
 namespace

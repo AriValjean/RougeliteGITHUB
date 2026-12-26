@@ -204,6 +204,7 @@ void AWeaponBase::CancelAutoHolster()
 	{
 		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
 	}
+	bQuickHolster = false;
 	if (bHolsterPending)
 	{
 		bHolsterPending = false;
@@ -222,30 +223,74 @@ void AWeaponBase::PutAwayWeapon()
 	{
 		World->GetTimerManager().ClearTimer(AutoHolsterTimer); // no second put-away later
 	}
+	bQuickHolster = true;
 	TryAutoHolster();
+}
+
+bool AWeaponBase::IsNonRangedMontagePlaying(const UAnimInstance* Anim) const
+{
+	if (!Anim)
+	{
+		return false;
+	}
+	for (const FAnimMontageInstance* Instance : Anim->MontageInstances)
+	{
+		// IsActive = playing and not already blending out.
+		if (Instance && Instance->IsActive() && !RangedMontages.Contains(Instance->Montage))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AWeaponBase::StopRangedMontages(UAnimInstance* Anim) const
+{
+	if (!Anim)
+	{
+		return;
+	}
+	for (const TObjectPtr<UAnimMontage>& Montage : RangedMontages)
+	{
+		if (Montage && Anim->Montage_IsActive(Montage))
+		{
+			Anim->Montage_Stop(0.15f, Montage);
+		}
+	}
 }
 
 void AWeaponBase::TryAutoHolster()
 {
 	if (!bIsDrawn || bHolsterPending)
 	{
+		bQuickHolster = false;
 		return;
 	}
 	UWorld* World = GetWorld();
 	UAnimInstance* Anim = GetOwnerAnimInstance();
 
 	// Never cut into another montage (attack, dodge, skill): try again shortly.
-	if (bMeleeBusy || (Anim && Anim->IsAnyMontagePlaying()))
+	// Quick put-away (sprint, jump): this weapon's own ranged shot may be cut, and the retry is almost immediate.
+	const bool bMontageBlocks = bQuickHolster ? IsNonRangedMontagePlaying(Anim) : (Anim && Anim->IsAnyMontagePlaying());
+	if (bMeleeBusy || bMontageBlocks)
 	{
 		if (World)
 		{
-			World->GetTimerManager().SetTimer(AutoHolsterTimer, this, &AWeaponBase::TryAutoHolster, 0.5f, false);
+			World->GetTimerManager().SetTimer(AutoHolsterTimer, this, &AWeaponBase::TryAutoHolster,
+				bQuickHolster ? 0.05f : 0.5f, false);
 		}
 		return;
 	}
 
+	const float HolsterPlayRate = bQuickHolster ? FMath::Max(0.1f, QuickHolsterPlayRate) : 1.f;
+	if (bQuickHolster)
+	{
+		StopRangedMontages(Anim); // also when there is no Holster Montage: don't keep aiming with empty hands
+	}
+	bQuickHolster = false;
+
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
-	if (!HolsterMontage || !Character || !Anim || Character->PlayAnimMontage(HolsterMontage) <= 0.f)
+	if (!HolsterMontage || !Character || !Anim || Character->PlayAnimMontage(HolsterMontage, HolsterPlayRate) <= 0.f)
 	{
 		Holster(); // no put-away animation: holster instantly
 		return;

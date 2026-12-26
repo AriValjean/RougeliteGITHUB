@@ -68,7 +68,9 @@
 //   the UpperBody slot so it works while running) and the weapons go to their holster sockets at the montage's
 //   "Holster Weapon" notify (AnimNotify_HolsterWeapon), or when it finishes if it has none. Attacking cancels it.
 //   It waits while any other montage plays (attacks, dodges, skills). No Holster Montage = holster instantly.
-//   Auto Holster Delay 0 = never auto-holster. Put Away Weapon does the same on demand (sprint start).
+//   Auto Holster Delay 0 = never auto-holster.
+//   QUICK PUT-AWAY: Put Away Weapon (sprint start, jump) cuts this weapon's own ranged shot animation and plays the
+//   Holster Montage at Quick Holster Play Rate. Melee swings, dodges and skills still finish first.
 //
 // HITS: every weapon hit should go through Apply Weapon Hit (melee trace, hitscan) or the Weapon Projectile
 //   (projectiles), so the shared rules run in one place: damage + crit, slot knockback, the skill component's
@@ -311,10 +313,11 @@ public:
 	void NotifyHolsterPoint();
 
 	/**
-	 * Puts the weapon away WITH the Holster Montage (e.g. when sprinting starts), exactly like the auto-holster:
+	 * Puts the weapon away NOW with the Holster Montage (e.g. when sprinting starts), at Quick Holster Play Rate:
 	 * the montage plays on the UpperBody slot and the weapon snaps to its holster sockets at the Holster Weapon notify.
-	 * Does nothing if the weapon is already away or a put-away is already playing. If an attack / dodge / skill
-	 * montage is playing it waits for it to finish first. No Holster Montage = holsters instantly.
+	 * Does nothing if the weapon is already away or a put-away is already playing. A ranged shot animation of this
+	 * weapon is cut (the shot already fired); a melee swing / dodge / skill montage finishes first, then the weapon
+	 * goes away right after it. No Holster Montage = holsters instantly.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
 	void PutAwayWeapon();
@@ -513,6 +516,10 @@ protected:
 	/** Seconds after the last attack before the weapon is put away. 0 = never. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation", meta = (ClampMin = "0.0", Units = "s"))
 	float AutoHolsterDelay = 4.f;
+
+	/** Holster Montage speed when Put Away Weapon asks for it (sprint start, jump). 1 = same speed as the auto-holster. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animation", meta = (ClampMin = "0.1", UIMax = "3.0"))
+	float QuickHolsterPlayRate = 1.5f;
 
 	/** Hitstop for melee hits whose slot leaves Hitstop at 0. Ranged hits only get hitstop when their slot sets it. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Feel", meta = (ClampMin = "0.0", ClampMax = "0.5", Units = "s"))
@@ -822,7 +829,13 @@ private:
 	void TryAutoHolster();
 	void CancelAutoHolster();
 	void OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
+	/** True if a montage other than this weapon's ranged shots is playing (skill, dodge, stagger...): don't cut it. */
+	bool IsNonRangedMontagePlaying(const UAnimInstance* Anim) const;
+	/** Blends out this weapon's ranged shot montages (quick put-away). */
+	void StopRangedMontages(UAnimInstance* Anim) const;
 	FTimerHandle AutoHolsterTimer;
+	/** The current put-away request came from Put Away Weapon (may cut a ranged shot, plays faster). */
+	bool bQuickHolster = false;
 
 	/** Turns the owner toward the best target and lunges at it (start of each swing). */
 	void ApplyMeleeMagnetism();

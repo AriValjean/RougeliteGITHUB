@@ -174,7 +174,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   first, then elite, shop or more fights; portals today, walk-through passages planned), a shop whose only exit is the boss, boss.
   Cave rooms ONLY after the cave mouth of the cave entrance room. Rooms never repeat in a run.
   Both ways out of the cave lead to `Forest_CaveExit_Claude` (built 2026-12-25, automatic fight passes, not played by hand; the player starts inside a dark cave, brightness: `Docs/Levels/Forest_CaveExit_Claude.md`).
-  Death → camp (materials and weapons kept, gold/accessories/level reset).
+  Death → camp (materials and weapons kept, gold/accessories reset; there is no leveling or XP).
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
 

@@ -3,10 +3,10 @@
 // them fed from gameplay. Widgets never cast to the player or find components: in each widget's Viewmodels panel,
 // add the viewmodel with Creation Type = Global Viewmodel Collection and the matching name:
 //
-//   "PlayerVitals" -> UPlayerVitalsViewModel (health, barrier, level, XP)
+//   "PlayerVitals" -> UPlayerVitalsViewModel (health, barrier)
 //   "Currency"     -> UCurrencyViewModel     (gold, Memoria)
 //
-// Health/XP come from the player pawn's components, so call Bind HUD To Player Pawn once the pawn exists
+// Health comes from the player pawn's Health component, so call Bind HUD To Player Pawn once the pawn exists
 // (BP_PlayerCharacter → Event BeginPlay, Self). Currency comes from the Meta subsystem and binds automatically.
 //
 // Drop into: Source/PathfinderOtherEarth/UI/PathfinderViewModelSubsystem.h
@@ -20,7 +20,6 @@
 class UPlayerVitalsViewModel;
 class UCurrencyViewModel;
 class UHealthComponent;
-class UProgressionComponent;
 
 UCLASS()
 class PATHFINDEROTHEREARTH_API UPathfinderViewModelSubsystem : public ULocalPlayerSubsystem
@@ -31,7 +30,7 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	/** Points the HUD viewmodels at this pawn's health and progression components. Safe to call again
+	/** Points the HUD viewmodels at this pawn's Health component. Safe to call again
 	 *  (new level, respawn): it unbinds the old pawn first. */
 	UFUNCTION(BlueprintCallable, Category = "Pathfinder|UI", meta = (DisplayName = "Bind HUD To Player Pawn"))
 	void BindPlayerPawn(APawn* Pawn);
@@ -62,9 +61,6 @@ private:
 	void HandleBarrierChanged(float CurrentBarrier, float MaxBarrier);
 
 	UFUNCTION()
-	void HandleXPChanged(float CurrentXP, float XPToNextLevel, int32 Level);
-
-	UFUNCTION()
 	void HandleCurrencyChanged(FName CurrencyId, int32 NewAmount, int32 Delta);
 
 	UPROPERTY(Transient)
@@ -74,7 +70,6 @@ private:
 	TObjectPtr<UCurrencyViewModel> Currency;
 
 	TWeakObjectPtr<UHealthComponent> BoundHealth;
-	TWeakObjectPtr<UProgressionComponent> BoundProgression;
 
 	/** Row names in DT_CurrenciesCPP. */
 	FName GoldCurrencyId = TEXT("Gold");

@@ -15,7 +15,6 @@
 #include "Currency/CurrencyStatics.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "Combat/HealthComponent.h"
-#include "Combat/ProgressionComponent.h"
 #include "Stats/StatsManagerComponent.h"
 #include "Difficulty/DifficultySubsystem.h"
 #include "AIController.h"
@@ -701,7 +700,6 @@ void AEnemyCharacterBase::HandleDeath(AActor* Killer)
 	EndHitWindow();
 	CancelAttack();
 
-	GrantXP();
 	GrantChampionGold();
 
 	// Stop thinking and moving. Unpossessing stops the StateTree (AEnemyAIController::OnUnPossess).
@@ -730,23 +728,4 @@ void AEnemyCharacterBase::HandleDeath(AActor* Killer)
 	OnEnemyDied(Killer);
 
 	SetLifeSpan(bFinalBlow ? Cinematic->GetFinalBlowTime() + 1.f : CorpseLifeSpan);
-}
-
-void AEnemyCharacterBase::GrantXP() const
-{
-	if (XPReward <= 0.f)
-	{
-		return;
-	}
-
-	const ACharacter* Player = UGameplayStatics::GetPlayerCharacter(this, 0);
-	UProgressionComponent* Progression = Player ? Player->FindComponentByClass<UProgressionComponent>() : nullptr;
-	if (!Progression)
-	{
-		return;
-	}
-
-	const UDifficultySubsystem* Difficulty = UDifficultySubsystem::Get(this);
-	const float RewardMultiplier = Difficulty ? Difficulty->GetRewardMultiplier() : 1.f;
-	Progression->AddXP(XPReward * RewardMultiplier);
 }

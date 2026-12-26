@@ -4,7 +4,7 @@
 // No state of its own: the level is recalculated on each call, so it is always in sync with the run
 // (stage change, room cleared, run reset) and nothing needs saving.
 //
-// Users: Wave Director (credits), enemies on spawn (health, damage), rewards (gold, XP, Memoria).
+// Users: Wave Director (credits), enemies on spawn (health, damage), rewards (gold, Memoria).
 // Debug: console command  Difficulty.Print
 
 #pragma once
@@ -38,7 +38,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Difficulty")
 	float GetCreditMultiplier() const;
 
-	/** Multiply gold / XP / Memoria rewards by this. */
+	/** Multiply gold / Memoria rewards by this. */
 	UFUNCTION(BlueprintPure, Category = "Difficulty")
 	float GetRewardMultiplier() const;
 

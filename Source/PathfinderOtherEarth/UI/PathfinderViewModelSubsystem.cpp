@@ -1,7 +1,6 @@
 #include "UI/PathfinderViewModelSubsystem.h"
 
 #include "Combat/HealthComponent.h"
-#include "Combat/ProgressionComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -107,13 +106,6 @@ void UPathfinderViewModelSubsystem::BindPlayerPawn(APawn* Pawn)
 		UE_LOG(LogTemp, Warning, TEXT("Pathfinder UI: %s has no Health Component; HUD health won't update."), *Pawn->GetName());
 	}
 
-	if (UProgressionComponent* Progression = Pawn->FindComponentByClass<UProgressionComponent>())
-	{
-		BoundProgression = Progression;
-		Progression->OnXPChanged.AddUniqueDynamic(this, &ThisClass::HandleXPChanged);
-		PlayerVitals->SetProgress(Progression->GetLevel(), Progression->GetCurrentXP(), Progression->GetXPToNextLevel());
-	}
-
 	// Gold can change between levels without an event reaching a destroyed HUD; refresh on every bind.
 	BindMetaCurrencies();
 }
@@ -135,12 +127,7 @@ void UPathfinderViewModelSubsystem::UnbindPawn()
 		Health->OnHealthChanged.RemoveDynamic(this, &ThisClass::HandleHealthChanged);
 		Health->OnBarrierChanged.RemoveDynamic(this, &ThisClass::HandleBarrierChanged);
 	}
-	if (UProgressionComponent* Progression = BoundProgression.Get())
-	{
-		Progression->OnXPChanged.RemoveDynamic(this, &ThisClass::HandleXPChanged);
-	}
 	BoundHealth.Reset();
-	BoundProgression.Reset();
 }
 
 void UPathfinderViewModelSubsystem::HandleHealthChanged(UHealthComponent* HealthComponent, float CurrentHealth, float MaxHealth)
@@ -151,11 +138,6 @@ void UPathfinderViewModelSubsystem::HandleHealthChanged(UHealthComponent* Health
 void UPathfinderViewModelSubsystem::HandleBarrierChanged(float CurrentBarrier, float MaxBarrier)
 {
 	PlayerVitals->SetBarrier(CurrentBarrier);
-}
-
-void UPathfinderViewModelSubsystem::HandleXPChanged(float CurrentXP, float XPToNextLevel, int32 Level)
-{
-	PlayerVitals->SetProgress(Level, CurrentXP, XPToNextLevel);
 }
 
 void UPathfinderViewModelSubsystem::HandleCurrencyChanged(FName CurrencyId, int32 NewAmount, int32 Delta)

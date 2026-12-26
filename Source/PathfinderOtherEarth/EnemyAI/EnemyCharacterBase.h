@@ -1,6 +1,6 @@
 // EnemyCharacterBase.h
 // C++ parent for every enemy (BP_EnemyBase is reparented onto this; elites and bosses inherit it).
-// Replaces BP_EnemyBase's attack, hit detection, death and XP logic. Visuals stay in Blueprint
+// Replaces BP_EnemyBase's attack, hit detection and death logic. Visuals stay in Blueprint
 // (overhead widget, damage numbers, boss bar) and react to On Enemy Died / the Health component events.
 //
 // Components are NOT created here: BP_EnemyBase already has them (BPC_CombatSystem = Health,
@@ -36,7 +36,7 @@
 //
 // Damage = Attack Damage stat total x the attack's Damage Multiplier, then the target's Defense.
 // Difficulty: on spawn, Max Health and Attack Damage get a "Difficulty" percent source modifier
-// from the Difficulty Subsystem. XP reward is scaled by its Reward Multiplier.
+// from the Difficulty Subsystem.
 //
 // Drop into: Source/PathfinderOtherEarth/EnemyAI/EnemyCharacterBase.h
 
@@ -233,7 +233,7 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Fired once on death, after XP and ragdoll. Hide the overhead bar, give gold, play death FX here. */
+	/** Fired once on death, after the ragdoll starts. Hide the overhead bar, give gold, play death FX here. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy", meta = (DisplayName = "On Enemy Died"))
 	void OnEnemyDied(AActor* Killer);
 
@@ -269,10 +269,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Attack")
 	bool bDrawDebugHitTrace = false;
 
-	/** XP given to the player on death, before the difficulty Reward Multiplier. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Rewards", meta = (ClampMin = "0.0"))
-	float XPReward = 10.f;
-
 	/** Seconds the body stays after death before it's destroyed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = "0.1", Units = "s"))
 	float CorpseLifeSpan = 2.5f;
@@ -299,7 +295,6 @@ private:
 	void GrantChampionGold() const;
 
 	void ApplyDifficulty();
-	void GrantXP() const;
 	float GetAttackDamage() const;
 	bool IsTargetInRange(const FEnemyAttack& Attack, const AActor* Target) const;
 	void SweepHit(const FVector& Start, const FVector& End);

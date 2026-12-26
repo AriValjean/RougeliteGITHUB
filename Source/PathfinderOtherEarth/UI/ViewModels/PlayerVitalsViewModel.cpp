@@ -34,21 +34,6 @@ void UPlayerVitalsViewModel::SetBarrier(float InBarrier)
 	}
 }
 
-void UPlayerVitalsViewModel::SetProgress(int32 InLevel, float InCurrentXP, float InXPToNextLevel)
-{
-	if (UE_MVVM_SET_PROPERTY_VALUE(Level, InLevel))
-	{
-		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetLevelText);
-	}
-
-	const bool bXPChanged = UE_MVVM_SET_PROPERTY_VALUE(CurrentXP, InCurrentXP);
-	const bool bNeededChanged = UE_MVVM_SET_PROPERTY_VALUE(XPToNextLevel, InXPToNextLevel);
-	if (bXPChanged || bNeededChanged)
-	{
-		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetXPPercent);
-	}
-}
-
 float UPlayerVitalsViewModel::GetHealthPercent() const
 {
 	return MaxHealth > 0.f ? FMath::Clamp(CurrentHealth / MaxHealth, 0.f, 1.f) : 0.f;
@@ -71,16 +56,6 @@ FText UPlayerVitalsViewModel::GetBarrierText() const
 		return FText::GetEmpty();
 	}
 	return FText::Format(LOCTEXT("BarrierFormat", "Barrier {0}"), UPathfinderFormatLibrary::FormatWholeNumber(Barrier));
-}
-
-float UPlayerVitalsViewModel::GetXPPercent() const
-{
-	return XPToNextLevel > 0.f ? FMath::Clamp(CurrentXP / XPToNextLevel, 0.f, 1.f) : 0.f;
-}
-
-FText UPlayerVitalsViewModel::GetLevelText() const
-{
-	return FText::Format(LOCTEXT("LevelFormat", "Level {0}"), FText::AsNumber(Level));
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -52,7 +52,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Scaling", meta = (ClampMin = "0.0"))
 	float CreditsPerLevel = 0.12f;
 
-	/** Extra gold / XP / Memoria per level, so rewards keep up with the danger. */
+	/** Extra gold / Memoria per level, so rewards keep up with the danger. */
 	UPROPERTY(Config, EditAnywhere, Category = "Scaling", meta = (ClampMin = "0.0"))
 	float RewardsPerLevel = 0.1f;
 };

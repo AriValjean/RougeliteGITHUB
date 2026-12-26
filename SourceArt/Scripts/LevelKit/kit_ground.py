@@ -312,6 +312,9 @@ class Ground:
         grassy = (slope < 20) & (H > -0.9) & (sdp < 1.5)
         col = mix("flower_y", ((fl > 0.93) & grassy & (nz > 0.45)).astype(float) * 0.9)
         col = mix("flower_w", ((fl < 0.05) & grassy).astype(float) * 0.8)
+        extra = opt(cfg, "paint_extra", None)               # optional: the room paints over its own ground (cave floors)
+        if extra:
+            col = extra(X, Y, H, col, self.noise, hexc)
         col = col * (0.92 + 0.08 * nz)[..., None]
         return np.clip(col, 0, 255).astype(np.uint8), H, slope, sdp
 

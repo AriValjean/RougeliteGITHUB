@@ -295,6 +295,67 @@ def aura(sy,fists):
         e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
 SWORD='/Game/items/Weapons/Rogue_Weapons/SM_AstralSword.SM_AstralSword'
 
+COOL={'r':0.93,'g':0.97,'b':1.0,'a':1.0}
+def radiant(sy,crit):
+    """The hits since 2026-12-25 (user: light and color like the asset pack, blending color ranges instead of flat). Everything uses M_FX_Radiant, which turns heat into
+    white > light > main > deep color of the weapon. The burst is an animated picture (T_FX_Radiant, 16 frames), so it opens, lets go of the center and breaks up."""
+    SC='(User.Size * Engine.Owner.Scale.x)'; X='Particles.NormalizedAge'; S=290.0 if not crit else 350.0; k=S/290.0
+    W='max(%s * 1.25, 0.35)'%SC   # thickness of the sparks: follows Size, but never thinner than you can see
+    CAM=110; OUT='Engine.Owner.SystemXAxis'
+    ball='(rand(float3(2, 2, 2)) - 1.0 + float3(0.001, 0, 0))'
+    COL=('col','float4(User.Color.rgb, 1.0 - %s)'%X)
+    out='(1.0 - pow(1.0 - %s, 3.0))'%X
+    def base(nm,count,life,at=0.0):
+        e=Em(sy,nm,'Minimal')
+        e.put(EU,'EmitterState','Life Cycle Mode',en(LCM,'NewEnumerator1')); e.put(EU,'EmitterState','Loop Behavior',en(LOOP,'NewEnumerator1')); e.put(EU,'EmitterState','Loop Duration',fl(0.8))
+        m=e.add(EU,'Emitter/SpawnBurst_Instantaneous'); e.put(EU,m,'Spawn Count',it(count))
+        if at: e.put(EU,m,'Spawn Time',fl(at))
+        e.put(PS,I,'Lifetime',hl(life)); return e
+    mat=lambda e,**p: e.rend(Material=ref(F+'M_FX_Radiant.M_FX_Radiant'),bCastShadows=False,**p)
+    def card(nm,at,life,size,kind,heat,bright,grow,cam,count=1,squash='1.0',turn='rand(1.0) * 360.0'):
+        """flat pictures that face the camera"""
+        e=base(nm,count,life,at)
+        e.params(PS,StartSize=('f','%s * %s'%(size,SC)),Squash=('f',squash),SpriteRotation=('f',turn),CameraOffset=('f','%d.0'%cam),
+                 DynamicMaterialParameter=('v4','float4(%d, %s, %s, rand(1.0))'%(kind,heat,bright)))
+        e.params(PU,Color=COL,SpriteSize=('v2','float2(1.0, Particles.Squash) * Particles.StartSize * %s'%grow)); mat(e)
+    # behind everything: smoke in the darkest color, so the bright parts stand out on any floor
+    e=base('Smoke',6 if not crit else 10,'lerp(0.26, 0.5, rand(1.0))')
+    e.params(PS,Dir=('v3','normalize(%s)'%ball))
+    e.params(PS,StartSize=('f','lerp(70.0, 120.0, rand(1.0)) * %.2f * %s'%(k,SC)),SpriteRotation=('f','rand(1.0) * 360.0'),Velocity=('v3','Particles.Dir * lerp(90.0, 280.0, rand(1.0)) * %.2f * %s'%(k,SC)),
+             DynamicMaterialParameter=('v4','float4(6, lerp(0.35, 0.95, rand(1.0)), 0.8, rand(1.0))'),CameraOffset=('f','%d.0'%(CAM-55)))
+    e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.6 + 0.8 * %s)'%out),Velocity=('v3','Particles.Velocity * saturate(1.0 - 6.0 * Engine.DeltaTime)'))
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); mat(e)
+    # the flash: gone after a few frames
+    card('Glow',0,'0.09' if not crit else '0.12','%.0f'%(S*1.05),5,'1.5','1.1','(0.8 + 0.3 * %s)'%X,CAM-10)
+    # thin lens streak across the hit
+    card('Streak',0,'0.13' if not crit else '0.17','%.0f'%(S*1.45),4,'0.95','1.2','(0.7 + 0.3 * %s) * float2(0.022, 1.0)'%out,CAM+4,count=1 if not crit else 2,turn='90.0 + (rand(1.0) - 0.5) * 24.0')
+    # rings: tilted by squashing them
+    card('Ring',.015,'0.36' if not crit else '0.42','%.0f'%(S*1.12),1,'0.95','1.0','(0.94 + 0.12 * %s)'%X,CAM+1,count=1 if not crit else 2,squash='lerp(%s, 1.0, rand(1.0))'%('0.7' if not crit else '0.5'))
+    card('Wisps',.03,'0.5' if not crit else '0.6','%.0f'%(S*1.05),2,'0.8','0.9','(0.9 + 0.25 * %s)'%X,CAM-4,count=1 if not crit else 2)
+    # the burst, and a smaller one right after it
+    card('Burst',0,'0.34' if not crit else '0.42','%.0f'%S,0,'1.0','1.15','(0.9 + 0.12 * %s)'%out,CAM)
+    card('BurstEcho',.035,'0.26' if not crit else '0.34','%.0f'%(S*(.62 if not crit else .78)),0,'0.9','1.05','(0.85 + 0.25 * %s)'%out,CAM+2)
+    # fast sparks that slow down hard
+    e=base('Sparks',46 if not crit else 84,'lerp(0.12, %s, pow(rand(1.0), 1.6))'%('0.4' if not crit else '0.52'))
+    e.params(PS,Dir=('v3','normalize(normalize(%s) + %s * 0.35)'%(ball,OUT)))
+    e.params(PS,StartSize=('f','lerp(12.0, 40.0, rand(1.0)) * %s'%SC),Velocity=('v3','Particles.Dir * lerp(320.0, 1350.0, rand(1.0)) * %.2f * %s'%(k,SC)),
+             DynamicMaterialParameter=('v4','float4(4, lerp(0.75, 1.15, rand(1.0)), 1.3, rand(1.0))'),CameraOffset=('f','%d.0'%(CAM+3)))
+    e.params(PU,Color=COL,SpriteSize=('v2','float2((6.5 - 3.5 * {0}) * {1}, clamp(length(Particles.Velocity) * 0.05, 5.0 * {1}, max(Particles.StartSize, 5.0 * {1})))'.format(X,W)),
+             Velocity=('v3','Particles.Velocity * saturate(1.0 - 7.5 * Engine.DeltaTime) + float3(0, 0, -160) * %s * Engine.DeltaTime'%SC))
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); mat(e,Alignment='VelocityAligned')
+    # small embers that hang in the air and swirl
+    e=base('Embers',26 if not crit else 48,'lerp(0.4, %s, rand(1.0))'%('0.8' if not crit else '1.0'))
+    e.params(PS,Dir=('v3','normalize(%s)'%ball),Swirl=('v3','rand(float3(6.28, 6.28, 6.28))'))
+    e.params(PS,StartSize=('f','lerp(3.0, 7.5, pow(rand(1.0), 2.0)) * %s'%SC),Velocity=('v3','Particles.Dir * lerp(80.0, 520.0, rand(1.0)) * %.2f * %s'%(k,SC)),
+             DynamicMaterialParameter=('v4','float4(4, 1.1, 1.3, rand(1.0))'),CameraOffset=('f','%d.0'%(CAM-20)))
+    e.params(PU,Color=COL,SpriteSize=('v2','float2(1.0, 1.4 + length(Particles.Velocity) * 0.006) * Particles.StartSize * max(1.0, 0.28 / max(%s, 0.01))'%SC),
+             Velocity=('v3','Particles.Velocity * saturate(1.0 - 4.0 * Engine.DeltaTime) + (sin(Particles.Swirl + Particles.Age * float3(9.0, 11.0, 7.0)) * 420.0 + float3(0, 0, -60)) * %s * Engine.DeltaTime'%SC))
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); mat(e,Alignment='VelocityAligned')
+    if crit:
+        card('Star',0,'0.36','150',3,'1.0','1.5','(0.5 + 0.6 * %s)'%out,CAM+14,turn='(rand(1.0) - 0.5) * 16.0')
+        e=base('Light',1,'0.18')
+        e.params(PS,LightRadius=('f','420.0 * %s'%SC)); e.params(PU,Color=('col','float4(User.Color.rgb * 8.0 * (1.0 - {0}) * (1.0 - {0}), 1.0)'.format(X))); e.swap('Light',bAlphaScalesBrightness=False)
+
 def make(name,uservars,*parts):
     sy=fresh(name,uservars)
     for p in parts: p(sy)
@@ -307,5 +368,7 @@ if __name__=='__main__':
                'NS_Astral_CritBurst':json.loads(json.dumps(make('NS_Astral_CritBurst',HIT_VARS,lambda s:burst(s,True,False)))),
                'NS_Hit_Burst_3D':json.loads(json.dumps(make('NS_Hit_Burst_3D',[(HIT_VARS[0][0],'col',WHITE,HIT_VARS[0][3]),HIT_VARS[1]],lambda s:burst3d(s,False)))),
                'NS_Astral_CritBurst_3D':json.loads(json.dumps(make('NS_Astral_CritBurst_3D',[HIT_VARS[0],('Size','f',{'value':0.7},HIT_VARS[1][3])],lambda s:burst3d(s,True)))),
+               'NS_Hit_Radiant':json.loads(json.dumps(make('NS_Hit_Radiant',[(HIT_VARS[0][0],'col',COOL,HIT_VARS[0][3]),('Size','f',{'value':0.16},HIT_VARS[1][3])],lambda s:radiant(s,False)))),
+               'NS_Astral_Crit_Radiant':json.loads(json.dumps(make('NS_Astral_Crit_Radiant',[HIT_VARS[0],('Size','f',{'value':0.15},HIT_VARS[1][3])],lambda s:radiant(s,True)))),
                'NS_Astral_Aura':json.loads(json.dumps(make('NS_Astral_Aura',AURA_VARS(1.0,1.0,1.0),lambda s:aura(s,False)))),
                'NS_Astral_Aura_Fists':json.loads(json.dumps(make('NS_Astral_Aura_Fists',AURA_VARS(1.0,1.0,1.0),lambda s:aura(s,True))))},open(sys.argv[1]+'/effects.json','w'))

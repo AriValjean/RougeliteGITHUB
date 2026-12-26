@@ -1,11 +1,17 @@
 # Deleting things safely
 
-Started 2026-12-24. For every session and tool: **nothing in the game is deleted outside this process.**
+Started 2026-12-24. For every session and tool: **no C++ is deleted outside this process.**
 
-## Permission: two yeses, 24 hours apart (user rule, 2026-12-24)
+## Things held in Unreal: one yes, no wait (user rule, corrected 2026-12-25)
 
-This covers everything in the game: C++, Blueprints, tables, art, levels, whole features. The list is the Claude Doc
-**Deletion list**: https://claude.ai/artifact/25gx8efiwQYaH7zo7MYZQs. If you can't open it, nothing may be deleted.
+Blueprints, data tables, art, effects, materials, maps and other assets in `Content` don't need the double yes or the 24 hours. One yes from
+the user in chat is enough (asking for the deletion counts, or a yes to a plan that names it). Before deleting: find what uses the
+asset, move anything still needed out of it, and make sure it's committed in Git. If C++ has to go with it, that part follows the rule below.
+
+## Permission for C++: two yeses, 24 hours apart (user rule, 2026-12-24)
+
+This covers C++ code, and features that contain C++. The list is the Claude Doc
+**Deletion list**: https://claude.ai/artifact/25gx8efiwQYaH7zo7MYZQs. If you can't open it, no C++ may be deleted.
 
 1. **Candidate.** The user says "add this to the deletion candidates" or similar: add it under "Delete candidates" with what it
    does and what uses it. Change nothing in the project.

@@ -8,7 +8,7 @@ import json
 N='NiagaraToolsets.NiagaraToolset_System.'
 A='editor_toolset.toolsets.asset.AssetTools.'
 F='/Game/VFX/Weapons/'
-NAMES=['NS_Astral_Aura','NS_Astral_Aura_Fists']
+NAMES=['NS_Hit_Radiant','NS_Astral_Crit_Radiant']
 MODE='build'
 D='C:/Users/ariva/Documents/Unreal Projects/testbackupfolder/RougeLiteProject/SourceArt/Textures/VFX/'
 def c(n,**k):
@@ -54,7 +54,7 @@ def settle(name):
             for i in m['inputs']:
                 v=i['value']
                 if i['name']=='SpawnRate' and 'hlslExpression' in str(v): v['value']['hlslExpression']='('+v['value']['hlslExpression']+') * 1.0'
-                elif i['name']=='Loop Duration' and 'Hit' in name or i['name']=='Loop Duration' and 'Crit' in name: v={'struct':{'refPath':'/Script/Niagara.NiagaraFloat'},'value':{'value':0.9}}
+                elif i['name']=='Loop Duration' and ('Hit' in name or 'Crit' in name): v={'struct':{'refPath':'/Script/Niagara.NiagaraFloat'},'value':{'value':1.2}}
                 else: continue
                 c(N+'SetStackInputData',stackInputRef=dict(q,moduleName=m['moduleName'],inputNameStack=[i['name']]),inputData=v)
                 c(N+'GetSystemCompileState',system=s); n+=1

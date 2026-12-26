@@ -155,7 +155,7 @@ Pacing (section 8). Numbers are starting points.
   surface room in the normal random pool) through one of its exits, which sits lower and looks like a cave mouth.
   Updated 2026-12-24: the cave mouth is open 50% of the time (else blocked by fallen rocks). Three cave fights, a cave shop may
   come between; after the third, the lower exit leads to the elite cave room and the upper one out. Both ways out lead to a
-  cave exit room (enemy room, map not built), then at least one more Forest room. Cave rooms count toward the boss threshold.
+  cave exit room (enemy room, `Forest_CaveExit_Claude`, built 2026-12-25, not played by hand), then at least one more Forest room. Cave rooms count toward the boss threshold.
   Look: carved dwellings of Għar il-Kbir (Malta) and Cappadocia: large carved chambers following section 3 (60 m, three
   height levels, no narrow passes; tunnels only as passages), ceilings about 12 to 15 m, rock-cut terraces joined by
   4 m ramps (no stairs/ladders), a collapsed roof opening lighting the arena center. Three cave rooms, the cave

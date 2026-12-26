@@ -70,8 +70,10 @@ record, so any session must be able to pick up from them.
 
 ## Deleting anything from the game (read first)
 
-**Never delete code, Blueprints, tables, art or features without following `Docs/CodeRemoval.md`** (renaming C++ too). User rule:
-two yeses in chat, at least 24 hours apart, tracked in the Claude Doc "Deletion list" (https://claude.ai/artifact/25gx8efiwQYaH7zo7MYZQs):
+**C++ code (anything in Rider) is never deleted without following `Docs/CodeRemoval.md`** (renaming C++ too). User rule, corrected
+2026-12-25: this is for C++ ONLY. **Things held in Unreal (Blueprints, tables, art, effects, maps) need no double yes and no 24 hours:**
+one yes from the user is enough. Before deleting one, check what uses it and that it's committed in Git.
+C++: two yeses in chat, at least 24 hours apart, tracked in the Claude Doc "Deletion list" (https://claude.ai/artifact/25gx8efiwQYaH7zo7MYZQs):
 "Delete candidates" → ask once "Are you sure?" → "Approved for deletion" → 24 hours → final yes → delete. A final no = back to candidates.
 Rider can't see Blueprints, maps, montages or tables, so a clean build proves nothing. Check with
 `python SourceArt/Scripts/CodeCleanup/code_users.py check <names>` before, and `... broken` after (must be 0).
@@ -111,6 +113,13 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 
 - Data-driven: data table **row names are IDs** (renames don't propagate; saves keep old names). New tables
   use C++ row structs (`*CPP` tables), not Blueprint structs.
+- **Where combat numbers live (user decision, 2026-12-25):** crit rate and crit damage come ONLY from the class (`DT_ClassStatsCPP`), subclass (Stat
+  Modifiers in `DT_SubclassesCPP`), accessories and upgrades; Crit Rate and Crit damage modifier in `DT_WeaponDataCPP` stay 0. The weapon row holds what one attack
+  does: Damage and Attack Speed. Damage = weapon Damage x Attack Damage stat x 0.9 to 1.1, x Crit Damage on a crit. `DT_WeaponBalanceCPP` was
+  deleted (it silently overwrote the weapon table); the C++ in `Balance/` and its Project Settings line still exist, and with no table the game uses `DT_WeaponDataCPP`.
+- **Weapon damage target (user, 2026-12-25):** every weapon kills a basic enemy (250 to 300 health, stage 1, first room) in 3 to 4 attacks: light hits 80, heavy ones
+  105 to 130; weapons differ by speed, area and crit. All 12 rows set that way, NOT playtested. Ranged Attack Speed must never be 0: it then fires every frame.
+  Still open: skill damage (many 20 to 60) is now low next to weapons; Assassin, Daredevil and Monk have no melee montages, so their melee can't hit.
 - Every weapon hit goes through **Apply Weapon Hit** (or AWeaponProjectile), so damage, crit, impact FX,
   poise and on-hit effects run in one place. Abilities never crit unless the player has `Skill.CanCrit`.
 - Soft references must be loaded before use (Set Attack Slots preloads weapon assets on equip).
@@ -128,6 +137,9 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   Warrior (Paladin, Dark Knight). M1 = ranged slot (left click, full auto), M2 = melee slot (right click),
   Shift = Dash, Q = Basic, R = Ultimate. Subclass is picked from the mentor NPC at the start of stage 3 and
   lasts one run: replaces Basic + Ultimate, tweaks the dash, swaps the weapon, adds stat modifiers.
+- **Dash auto-target (Rogue, Daredevil, Assassin; built and switched on 2026-12-26, automatic tests pass, not playtested):** the dash bends toward the closest, most centered enemy near its direction and
+  stops in front of it (Daredevil goes through); still 0.2 s, so the invincibility stays the same. In `Skill_Dash`; numbers are the Dash Assist columns of `DT_SkillsCpp` (range 0 = off, first guesses 900 / 25 / 40 / 250
+  on the three rows, 0 range on all others). Tests: `Pathfinder.DashAssist.*`.
 - **Class names on screen come only from Display Name in the two class tables**, never from the enum. Internal names never change.
   Internal-to-display list, weapon looks, weapon models and widgets still to switch: `Docs/ClassNames.md`.
 - Full skill/weapon reference: Google Doc "Classes and Subclass Info" in the user's Drive.
@@ -156,6 +168,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 - Run flow: Camp → World 1 stages Forest → Pantheon → Astoria → (stage 4) ; each stage = Start room, rooms with 1 to 3 exits (a fight
   first, then elite, shop or more fights; portals today, walk-through passages planned), a shop whose only exit is the boss, boss.
   Cave rooms ONLY after the cave mouth of the cave entrance room. Rooms never repeat in a run.
+  Both ways out of the cave lead to `Forest_CaveExit_Claude` (built 2026-12-25, automatic fight passes, not played by hand; the player starts inside a dark cave, brightness: `Docs/Levels/Forest_CaveExit_Claude.md`).
   Death → camp (materials and weapons kept, gold/accessories/level reset).
 - Levels: `Content/Levels/Camp`, `Content/Levels/Menu`, `Content/Levels/Stages/<Stage>/...`
   (e.g. `Astoria_3/Astoria_Start` holds the subclass NPC).
@@ -286,6 +299,8 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 
 `Run.StartAtStage <N>`, `Run.ReturnToCamp` (counts as giving up: no run-end screen), `Run.ShowSummary [Won]` (sample numbers), `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
+Dash: `Dash.DebugAssist 1` draws the enemy a dash bends toward.
+Camera test views (`Core/CameraViewSubsystem`, written 2026-12-26, not built or tested yet; no view picked yet): `Camera.View.<Current|ROR2|Returnal|GodOfWar|EldenRing|Wide|High>`, `Camera.Swap`, `Camera.Set <Distance|Side|Height|FOV> <n>`, `Camera.Print`.
 Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave entrance room).
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.

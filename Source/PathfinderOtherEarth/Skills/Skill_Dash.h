@@ -26,6 +26,11 @@
 //   Magnitude             : seconds cut from this dash's cooldown for every enemy hit (Flourish: 0.5). 0 = none
 // Knockback goes through the target's Status Effect component, so elites / bosses resist it.
 //
+// Auto-target (Dash Assist columns in the DT_SkillsCPP row, Range 0 = off): when an enemy is close to the dash
+// direction, the dash bends straight at it. It stops in front of the enemy, unless Pass Through Enemies is ticked
+// (then only the direction changes). The dash always takes the same time, so the invincibility doesn't get shorter.
+// Code-driven dashes only. Console: Dash.DebugAssist 1 draws the chosen enemy and the dash.
+//
 // Drop into: Source/PathfinderOtherEarth/Skills/Skill_Dash.h
 
 #pragma once
@@ -57,6 +62,15 @@ public:
 	/** The direction this dash would go right now (flat, normalized). */
 	UFUNCTION(BlueprintPure, Category = "Dash")
 	FVector GetDashDirection() const;
+
+	/**
+	 * Auto-target rule: how good an enemy is for this dash (lower = better, closer and more centered wins).
+	 * Negative = not allowed (off, too far, too close or outside the angle). EdgeDistance is between the collision edges.
+	 */
+	static float ScoreAssistTarget(const FSkillDefinition& Rules, const FVector& DashDirection, const FVector& ToTarget, float EdgeDistance);
+
+	/** Auto-target rule: how far to dash so it ends in front of the enemy. Never farther than the normal dash. */
+	static float GetAssistedDistance(const FSkillDefinition& Rules, float FullDistance, float EdgeDistance);
 
 protected:
 	virtual void NativeOnSkillEnded() override;
@@ -165,6 +179,9 @@ private:
 
 	/** -1 = holding left (A), +1 = holding right (D), 0 = neither (relative to the camera). */
 	float GetSideInputSign() const;
+
+	/** The enemy this dash bends toward, or null. OutEdgeDistance = the space between the collision edges. */
+	AActor* FindAssistTarget(const FVector& DashDirection, float& OutEdgeDistance) const;
 
 	/** The root motion montage for the current input (Left / Right / straight / row Montage). Null if none. */
 	UAnimMontage* PickRootMotionMontage(float SideSign);

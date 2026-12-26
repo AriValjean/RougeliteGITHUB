@@ -13,7 +13,22 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
+#include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
+
+static TAutoConsoleVariable<int32> CVarDashDebugAssist(
+	TEXT("Dash.DebugAssist"),
+	0,
+	TEXT("1 = draw which enemy a dash bends toward (yellow), the direction the player steered (white) and the dash (cyan)."),
+	ECVF_Cheat);
+
+namespace
+{
+	/** Enemies whose feet are farther above or below the player's than this stand on another height level (levels are 3 m apart). */
+	constexpr float DashAssistMaxHeightDifference = 250.f;
+}
 
 bool USkill_Dash::CanActivate_Implementation() const
 {
@@ -89,6 +104,87 @@ FVector USkill_Dash::GetDashDirection() const
 		return Character->GetActorForwardVector().GetSafeNormal2D();
 	}
 	}
+}
+
+float USkill_Dash::ScoreAssistTarget(const FSkillDefinition& Rules, const FVector& DashDirection, const FVector& ToTarget, float EdgeDistance)
+{
+	if (Rules.DashAssistRange <= 0.f || EdgeDistance > Rules.DashAssistRange || EdgeDistance < Rules.DashAssistMinDistance)
+	{
+		return -1.f;
+	}
+	const FVector ToTargetFlat = ToTarget.GetSafeNormal2D();
+	const FVector DashFlat = DashDirection.GetSafeNormal2D();
+	if (ToTargetFlat.IsNearlyZero() || DashFlat.IsNearlyZero())
+	{
+		return -1.f;
+	}
+	const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(DashFlat, ToTargetFlat), -1.0, 1.0)));
+	if (Angle > Rules.DashAssistAngle)
+	{
+		return -1.f;
+	}
+	// The angle counts as much as the distance.
+	return EdgeDistance / Rules.DashAssistRange + Angle / FMath::Max(Rules.DashAssistAngle, 1.f);
+}
+
+float USkill_Dash::GetAssistedDistance(const FSkillDefinition& Rules, float FullDistance, float EdgeDistance)
+{
+	return FMath::Clamp(EdgeDistance - Rules.DashAssistStopGap, 0.f, FMath::Max(FullDistance, 0.f));
+}
+
+AActor* USkill_Dash::FindAssistTarget(const FVector& DashDirection, float& OutEdgeDistance) const
+{
+	OutEdgeDistance = 0.f;
+	const ACharacter* Character = GetOwningCharacter();
+	const UWorld* World = GetWorld();
+	if (!Character || !World || Definition.DashAssistRange <= 0.f)
+	{
+		return nullptr;
+	}
+
+	const FVector Origin = Character->GetActorLocation();
+	float MyRadius = 0.f;
+	float MyHalfHeight = 0.f;
+	Character->GetSimpleCollisionCylinder(MyRadius, MyHalfHeight);
+
+	// The sphere finds an enemy as soon as it touches its collision, so big enemies count from their edge too.
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillDashAssist), false, Character);
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Definition.DashAssistRange + MyRadius), Params);
+
+	AActor* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Candidate = Overlap.GetActor();
+		if (!Candidate || Candidate == Best || !IsValidEnemy(Candidate))
+		{
+			continue;
+		}
+
+		float Radius = 0.f;
+		float HalfHeight = 0.f;
+		Candidate->GetSimpleCollisionCylinder(Radius, HalfHeight);
+		const FVector ToTarget = Candidate->GetActorLocation() - Origin;
+
+		const float FeetDifference = (ToTarget.Z - HalfHeight) + MyHalfHeight;
+		if (FMath::Abs(FeetDifference) > DashAssistMaxHeightDifference)
+		{
+			continue;
+		}
+
+		const float EdgeDistance = FMath::Max(0.f, ToTarget.Size2D() - Radius - MyRadius);
+		const float Score = ScoreAssistTarget(Definition, DashDirection, ToTarget, EdgeDistance);
+		if (Score < 0.f || Score >= BestScore || !HasLineOfSight(Origin, Candidate))
+		{
+			continue;
+		}
+		Best = Candidate;
+		BestScore = Score;
+		OutEdgeDistance = EdgeDistance;
+	}
+	return Best;
 }
 
 UAnimMontage* USkill_Dash::PickRootMotionMontage(float SideSign)
@@ -167,6 +263,16 @@ void USkill_Dash::ActivateSkill_Implementation()
 	const float SideSign = GetSideInputSign();
 	CurrentDashDirection = GetDashDirection();
 
+	// Auto-target: bend the dash toward an enemy close to its direction. Not for animation-driven dashes,
+	// their direction and length belong to the animation.
+	const FVector SteeredDirection = CurrentDashDirection;
+	float AssistEdgeDistance = 0.f;
+	const AActor* AssistTarget = bUseRootMotion ? nullptr : FindAssistTarget(SteeredDirection, AssistEdgeDistance);
+	if (AssistTarget)
+	{
+		CurrentDashDirection = (AssistTarget->GetActorLocation() - Character->GetActorLocation()).GetSafeNormal2D();
+	}
+
 	// Facing: a step back keeps looking at the crosshair, other dashes face where they go.
 	// (Root motion dashes need this: the animation moves the character relative to where it faces.)
 	if (bRotateToDashDirection)
@@ -210,8 +316,27 @@ void USkill_Dash::ActivateSkill_Implementation()
 		}
 
 		// Accessories / ability cards can change these (e.g. +20% dash distance).
-		const float FinalDistance = FMath::Max(0.f, OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Distance, DashDistance));
+		float FinalDistance = FMath::Max(0.f, OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Distance, DashDistance));
 		const float FinalDuration = FMath::Max(0.05f, OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Duration, DashDuration));
+
+		// Auto-target: end in front of the enemy, in the same time. Dashes through enemies keep their full length.
+		bool bStopAtTarget = false;
+		if (AssistTarget && !bPassThroughEnemies)
+		{
+			const float AssistedDistance = GetAssistedDistance(Definition, FinalDistance, AssistEdgeDistance);
+			bStopAtTarget = AssistedDistance < FinalDistance;
+			FinalDistance = AssistedDistance;
+		}
+
+#if ENABLE_DRAW_DEBUG
+		if (AssistTarget && CVarDashDebugAssist.GetValueOnGameThread() > 0)
+		{
+			const FVector Start = Character->GetActorLocation();
+			DrawDebugSphere(World, AssistTarget->GetActorLocation(), AssistTarget->GetSimpleCollisionRadius() + 10.f, 12, FColor::Yellow, false, 2.f);
+			DrawDebugLine(World, Start, Start + SteeredDirection * FinalDistance, FColor::White, false, 2.f, 0, 3.f);
+			DrawDebugLine(World, Start, Start + CurrentDashDirection * FinalDistance, FColor::Cyan, false, 2.f, 0, 3.f);
+		}
+#endif
 
 		// Root Motion Source: fixed distance over fixed time.
 		TSharedPtr<FRootMotionSource_ConstantForce> Force = MakeShared<FRootMotionSource_ConstantForce>();
@@ -223,6 +348,12 @@ void USkill_Dash::ActivateSkill_Implementation()
 		// Keep some momentum after the dash, but never faster than normal run speed.
 		Force->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
 		Force->FinishVelocityParams.ClampVelocity = Movement->MaxWalkSpeed;
+		if (bStopAtTarget)
+		{
+			// No leftover speed carrying the player into the enemy.
+			Force->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
+			Force->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
+		}
 		RootMotionID = Movement->ApplyRootMotionSource(Force);
 
 		PlaySkillMontage();

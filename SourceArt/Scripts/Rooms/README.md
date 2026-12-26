@@ -19,6 +19,13 @@ Example: `Forest_ClaudeTest2.py`.
 
 Commands are at the top of `LevelKit/build.py`.
 
+Two warnings from building Forest_CaveExit_Claude: step `save` of `editor_build.py` saves EVERY unsaved asset in the editor, also the
+user's, so save the room's assets by name instead. And the ground material is in `/Game/Blockout/Materials`, not in the room's folder.
+
+**Automatic fight in a map that isn't in the list of `Tests/RoomFightTests.cpp`:** run the test of a listed room and add a package
+redirect to the command line; no project file changes. The report names the listed room, but the log shows the real map:
+`-ini:Engine:[CoreRedirects]:+PackageRedirects=(OldName="/Game/Levels/Stages/Forest_1/Forest_Marsh_Claude",NewName="/Game/Levels/Stages/Forest_1/<Map>")`
+
 ## Keys
 
 | Key | Meaning |
@@ -50,6 +57,7 @@ Commands are at the top of `LevelKit/build.py`.
 | BUSH_CLEAR | Boxes (x0, x1, y0, y1) without edge bushes |
 | DOORS style `none` | No gate: the room file models that doorway in `extra_meshes` |
 | GROUND_COLORS, MESH_COLORS | Optional palette overrides (hex) for the ground texture (kit_ground.GROUND_COLORS) and the meshes (kit_meshes.C), e.g. murky water |
+| paint_extra(x, y, h, col, noise, hexc) | Optional function: gets the finished ground colors and returns them changed, e.g. bare rock on a cave floor (Forest_CaveExit_Claude). Colors are 0 to 255; `hexc("#6d6a78")` turns a hex color into those |
 | MESH_BLUEPRINTS | Mesh short name to Blueprint: places that Blueprint with the mesh in its `<Name>Mesh` component (BP_CaveRockfall) |
 | SYMBOL_POS | Exit letter to x, y, z: puts an exit symbol there instead of over its doorway |
 | EXTRA_MESHES, extra_meshes(K) | Room-specific meshes (landmarks), built with the kit helpers |

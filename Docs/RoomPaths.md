@@ -19,7 +19,7 @@ shop, so the shop could be skipped. At most two exits ever opened.
   The game counts the portals in the level: a room with three opens three.
 - In the cave, Portal Index 0 is the lower exit (deeper, elite) and 1 the upper one (the way out after the third fight).
 - `Is Cave Open` (Room Flow Subsystem) is known as soon as the cave entrance room loads. The rockfall uses it.
-- A stage without a Cave Exit room uses a normal surface fight as the way out.
+- A stage without a Cave Exit room uses a normal surface fight as the way out. The Forest has one: `Forest_CaveExit1`.
 - The cave entrance after the 4th room is only used when no other fight is left, with its mouth blocked, so no room has to repeat.
 - Console: `Rooms.ForceCave 1` (always open), `2` (always blocked), `0` (normal). Set it before entering the room.
 - Tests (`Tests/RoomPathTests.cpp`, `Pathfinder.RoomPath.*`): Forest and Early simulate runs; Tables checks the real tables and that every
@@ -38,5 +38,6 @@ shop, so the shop could be skipped. At most two exits ever opened.
       the mouth's portal stays closed. Symbols, compass and prompt show the cave. Not yet played by hand
 - [x] Cave entrance map: third exit on the right side and the rockfall (`BP_CaveRockfall`, one map, not two). Built and tested in
       Play In Editor on 2026-12-24, both open and blocked. Not played by hand yet
-- [ ] Cave exit map (enemy room). Preview first, needs the user's approval
+- [x] Cave exit map `Forest_CaveExit_Claude` (row `Forest_CaveExit1`), built 2026-12-25 after the user approved the preview. Rule tests and the
+      automatic room fight pass. Not tested: a run that reaches it from the cave, playing by hand
 - [ ] Playtest: one run with the cave, one without. Watch the difficulty: 0.5 levels per room adds up in long runs

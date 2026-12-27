@@ -47,6 +47,7 @@
 //   lands on the marked enemy. On Strike Target Changed fires when it switches (for a widget-based marker instead).
 //   UNARMED (Monk fists): tick Unarmed Melee and give the weapon no melee mesh. The swing trace then runs along the
 //   character's own bones (Right / Left Fist sockets in Class Defaults): Main Hand = right fist, Off Hand = left fist.
+//   KICKS (any weapon): a hit bar with Hand = Right Foot / Left Foot follows the character's leg, knee to toes.
 //   NO RANGED MESH (thrown knife that only exists as the projectile): leave the ranged mesh None. Projectiles
 //   and tracers then leave from the ranged slot's Draw Socket on the character (e.g. hand_L_Weapon).
 //   One Weapon In Hand (Class Defaults): only the slot being used is in the hand, the other stays
@@ -352,16 +353,24 @@ public:
 	 * Ranged Damage Multiplier for M1), Take Damage, the slot's Knockback, then Handle Hit Landed (Armor Break
 	 * on hit, On Weapon Hit / On Weapon Kill). Use it in the melee trace and hitscan instead of building the
 	 * damage by hand. Returns false if Target can't be damaged (no health, dead, invincible).
+	 * Damage Multiplier: this hit's damage compared to the slot's Damage (1 = normal), before the damage range and crit.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Damage", meta = (ReturnDisplayName = "Was Damaged"))
-	bool ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical);
+	bool ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical, float DamageMultiplier = 1.f);
+
+	/**
+	 * A new hit starts: every enemy can be hit again, for Damage Multiplier x the melee slot's Damage. Called by the
+	 * Hit Window notify state when its bar starts, so an attack with two bars (a double flip) hits twice.
+	 */
+	void BeginMeleeHitWindow(float DamageMultiplier = 1.f);
 
 	/**
 	 * The swing's hit detection in C++: sphere trace from the melee mesh's HiltSocket to BladeTipSocket (reach x
-	 * Get Melee Range Multiplier), and Apply Weapon Hit on every enemy not yet hit this swing. Call it every
+	 * Get Melee Range Multiplier), and Apply Weapon Hit on every enemy not yet hit by this hit window. Call it every
 	 * frame the swing's hit window is open (the hit detection notify state). Returns how many new enemies were hit.
 	 * Hand: which blade traces (dual wield). Main Hand = the melee mesh (default, single weapons).
-	 * An enemy is still only hit once per swing, even with Both Hands.
+	 * Right / Left Foot = a kick: traces the character's leg (Weapon|Kicks) instead of the weapon.
+	 * An enemy is still only hit once per hit window, even with Both Hands.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Enemies Hit"))
 	int32 MeleeTraceAndDamage(float TraceRadius = 20.f, EWeaponHand Hand = EWeaponHand::MainHand);
@@ -438,7 +447,7 @@ public:
 	// Weapon FX: trails, tracers, muzzle flash (effects come from the attack slot's Feedback fields)
 	// ------------------------------------------------------------------
 
-	/** Starts the melee slot's Trail FX on the blade(s) of Hand. Called by the "Weapon Trail" notify in swing montages. */
+	/** Starts the melee slot's Trail FX on the blade(s) of Hand, or on a foot for a kick. Called by the "Weapon Trail" notify in swing montages. */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|FX")
 	void BeginWeaponTrail(EWeaponHand Hand = EWeaponHand::MainHand);
 
@@ -503,6 +512,22 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Unarmed", meta = (EditCondition = "bUnarmedMelee"))
 	FName LeftFistEndSocket = TEXT("middle_01_l");
+
+	/**
+	 * Kicks (any weapon): a hit bar or Weapon Trail with Hand = Right Foot / Left Foot follows this line on the character's
+	 * skeleton, knee to toes. Bone or socket names.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Kicks")
+	FName RightLegStartSocket = TEXT("calf_r");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Kicks")
+	FName RightLegEndSocket = TEXT("ball_r");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Kicks")
+	FName LeftLegStartSocket = TEXT("calf_l");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Kicks")
+	FName LeftLegEndSocket = TEXT("ball_l");
 
 	/**
 	 * This class's idle / run layers (a child of ABP_ClassLayersBase, e.g. ABP_Ranger_Layers), linked into the
@@ -720,6 +745,12 @@ private:
 	/** Unarmed Melee: trace one fist along the character's skeleton (bLeft = left fist). */
 	int32 TraceFistAndDamage(bool bLeft, float TraceRadius);
 
+	/** Kicks: trace one leg along the character's skeleton, whatever the weapon (bLeft = left leg). */
+	int32 TraceLegAndDamage(bool bLeft, float TraceRadius);
+
+	/** Shared by fists and legs: traces a line between two bones / sockets of the character. */
+	int32 TraceLimbAndDamage(int32 SegmentId, FName StartSocket, FName EndSocket, float TraceRadius);
+
 	/** Strike target marker: re-checks the lockable enemy and moves the marker (timer). */
 	void UpdateStrikeTarget();
 	void SetStrikeTarget(AActor* NewTarget);
@@ -742,7 +773,7 @@ private:
 
 	/**
 	 * Trace Segment And Damage, plus the space the segment crossed since the last frame, so fast swings don't skip
-	 * enemies at low frame rates. SegmentId tells the segments of one weapon apart (each blade, hook and fist).
+	 * enemies at low frame rates. SegmentId tells the segments of one weapon apart (each blade, hook, fist and leg).
 	 */
 	int32 SweepSegmentAndDamage(int32 SegmentId, const FVector& Start, const FVector& End, float TraceRadius);
 
@@ -878,6 +909,9 @@ private:
 	/** True while a skill blocks weapon attacks (State.Channeling). */
 	bool AreAttacksBlocked() const;
 
-	/** Enemies Melee Trace And Damage already hit this swing (reset when a swing starts). */
-	TArray<TWeakObjectPtr<AActor>> MeleeHitActorsThisSwing;
+	/** Enemies the current hit window already hit (reset when a swing or a hit window starts). */
+	TArray<TWeakObjectPtr<AActor>> MeleeHitActorsThisWindow;
+
+	/** The current hit window's damage, compared to the melee slot's Damage (back to 1 when a swing starts). */
+	float MeleeHitWindowMultiplier = 1.f;
 };

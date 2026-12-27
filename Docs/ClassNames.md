@@ -48,7 +48,7 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | BattleMage | Spellbook | Not decided: astral spellbook on her now, gravity orb model ready (below) |
 | Monk | Fists | Stays, with nebula hand wraps that look like flaming / aura fists (user, 2026-12-25; nebula wraps on her; flames built 2026-12-25, not tested in game) |
 | Warrior | Spear | Not decided: five grey / silver models to choose from (below) |
-| Paladin | Hammer | Stays |
+| Paladin | Hammer | One-handed Astral Paladin Sword + Astral Shield (user, 2026-12-27) |
 | DarkKnight | Scythe | Moonblade |
 
 ### Weapon models
@@ -93,8 +93,14 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
     `Wpn_Ranger_Common_AshwoodBow` and `Wpn_Crossbowman_Base` (melee slot). Not checked on the Crossbowman.
   - **Astral Arrow** (`SM_AstralArrow`): 120 cm, points to +X, no logo (user). Used by `BP_WeaponProjectile_Arrow` at scale 1 (user approved;
     it was `SM_Arrow_01` at scale 3). Hit radius still 15. The arrow's trail is still `NS_ArrowTrail_Fire`. `BP_WeaponProjectile_LongArrow` is not used by anything.
-- **Paladin: not decided** between a two-handed war hammer and a one-handed hammer + shield (user, 2026-12-25). Building models of both to compare.
-  Keep all versions in `Content/items/Weapons`.
+    Since 2026-12-27 it is also the Crossbowman's bolt (`BP_WeaponProjectile_CrossbowBolt`, scale 0.4 = 48 cm).
+  - **Reaping Chain** (`BP_WeaponProjectile_ReapingChain`, Dark Knight): stand-in `SM_AstralThrowingKnife` at scale 1.5 (53 cm) until it gets its own chain-sickle
+    model (user approved, 2026-12-27). Both replaced `SM_Arrow_01` from the deleted CR pack. Hit radius still 15. Not seen in game.
+- **Paladin: one-handed sword + shield** (user, 2026-12-27; replaces the hammer, which was still undecided). Keep all hammer versions in `Content/items/Weapons`.
+  - **Astral Paladin Sword** (`SM_AstralPaladinSword`, from the user's image, own `MI_Nebula_PaladinSword`): 117 cm, tip 92 cm from the hand, 11,100 triangles.
+    Logo on the guard: chrome star with a gold nebula star inside, as in the image. Black grip is chrome, blue gem is gold nebula (two-material rule).
+    New sockets on `SKM_Quinn`: `Paladin_Sword_Draw` (hand_r), `Paladin_Sword_Holster` (left hip, mirror of `Rogue_M2_Holster_Hip`). NOT seen in game yet.
+    `Wpn_Paladin_Base`: display name now "Paladin's Sword"; melee slot old values: Weapon Mesh `SM_AstralHammer_1H`, `Paladin_M2_Draw`, `Paladin_M2_Holster_1H`. Shield, damage and speed unchanged.
   - **Astral Warhammer** (`SM_AstralWarhammer`, two-handed, from the user's image; gold with white stars, `MI_Nebula_Paladin`): 155 cm, 22,700 triangles,
     logo on the head. Was in use before the one-handed set (`Wpn_Paladin_Base` melee Weapon Mesh). Same hand height as the
     old hammer (hand at z = 13, `Paladin_M2_Draw` unchanged). Handle slimmer than in the image so her hand closes round it. HookTipSocket on the striking
@@ -147,6 +153,9 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
   | `SM_AstralGreataxe` | Astral Greataxe | 171 cm, head 55 wide | 100 cm | 40,000 | `Warrior_Holster_Greataxe` |
   | `SM_AstralRunedGreatsword` | teal rune sword | 150 cm | 118 cm | 24,600 | `Warrior_Holster_RunedGreatsword` |
   | `SM_AstralFlameGreatsword` | fire sword | 150 cm | 121 cm | 20,900 | `Warrior_Holster_FlameGreatsword` |
+
+  Gororan also uses `SM_AstralRunedGreatsword` (user picked it, 2026-12-27): `Greatsword` component on `BP_Boss_Gororan`, scale 1.15 = 173 cm like his old sword, at (-9.38, 2.1, 0) on `hand_r`, same spot as `Warrior_M2_Draw`. Not seen in game.
+
   To switch: `Wpn_Warrior_Common_IronGreatsword` > Melee Slot > Weapon Mesh `SM_Astral<name>` and Holster Socket `Warrior_Holster_<name>`. Draw Socket stays `Warrior_M2_Draw`. These sockets are new on `SKM_Quinn` (origin of every model = right
   hand). Each weapon has its own holster socket with a matching name (2026-12-25): with one shared socket per kind, the user kept ending up with the wrong one. Spear, glaive and axe: same spot the user called fine in game. Greatswords: blade down, handle over the right shoulder. Seen in game, user: "looks good now" (2026-12-25). Double-ended weapons only hit with the top half (hilt to top tip). The axe has a HookTipSocket. Attack montages are still placeholders.
   Old values: Weapon Mesh None (red lance from `BP_Warrior_WeaponBase`), `Warrior_M1_Draw`, `Warrior_M1_Holster`; all kept.
@@ -257,3 +266,26 @@ Already correct: W_ClassCard (reads the table). Switched in C++ on 2026-12-24 (n
 `{Class}` in dialogue. Kept on the internal name on purpose: `RoomPlaytest.csv`, so old and new rows can be compared.
 
 Later: skill, weapon and accessory texts that mention a class or a gun (for example "Assassin Monocule").
+
+## Astral Pistol (built 2026-12-27, on the Daredevil and the Rogue)
+
+- `SourceArt/Weapons/SM_AstralPistol.blend` + `.fbx`: 33 cm long, 20 cm tall, 30,800 triangles, slot 0 `M_Nebula`, slot 1 `M_Chrome`, `SOCKET_Muzzle` in front of the barrel.
+  Pivot in the middle of the grip, barrel along +X, up +Z. One model, made for the Daredevil (two, one per hand); the Rogue can use the same one.
+- Starseed logo: chrome star on the slide, both sides (Claude's choice, the picture has none; waiting for the user's verdict).
+- About 90 very thin triangles are left around the engraving, so Unreal may show the "nearly zero tangents" warning on import (harmless, no normal map).
+- In Unreal: `Daredevil_Weapon/SM_AstralPistol`, own `MI_Nebula_AstralPistol` (copy of the greatsword's red), shared `MI_Chrome`, Allow CPU Access + Support Uniformly Distributed Sampling on.
+- New sockets on `SKM_Quinn`: `Daredevil_M1_Draw_R` / `_L` (hands), `Daredevil_M1_Holster_R` / `_L` (thighs, barrel down). Checked on her hand bones in Blender, not in a pose in game.
+- `Wpn_Daredevil_Base` > Ranged Slot, old values: Weapon Mesh None, Draw Socket `hand_R_Weapon`, Holster Socket `Daredevil_R_Holster`, Off Hand Draw Socket `hand_L_Weapon`, Off Hand Holster Socket `Daredevil_L_Holster`.
+- Daredevil checked in game: "looks perfect, placement is correct" (user, 2026-12-27). She has no shooting montage yet. Logo on the slide: no objection.
+- Rogue: same pistol in the left hand (user, 2026-12-27), new sockets `Rogue_M1_Draw_L` / `Rogue_M1_Holster_L` (same spots as the Daredevil's left ones). NOT seen in game yet. Old values: Weapon Mesh None, `hand_L_Weapon`, `thigh_l_pistolholster`.
+
+Brief it was built from:
+
+User, 2026-12-26: the Rogue and Daredevil ranged weapons were never designed; use this picture as the reference for now: `SourceArt/Weapons/References/AstralPistol_Reference.png`.
+For both classes this replaces the older idea in the table above (astral projectiles instead of guns). Damage and hitscan stay as they are.
+
+- Shape: heavy semi-automatic pistol. Long angular slide, three slanted vents near the muzzle, four grip slots at the back, front and rear sights, hammer, square trigger guard, flared base plate.
+- Chrome: frame, trigger and guard, sights, hammer, the angled bands over the slide, base plate, engraved swirls on the frame, raised filigree over the grip.
+- Nebula (red, the Rogue color): slide, barrel, under-barrel, the grip panels behind the filigree. Two-material rule as on the other weapons. The picture's frame, text and smoke are not part of the model.
+- Rogue: one pistol. Daredevil: two (off hand = copy of Weapon Mesh). Needs a Muzzle socket. Rows `Wpn_Rogue_Common_IronRevolver` and `Wpn_Daredevil_Base`, Ranged Slot.
+- To ask: same pistol for both, or a variant for the Daredevil; and where the starseed logo goes (the picture has none).

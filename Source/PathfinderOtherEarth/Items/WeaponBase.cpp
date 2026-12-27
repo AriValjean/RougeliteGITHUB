@@ -1113,8 +1113,7 @@ bool AWeaponBase::TrySwing()
 void AWeaponBase::StartSwing(bool bContinueCombo)
 {
 	MeleeComboIndex = bContinueCombo ? (MeleeComboIndex + 1) % MeleeComboCount : 0;
-	MeleeHitActorsThisSwing.Reset(); // every swing can hit each enemy once
-	LastMeleeSegments.Reset();
+	BeginMeleeHitWindow(); // clean start: nobody hit yet, normal damage (each hit bar then opens its own window)
 	bSwingQueued = false;
 	bComboWindowOpen = false;
 	bWindowSeenThisSwing = false;
@@ -1303,7 +1302,7 @@ float AWeaponBase::GetMeleeRangeMultiplier() const
 	return Skills ? FMath::Max(0.1f, Skills->GetWeaponEmpowerment().MeleeRangeMultiplier) : 1.f;
 }
 
-bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical)
+bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical, float DamageMultiplier)
 {
 	FinalDamage = 0.f;
 	bIsCritical = false;
@@ -1315,7 +1314,7 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	}
 
 	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
-	float BaseDamage = GetSlotDamage(bMelee);
+	float BaseDamage = GetSlotDamage(bMelee) * FMath::Max(0.f, DamageMultiplier);
 	if (!bMelee)
 	{
 		if (const USkillComponent* Skills = GetOwnerSkills())
@@ -1881,29 +1880,38 @@ void AWeaponBase::BeginWeaponTrail(EWeaponHand Hand)
 		}
 	};
 
-	// Fists: trail on the knuckles (fist End socket) of the character's skeleton.
+	// Fists and kicks: trail on a bone / socket of the character's skeleton.
+	USkeletalMeshComponent* Body = GetOwnerBody();
+	auto StartTrailOnBody = [this, System, Body](FName Socket)
+	{
+		if (Body && Body->DoesSocketExist(Socket))
+		{
+			if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Body, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
+				EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
+			{
+				ApplyFXColor(Trail, MeleeSlotData);
+				ActiveTrails.Add(Trail);
+			}
+		}
+	};
+
+	// Kicks: on the toes, whatever the weapon.
+	if (Hand == EWeaponHand::RightFoot || Hand == EWeaponHand::LeftFoot)
+	{
+		StartTrailOnBody(Hand == EWeaponHand::LeftFoot ? LeftLegEndSocket : RightLegEndSocket);
+		return;
+	}
+
+	// Fists: on the knuckles (fist End socket).
 	if (bUnarmedMelee)
 	{
-		USkeletalMeshComponent* Body = GetOwnerBody();
-		auto StartTrailOnFist = [this, System, Body](FName Socket)
-		{
-			if (Body && Body->DoesSocketExist(Socket))
-			{
-				if (UNiagaraComponent* Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Body, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
-					EAttachLocation::SnapToTarget, /*bAutoDestroy*/ true, /*bAutoActivate*/ true, ENCPoolMethod::None))
-				{
-					ApplyFXColor(Trail, MeleeSlotData);
-					ActiveTrails.Add(Trail);
-				}
-			}
-		};
 		if (Hand != EWeaponHand::OffHand)
 		{
-			StartTrailOnFist(RightFistEndSocket);
+			StartTrailOnBody(RightFistEndSocket);
 		}
 		if (Hand != EWeaponHand::MainHand)
 		{
-			StartTrailOnFist(LeftFistEndSocket);
+			StartTrailOnBody(LeftFistEndSocket);
 		}
 		return;
 	}
@@ -2308,9 +2316,22 @@ int32 AWeaponBase::PerformAreaBurst(bool bMelee)
 	return Hits;
 }
 
+void AWeaponBase::BeginMeleeHitWindow(float DamageMultiplier)
+{
+	MeleeHitActorsThisWindow.Reset(); // every hit window can hit each enemy once
+	LastMeleeSegments.Reset();        // the blade wasn't "live" before this window
+	MeleeHitWindowMultiplier = FMath::Max(0.f, DamageMultiplier);
+}
+
 int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius, EWeaponHand Hand)
 {
 	int32 NewHits = 0;
+
+	// Kicks: the character's leg, whatever the weapon. First, so a foot never also counts as a fist or blade below.
+	if (Hand == EWeaponHand::RightFoot || Hand == EWeaponHand::LeftFoot)
+	{
+		return TraceLegAndDamage(Hand == EWeaponHand::LeftFoot, TraceRadius);
+	}
 
 	// Fists: trace along the character's own bones (Main Hand = right fist, Off Hand = left fist).
 	if (bUnarmedMelee)
@@ -2362,12 +2383,12 @@ int32 AWeaponBase::TraceBladeAndDamage(const USceneComponent* Blade, float Trace
 	const FVector Start = Blade->GetSocketLocation(HiltSocket);
 	const FVector Tip = Blade->GetSocketLocation(TipSocket);
 	const FVector End = Start + (Tip - Start) * Reach;
-	const int32 SegmentId = Blade == MeleeOffHandMesh.Get() ? 2 : 0; // 0 / 1 = main blade / hook, 2 / 3 = off hand, 4 / 5 = fists
+	const int32 SegmentId = Blade == MeleeOffHandMesh.Get() ? 2 : 0; // 0 / 1 = main blade / hook, 2 / 3 = off hand, 4 / 5 = fists, 6 / 7 = legs
 	int32 NewHits = SweepSegmentAndDamage(SegmentId, Start, End, TraceRadius);
 
 	// Hooked weapons (scythes): the blade leaves the handle at an angle, so one straight line can't cover both.
 	// A mesh with a HookTipSocket gets a second line from the head (Blade Tip Socket) to the blade's point.
-	// Both lines share the swing's hit list, so an enemy is still hit once per swing.
+	// Both lines share the hit window's list, so an enemy is still hit once per window.
 	static const FName HookSocket(TEXT("HookTipSocket"));
 	if (Blade->DoesSocketExist(HookSocket))
 	{
@@ -2385,26 +2406,36 @@ USkeletalMeshComponent* AWeaponBase::GetOwnerBody() const
 
 int32 AWeaponBase::TraceFistAndDamage(bool bLeft, float TraceRadius)
 {
+	return TraceLimbAndDamage(bLeft ? 5 : 4, bLeft ? LeftFistStartSocket : RightFistStartSocket,
+		bLeft ? LeftFistEndSocket : RightFistEndSocket, TraceRadius);
+}
+
+int32 AWeaponBase::TraceLegAndDamage(bool bLeft, float TraceRadius)
+{
+	return TraceLimbAndDamage(bLeft ? 7 : 6, bLeft ? LeftLegStartSocket : RightLegStartSocket,
+		bLeft ? LeftLegEndSocket : RightLegEndSocket, TraceRadius);
+}
+
+int32 AWeaponBase::TraceLimbAndDamage(int32 SegmentId, FName StartSocket, FName EndSocket, float TraceRadius)
+{
 	const USkeletalMeshComponent* Body = GetOwnerBody();
 	if (!Body)
 	{
 		return 0;
 	}
-	const FName StartSocket = bLeft ? LeftFistStartSocket : RightFistStartSocket;
-	const FName EndSocket = bLeft ? LeftFistEndSocket : RightFistEndSocket;
 	if (!Body->DoesSocketExist(StartSocket) || !Body->DoesSocketExist(EndSocket))
 	{
-		UE_LOG(LogWeaponBase, Warning, TEXT("%s: Unarmed Melee fist sockets '%s' / '%s' don't exist on %s (Class Defaults -> Weapon|Unarmed)."),
+		UE_LOG(LogWeaponBase, Warning, TEXT("%s: fist / leg sockets '%s' / '%s' don't exist on %s (Class Defaults -> Weapon|Unarmed or Weapon|Kicks)."),
 			*GetName(), *StartSocket.ToString(), *EndSocket.ToString(), *GetNameSafe(Body->GetSkeletalMeshAsset()));
 		return 0;
 	}
 
-	// A fist is a short line, so reach (Enlightenment) grows the sphere as well as the line.
+	// A fist or leg is a short line, so reach (Enlightenment) grows the sphere as well as the line.
 	const float Reach = GetMeleeRangeMultiplier();
 	const FVector Start = Body->GetSocketLocation(StartSocket);
-	const FVector Knuckles = Body->GetSocketLocation(EndSocket);
-	const FVector End = Start + (Knuckles - Start) * Reach;
-	return SweepSegmentAndDamage(bLeft ? 5 : 4, Start, End, TraceRadius * Reach);
+	const FVector Tip = Body->GetSocketLocation(EndSocket);
+	const FVector End = Start + (Tip - Start) * Reach;
+	return SweepSegmentAndDamage(SegmentId, Start, End, TraceRadius * Reach);
 }
 
 int32 AWeaponBase::SweepSegmentAndDamage(int32 SegmentId, const FVector& Start, const FVector& End, float TraceRadius)
@@ -2468,7 +2499,7 @@ int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& En
 	{
 		AActor* Target = Hit.GetActor();
 		if (!Target || Target == OwnerActor
-			|| MeleeHitActorsThisSwing.ContainsByPredicate([Target](const TWeakObjectPtr<AActor>& A) { return A.Get() == Target; }))
+			|| MeleeHitActorsThisWindow.ContainsByPredicate([Target](const TWeakObjectPtr<AActor>& A) { return A.Get() == Target; }))
 		{
 			continue;
 		}
@@ -2476,11 +2507,11 @@ int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& En
 		{
 			continue;
 		}
-		MeleeHitActorsThisSwing.Add(Target);
+		MeleeHitActorsThisWindow.Add(Target);
 
 		float FinalDamage = 0.f;
 		bool bCrit = false;
-		if (ApplyWeaponHit(Target, /*bMelee*/ true, FinalDamage, bCrit))
+		if (ApplyWeaponHit(Target, /*bMelee*/ true, FinalDamage, bCrit, MeleeHitWindowMultiplier))
 		{
 			++NewHits;
 		}

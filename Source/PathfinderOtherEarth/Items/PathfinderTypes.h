@@ -73,15 +73,18 @@ enum class ESubclass : uint8
 };
 
 /**
- * Which hand's mesh an attack uses (dual wield). Main Hand = the slot's mesh from Set Weapon Meshes,
- * Off Hand = the slot's mesh from Set Off Hand Meshes. Used by the hit detection / Weapon Trail notifies.
+ * What a melee hit or trail follows. Main Hand = the slot's mesh from Set Weapon Meshes, Off Hand = the slot's mesh
+ * from Set Off Hand Meshes (dual wield; fists for the Monk). Right / Left Foot = the character's own leg, for kicks,
+ * on any class. Used by the hit detection / Weapon Trail notifies. New values go at the END, so saved montages keep theirs.
  */
 UENUM(BlueprintType)
 enum class EWeaponHand : uint8
 {
 	MainHand  UMETA(DisplayName = "Main Hand"),
 	OffHand   UMETA(DisplayName = "Off Hand"),
-	BothHands UMETA(DisplayName = "Both Hands")
+	BothHands UMETA(DisplayName = "Both Hands"),
+	RightFoot UMETA(DisplayName = "Right Foot"),
+	LeftFoot  UMETA(DisplayName = "Left Foot")
 };
 
 // ---------------------------------------------------------------------------
@@ -384,13 +387,15 @@ struct FClassDefinition : public FTableRowBase
 // ---------------------------------------------------------------------------
 
 
-/** The three class-owned skill slots. M1 / M2 belong to the weapon, not the kit. */
+/** The class-owned skill slots. M1 / M2 belong to the weapon, not the kit. New slots go at the END (saved data keeps its values). */
 UENUM(BlueprintType)
 enum class ESkillSlot : uint8
 {
-	Dash     UMETA(DisplayName = "Dash"),
-	Basic    UMETA(DisplayName = "Basic"),
-	Ultimate UMETA(DisplayName = "Ultimate")
+	Dash      UMETA(DisplayName = "Dash"),
+	Basic     UMETA(DisplayName = "Basic"),
+	Ultimate  UMETA(DisplayName = "Ultimate"),
+	/** E key, between Basic (Q) and Ultimate (R) on the skill bar. */
+	Secondary UMETA(DisplayName = "Secondary")
 };
 
 /** A skill value that accessories / shop ability cards can change. New values go at the END. */
@@ -590,4 +595,8 @@ struct FClassKit : public FTableRowBase
 	/** Row name in DT_SkillsCPP. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kit")
 	FName UltimateSkill;
+
+	/** Row name in DT_SkillsCPP. E key. None = no E skill yet (the skill bar shows an empty square). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kit")
+	FName SecondarySkill;
 };

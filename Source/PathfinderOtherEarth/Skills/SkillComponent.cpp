@@ -154,7 +154,7 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 	// Keep a local pointer: the skill may change the kit while running.
 	USkillBase* Skill = Equipped->Skill;
 
-	// Using a Basic or Ultimate gives away your position (the dash never does: Veil Step starts stealth).
+	// Using a Basic, Secondary or Ultimate gives away your position (the dash never does: Veil Step starts stealth).
 	if (Slot != ESkillSlot::Dash)
 	{
 		BreakStealth(/*bGrantAmbush*/ true);
@@ -703,6 +703,7 @@ void USkillComponent::RebuildKit()
 
 	BuildSlot(ESkillSlot::Dash, Pick(&FClassKit::DashSkill));
 	BuildSlot(ESkillSlot::Basic, Pick(&FClassKit::BasicSkill));
+	BuildSlot(ESkillSlot::Secondary, Pick(&FClassKit::SecondarySkill));
 	BuildSlot(ESkillSlot::Ultimate, Pick(&FClassKit::UltimateSkill));
 
 	OnKitChanged.Broadcast();

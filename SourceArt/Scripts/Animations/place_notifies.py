@@ -1,0 +1,100 @@
+"""Places the hit bars, Combo Window and Cancel Window on melee montages. Runs INSIDE Unreal, not in a terminal.
+
+Run: in the Cmd box at the bottom of the editor:  py "<project folder>/SourceArt/Scripts/Animations/place_notifies.py"
+What to place: notifies.json (same folder). Frames are 60 per second, counted from the start of the montage.
+  hits    [first frame, last frame, "MainHand" / "OffHand" / "BothHands" / "RightFoot" / "LeftFoot" (kicks), damage multiplier]   one entry per hit bar, never overlapping
+  combo   [first, last]     cancel  [first, last]     (a last frame past the end stops at the end)
+          Open the Cancel Window after the Combo Window: walking inside it ends the swing AND the combo. A dash can always cut a swing short.
+  replace true = remove the hit bars, Combo Windows and Cancel Windows that are there first. Other notifies (sound, trail, burst) stay.
+Safe to run again: without "replace", a montage that already has any notify is skipped, never changed. The whole list is checked before anything changes.
+Uses unreal.AnimationLibrary (Epic's Python API). Results: Output Log, lines with "place_notifies".
+"""
+import json, os
+import unreal
+
+FPS = 60.0
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIB = unreal.AnimationLibrary
+HANDS = {'MainHand': 'MAIN_HAND', 'OffHand': 'OFF_HAND', 'BothHands': 'BOTH_HANDS',
+         'RightFoot': 'RIGHT_FOOT', 'LeftFoot': 'LEFT_FOOT'}
+CLASSES = {'hit': '/Game/Animations/AnimationNotifyStates/AnimNS_HitDetection.AnimNS_HitDetection_C',
+           'combo': '/Script/PathfinderOtherEarth.AnimNotifyState_ComboWindow',
+           'cancel': '/Script/PathfinderOtherEarth.AnimNotifyState_CancelWindow'}
+TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3'}
+
+
+def bars(spec):
+    """(kind, bar) for every bar of one montage."""
+    return [('hit', b) for b in spec['hits']] + [(k, spec[k]) for k in ('combo', 'cancel')]
+
+
+def check(path, spec, montage):
+    """Everything wrong with one entry of the list."""
+    if not isinstance(montage, unreal.AnimMontage):
+        return ['%s: not found, or not a montage' % path]
+    bad = []
+    last = montage.get_play_length() * FPS
+    for kind, b in bars(spec):
+        if not 0 <= b[0] < b[1] or b[0] >= last:
+            bad.append('%s: %s %s does not fit in %.0f frames' % (path, kind, b, last))
+    hits = sorted(spec['hits'], key=lambda h: h[0])
+    for a, b in zip(hits, hits[1:]):
+        if b[0] <= a[1]:
+            bad.append('%s: hit bars %s and %s overlap' % (path, a, b))
+    bad += ['%s: unknown hand %s' % (path, h[2]) for h in hits if h[2] not in HANDS]
+    return bad
+
+
+def place(montage, classes, kind, first, last):
+    start = first / FPS
+    end = min(last / FPS, montage.get_play_length())
+    track = TRACKS[kind]
+    if not LIB.is_valid_anim_notify_track_name(montage, track):
+        LIB.add_animation_notify_track(montage, track)
+    state = LIB.add_animation_notify_state_event(montage, track, start, end - start, classes[kind])
+    if not state:
+        raise RuntimeError('Unreal did not create the %s bar on %s' % (kind, montage.get_name()))
+    return state
+
+
+def is_ours(event, classes):
+    state = event.get_editor_property('notify_state_class')
+    return bool(state) and state.get_class() in classes.values()
+
+
+def main():
+    with open(os.path.join(HERE, 'notifies.json'), encoding='utf-8') as f:
+        todo = json.load(f)
+    classes = {k: unreal.load_class(None, p) for k, p in CLASSES.items()}
+    montages = {p: unreal.load_asset(p) for p in todo}
+    bad = ['class not found: ' + CLASSES[k] for k, c in classes.items() if not c]
+    for path, spec in todo.items():
+        bad += check(path, spec, montages[path])
+    if bad:
+        for b in bad:
+            unreal.log_error('place_notifies: ' + b)
+        unreal.log_error('place_notifies: nothing was changed')
+        return
+    for path, spec in todo.items():
+        montage = montages[path]
+        old = LIB.get_animation_notify_events(montage)
+        if len(old) and not spec.get('replace'):
+            unreal.log('place_notifies: skipped %s, it already has notifies' % path)
+            continue
+        with unreal.ScopedEditorTransaction('Place melee notifies'):
+            montage.modify()
+            for name in {str(e.get_editor_property('notify_name')) for e in old if is_ours(e, classes)}:
+                LIB.remove_animation_notify_events_by_name(montage, name)
+            left = [e for e in LIB.get_animation_notify_events(montage) if is_ours(e, classes)]
+            if left:
+                raise RuntimeError('%d old bars could not be removed from %s' % (len(left), path))
+            for kind, bar in bars(spec):
+                state = place(montage, classes, kind, bar[0], bar[1])
+                if kind == 'hit':
+                    state.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[bar[2]]))
+                    state.set_editor_property('damage_multiplier', float(bar[3]))
+        saved = unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
+        unreal.log('place_notifies: %s done, %d bars, saved: %s' % (path, len(LIB.get_animation_notify_events(montage)), saved))
+
+
+main()

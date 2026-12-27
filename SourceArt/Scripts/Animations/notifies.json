@@ -1,0 +1,26 @@
+{
+  "/Game/Animations/Classes/Monk/AM_Monk_Melee_01": {
+    "replace": true,
+    "hits": [[10, 16, "MainHand", 1.0]],
+    "combo": [24, 50],
+    "cancel": [29, 70]
+  },
+  "/Game/Animations/Classes/Monk/AM_Monk_Melee_02": {
+    "replace": true,
+    "hits": [[11, 16, "OffHand", 0.5], [17, 21, "MainHand", 0.5]],
+    "combo": [32, 66],
+    "cancel": [37, 98]
+  },
+  "/Game/Animations/Classes/Monk/AM_Monk_Melee_03": {
+    "replace": true,
+    "hits": [[4, 8, "OffHand", 0.3], [13, 18, "MainHand", 0.3], [30, 35, "LeftFoot", 0.4]],
+    "combo": [46, 72],
+    "cancel": [51, 98]
+  },
+  "/Game/Animations/Classes/Monk/AM_Monk_Melee_04": {
+    "replace": true,
+    "hits": [[39, 45, "MainHand", 1.0]],
+    "combo": [80, 100],
+    "cancel": [82, 106]
+  }
+}

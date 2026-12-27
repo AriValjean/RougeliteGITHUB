@@ -52,7 +52,7 @@ void UAccessoryEffect_MomentumSigil::HandleSkillCrit(ESkillSlot CritSlot)
 		return;
 	}
 
-	for (const ESkillSlot Slot : { ESkillSlot::Dash, ESkillSlot::Basic, ESkillSlot::Ultimate })
+	for (const ESkillSlot Slot : { ESkillSlot::Dash, ESkillSlot::Basic, ESkillSlot::Secondary, ESkillSlot::Ultimate })
 	{
 		if (Slot != CritSlot)
 		{

@@ -302,7 +302,9 @@ If a request goes against these decisions, tell the user first. CURRENT SCOPE: o
 
 ## Debug console commands
 
-`Run.StartAtStage <N>`, `Run.ReturnToCamp` (counts as giving up: no run-end screen), `Run.ShowSummary [Won]` (sample numbers), `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
+User's guide to the common ones (Claude Doc "Console commands"): https://claude.ai/artifact/JqjhmhTdBpQMDggP1FDHmr. Update it when a command in it changes.
+
+`Run.StartAtStage <N>`, `Run.ReturnToCamp` (counts as giving up: no run-end screen), `Run.ShowSummary [Won]` (sample numbers), `Subclass.Set <name>` (any subclass, anywhere, also in camp; sets the base class too; tested by the user 2026-12-27), `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
 Dash: `Dash.DebugAssist 1` draws the enemy a dash bends toward.
 Camera: the main camera is the Returnal view (user's pick, 2026-12-26), set on `CameraBoom` / `FollowCamera` in `BP_PlayerCharacter`: Distance 340, Side 60 (right), Height 85 above the capsule's middle, FOV 90. Test views in `Core/CameraViewSubsystem` stay in the project (user wants to compare as the game grows): `Camera.View.<Current|Original|ROR2|Returnal|GodOfWar|EldenRing|Wide|High>` (Current = main camera, Original = the old centered one: 410 / 0 / 112 / 90), `Camera.Swap`, `Camera.Set <Distance|Side|Height|FOV> <n>`, `Camera.Print`. Views tested in play; `Original` and Swap on Current are written but not built yet.
@@ -311,6 +313,8 @@ Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth comba
 0 = normal), `Room.KillEnemies`.
 Bosses: `Boss.Start`, `Boss.Phase2`, `Boss.Move <row in DT_BossMovesCPP>`, `Boss.Print`, `Boss.DebugText <0|1>`, `Boss.Cues <0|1>`, `Boss.Moment <Intro|PhaseChange|FinalBlow>`; logs LogBoss, LogBossText, LogBossCue.
 Rewards: `Chest.Spawn [Basic|Enchanted|Choice|Blood] [Count]`, `Shard.Spawn [Large]`, `Player.Hurt [Percent]`, `Accessory.Give <name>`.
+Stats (`Stats/StatsDebugSubsystem`, built; Stats.Add used in play 2026-12-27): `Stats.Add <damage|attackspeed|movespeed|crit|critdamage|cooldown|health|defense> <Amount>`
+(50 = +50%, or +50 points for health/defense; stacks), `Stats.Show`, `Stats.Clear [Stat]`. Stay on through rooms, death and class changes until cleared. Boosted fights still go into the playtest CSV.
 Origins: `Origin.Print`, `Origin.Set <row>`, `Origin.Reroll`.
 Story: `Dialogue.List [NPC]`, `Dialogue.Play <row>`, `Dialogue.Reset`, `Dialogue.SetLastRun <Died|Won|Abandoned> [enemy ID]
 [stage]` (camp only), `Lore.Give <row>`, `Lore.Reset`.

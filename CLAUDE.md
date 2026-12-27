@@ -84,7 +84,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   unarmed fists, Area Burst, melee magnetism, auto-holster), `UWeaponManagerComponent` (owned weapons,
   class, equip, subclass weapon lent for the run), `AWeaponProjectile` (weapon projectiles incl. Pull Target),
   `PathfinderTypes.h` (ECharacterClass, ESubclass, EWeaponHand, EAttackDelivery, FAttackSlot, FWeaponData,
-  FClassDefinition, skill types), anim notifies (Combo Window, Weapon Trail, Holster Weapon, Weapon Burst).
+  FClassDefinition, skill types), anim notifies (Combo Window, Weapon Trail, Holster Weapon, Weapon Burst, Release Shot).
 - `Skills/`: custom skill system (NOT GAS). `USkillComponent` (kit from DT_ClassKitsCPP + DT_SkillsCPP,
   cooldowns, subclass choice, stealth, weapon empowerment, state tags), `USkillBase` + one `USkill_*` per
   skill, `SubclassTypes.h` (DT_SubclassesCPP row: parent class, stat modifiers, Weapon Row).
@@ -119,7 +119,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   deleted (it silently overwrote the weapon table); the C++ in `Balance/` and its Project Settings line still exist, and with no table the game uses `DT_WeaponDataCPP`.
 - **Weapon damage target (user, 2026-12-25):** every weapon kills a basic enemy (250 to 300 health, stage 1, first room) in 3 to 4 attacks: light hits 80, heavy ones
   105 to 130; weapons differ by speed, area and crit. All 12 rows set that way, NOT playtested. Ranged Attack Speed must never be 0: it then fires every frame.
-  Still open: skill damage (many 20 to 60) is now low next to weapons; Assassin, Daredevil and Monk have no melee montages, so their melee can't hit.
+  Still open: skill damage (many 20 to 60) is now low next to weapons; Assassin and Daredevil have no melee montages, so their melee can't hit.
 - Every weapon hit goes through **Apply Weapon Hit** (or AWeaponProjectile), so damage, crit, impact FX,
   poise and on-hit effects run in one place. Abilities never crit unless the player has `Skill.CanCrit`.
 - **Aiming (2026-12-26, works in play; the chest fallback for skills and Ricochet's cover check are built, not confirmed in play yet):** weapons and skills aim through `AWeaponBase::FindCrosshairAimPoint` (starts level with the
@@ -127,6 +127,11 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   trace from the camera with Visibility: enemies ignore it. Cover stops guns too (user decision). `Is Ranged Shot Blocked` turns the crosshair red
   (`Blocked Texture` in `W_Crosshair` = `crosshair-063`, the default one, size 48; user's pick). It checks from the chest, as thick as the projectile's Hit Radius; if the muzzle is behind cover but
   the chest isn't, the shot starts at the chest (`AWeaponBase::GetClearShotStart`; weapons and Volley, Breaching Bolt, Marksman's Shot, Marked Dagger, Open Season). Melee also sweeps the space the blade crossed since the last frame. Ricochet's first shot stops at cover the same way.
+- **Turning and shots (2026-12-27, seen working on the Monk; other classes not confirmed in play):** `Combat/AimStanceComponent` (BPC_AimStance on the player) faces the camera while shooting and spins the body fast
+  when a shot starts 45 degrees or more off. `Core/PlayerAnimInstance` (parent of ABP_PlayerCharacter) keeps the feet planted, then steps them. Turn clips per class: `Turn Clips` in each layers Blueprint
+  (`Core/ClassLayersAnimInstance`); they must match that class's idle stance and be on a skeleton SK_Mannequin lists as compatible (Archer and Mage packs are, Gun_and_Sword isn't). `Fire` only plays the montage;
+  `Release Shot` makes the shot, at the montage's Release Shot notify or right away without one, and never before the body faces the aim.
+- **Animations from code:** poses in `SourceArt/Scripts/Animations` (`palm_anim.py` + `monk_palms.py`), then `anim_setup.py` inside Unreal (FBX to clip, montage, notifies; lists in the .json files).
 - Soft references must be loaded before use (Set Attack Slots preloads weapon assets on equip).
 - Blueprint child overrides must call Parent unless replacing on purpose.
 - Socket names in DT_WeaponDataCPP are plain text: renaming a skeleton socket does not update the table.

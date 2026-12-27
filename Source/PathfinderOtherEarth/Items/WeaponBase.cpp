@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Items/WeaponProjectile.h"
+#include "Items/AnimNotify_ReleaseShot.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Balance/WeaponBalance.h"
@@ -113,6 +114,7 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FireBufferTimer);
+		World->GetTimerManager().ClearTimer(ShotFacingTimer);
 		World->GetTimerManager().ClearTimer(AutoHolsterTimer);
 		World->GetTimerManager().ClearTimer(StrikeTargetTimer);
 	}
@@ -1025,6 +1027,12 @@ void AWeaponBase::PerformFire()
 	const UWorld* World = GetWorld();
 	const double Now = World ? World->GetTimeSeconds() : 0.0;
 
+	// The last shot is still on its way out (very high fire rate): let it go first, so none is lost.
+	if (bShotPending)
+	{
+		ReleaseShotNow();
+	}
+
 	// Fire Rate Multiplier from skills (Sniper's Nest 0.5 = half as many shots per second).
 	float FireRateMultiplier = 1.f;
 	if (const USkillComponent* Skills = GetOwnerSkills())
@@ -1048,9 +1056,100 @@ void AWeaponBase::PerformFire()
 	{
 		DrawSlot(false); // ranged weapon to the hand, melee weapon to its holster
 	}
+	BindAnimEvents();
+	Fire(); // the montage
+
+	// Does the montage say when the shot leaves? Looked up after Fire, so an older shot's montage being replaced isn't a cancel.
+	const UAnimInstance* Anim = GetOwnerAnimInstance();
+	UAnimMontage* Montage = RangedMontages.Num() > 0 ? GetAttackMontage(false) : nullptr;
+	const bool bHasReleaseNotify = Anim && Montage && Anim->Montage_IsPlaying(Montage)
+		&& Montage->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& Event) { return Cast<UAnimNotify_ReleaseShot>(Event.Notify) != nullptr; });
+
+	bShotPending = true;
+	bShotReachedRelease = !bHasReleaseNotify;
+	ShotReleaseReadyTime = Now;
+	ShotHand = EWeaponHand::MainHand;
+	PendingShotMontage = bHasReleaseNotify ? Montage : nullptr;
+	TryReleaseShot();
+}
+
+// ----------------------------------------------------------------------
+// Ranged: when the shot leaves
+// ----------------------------------------------------------------------
+
+void AWeaponBase::NotifyShotReleasePoint(EWeaponHand Hand)
+{
+	if (!bShotPending || bShotReachedRelease)
+	{
+		return;
+	}
+
+	// A swing or a full-body move (dash, stagger) took over while the arms were still playing the shot.
+	static const FName FullBodySlot(TEXT("DefaultSlot"));
+	const UAnimInstance* Anim = GetOwnerAnimInstance();
+	if (bMeleeBusy || (Anim && Anim->IsSlotActive(FullBodySlot)))
+	{
+		CancelPendingShot();
+		return;
+	}
+
+	bShotReachedRelease = true;
+	ShotReleaseReadyTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	ShotHand = Hand;
+	TryReleaseShot();
+}
+
+bool AWeaponBase::IsFacingAim() const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	const UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (!Movement || !Character->GetController() || !Movement->bUseControllerDesiredRotation)
+	{
+		return true; // nothing is turning the character to the aim, so there is nothing to wait for
+	}
+	return FMath::Abs(FMath::FindDeltaAngleDegrees(Character->GetActorRotation().Yaw, Character->GetControlRotation().Yaw)) <= ShotFacingAngle;
+}
+
+void AWeaponBase::TryReleaseShot()
+{
+	UWorld* World = GetWorld();
+	if (!World || !bShotPending || !bShotReachedRelease)
+	{
+		return;
+	}
+	if (IsFacingAim() || World->GetTimeSeconds() - ShotReleaseReadyTime >= MaxShotFacingWait)
+	{
+		ReleaseShotNow();
+		return;
+	}
+	if (!World->GetTimerManager().IsTimerActive(ShotFacingTimer))
+	{
+		World->GetTimerManager().SetTimer(ShotFacingTimer, this, &AWeaponBase::TryReleaseShot, 0.01f, true);
+	}
+}
+
+void AWeaponBase::ReleaseShotNow()
+{
+	bShotPending = false;
+	PendingShotMontage.Reset();
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ShotFacingTimer);
+	}
 	PlayMuzzleFX();
-	Fire();
+	ReleaseShot();
 	NotifySkillsOfAttack(false);
+}
+
+void AWeaponBase::CancelPendingShot()
+{
+	bShotPending = false;
+	PendingShotMontage.Reset();
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ShotFacingTimer);
+		RangedReadyTime = World->GetTimeSeconds();
+	}
 }
 
 // ----------------------------------------------------------------------
@@ -1185,6 +1284,19 @@ void AWeaponBase::CloseComboWindow()
 
 void AWeaponBase::HandleMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
 {
+	// The shot's montage ended before its Release Shot notify.
+	if (bShotPending && !bShotReachedRelease && Montage && Montage == PendingShotMontage.Get())
+	{
+		if (bInterrupted)
+		{
+			CancelPendingShot();
+		}
+		else
+		{
+			ReleaseShotNow(); // the notify sits in the blend out: don't lose the shot
+		}
+	}
+
 	if (bStartingSwing || !Montage || Montage != CurrentMeleeMontage.Get())
 	{
 		return;
@@ -1637,14 +1749,29 @@ FVector AWeaponBase::GetMuzzleLocation() const
 
 FVector AWeaponBase::GetSlotMuzzleLocation(bool bMelee) const
 {
+	if (!bMelee && ShotHand == EWeaponHand::BothHands)
+	{
+		return (GetHandMuzzleLocation(false, false) + GetHandMuzzleLocation(false, true)) * 0.5f;
+	}
+	return GetHandMuzzleLocation(bMelee, !bMelee && ShotHand == EWeaponHand::OffHand);
+}
+
+FVector AWeaponBase::GetHandMuzzleLocation(bool bMelee, bool bOffHand) const
+{
 	static const FName MuzzleSocket(TEXT("Muzzle"));
-	if (const USceneComponent* SlotMesh = bMelee ? MeleeMesh.Get() : RangedMesh.Get())
+	const USceneComponent* OffHandMesh = bMelee ? MeleeOffHandMesh.Get() : RangedOffHandMesh.Get();
+	const USceneComponent* MainMesh = bMelee ? MeleeMesh.Get() : RangedMesh.Get();
+	// A weapon with no off-hand mesh (staff, bow) shoots from its one mesh, whichever hand is picked.
+	if (const USceneComponent* SlotMesh = bOffHand && OffHandMesh ? OffHandMesh : MainMesh)
 	{
 		return SlotMesh->DoesSocketExist(MuzzleSocket) ? SlotMesh->GetSocketLocation(MuzzleSocket) : SlotMesh->GetComponentLocation();
 	}
 
 	// No mesh for this slot (e.g. the Assassin's thrown knife only exists as the projectile): leave from the hand.
-	const FName HandSocket = bMelee ? MeleeDrawSocket : RangedDrawSocket;
+	// Off hand: the slot's Off Hand Draw Socket, else the left fist.
+	const FName OffHandSocket = bMelee ? MeleeOffHandDrawSocket : RangedOffHandDrawSocket;
+	const FName HandSocket = bOffHand ? (OffHandSocket.IsNone() ? LeftFistStartSocket : OffHandSocket)
+		: (bMelee ? MeleeDrawSocket : RangedDrawSocket);
 	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{
 		if (const USkeletalMeshComponent* Body = Character->GetMesh(); Body && !HandSocket.IsNone() && Body->DoesSocketExist(HandSocket))
@@ -1700,7 +1827,7 @@ AActor* AWeaponBase::HitscanTraceAndDamage()
 void AWeaponBase::PlayMuzzleFX()
 {
 	UNiagaraSystem* System = RangedSlotData.MuzzleFX.Get();
-	USceneComponent* Gun = RangedMesh.Get();
+	USceneComponent* Gun = ShotHand == EWeaponHand::OffHand && RangedOffHandMesh ? RangedOffHandMesh.Get() : RangedMesh.Get();
 	if (!System || !Gun)
 	{
 		return;

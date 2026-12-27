@@ -58,7 +58,11 @@
 //   Ranged combo (visual cycle): each shot plays the ranged slot's next Attack Montage (shot 1 -> 2 -> 3 -> 1),
 //   Combo Count = how many. Damage and fire rate don't change per shot. The cycle resets to shot 1 when the
 //   player stops firing for longer than one shot interval + Ranged Combo Reset Time. Fire picks its montage
-//   with Get Attack Montage (false) or Get Ranged Combo Index. The shot itself still fires instantly.
+//   with Get Attack Montage (false) or Get Ranged Combo Index.
+//   WHEN THE SHOT LEAVES: Fire plays the montage, Release Shot makes the shot (sound, muzzle flash, projectile). Release Shot
+//   runs at the montage's "Release Shot" notify, or right away if it has none, but never before the character faces the
+//   aim (Shot Facing Angle): firing at something behind the player turns the body first. A dash, a swing or a stagger before
+//   the notify cancels the shot and the weapon is ready again.
 //   Bow montages should use the upper-body slot so the legs keep walking / running.
 //
 // CLASS ANIMATION LAYERS: Linked Anim Layer Class (Class Defaults, e.g. ABP_Ranger_Layers) is linked into the
@@ -148,6 +152,13 @@ public:
 	/** Primary attack (left click): the Ranged slot. Input calls Try Fire, not this. Play the montage for Get Ranged Combo Index. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
 	void Fire();
+
+	/**
+	 * The shot leaves now (see WHEN THE SHOT LEAVES at the top): attack sound and the projectile / hitscan / strike.
+	 * Never call it yourself: C++ does, once per shot. Fire only plays the montage.
+	 */
+	UFUNCTION(BlueprintNativeEvent, Category = "Weapon|Actions")
+	void ReleaseShot();
 
 	/** Secondary attack (right click): the Melee slot. Input calls Try Swing, not this. Play the montage for Get Melee Combo Index. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Weapon|Actions")
@@ -329,6 +340,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
 	void RestartAutoHolsterTimer();
 
+	/** Internal (AnimNotify_ReleaseShot): the shot montage reached the frame where the shot leaves Hand. */
+	void NotifyShotReleasePoint(EWeaponHand Hand);
+
 	/** Internal (Combo Window notify state). */
 	void OpenComboWindow();
 	void CloseComboWindow();
@@ -483,6 +497,7 @@ protected:
 	virtual void Holster_Implementation();
 	virtual void Fire_Implementation() {}
 	virtual void Swing_Implementation() {}
+	virtual void ReleaseShot_Implementation() {}
 
 	/**
 	 * On: only the slot being used is in the hand; the other weapon stays holstered and they swap when
@@ -642,6 +657,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
 	float FireInputBuffer = 0.15f;
 
+	/** Ranged: a shot waits until the character faces the aim within this angle. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "5.0", ClampMax = "180.0", Units = "deg"))
+	float ShotFacingAngle = 30.f;
+
+	/** Ranged: the longest a shot waits for that. Then it leaves anyway, so a click is never lost. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0", Units = "s"))
+	float MaxShotFacingWait = 0.25f;
+
 	/**
 	 * Ranged combo: the shot cycle resets to shot 1 when the player stops firing for longer than one shot
 	 * interval + this many seconds (so slow weapons don't reset on every shot).
@@ -715,8 +738,12 @@ protected:
 	/**
 	 * Where a slot's projectile / tracer leaves from: the slot mesh's "Muzzle" socket, else the mesh itself,
 	 * else (no mesh, e.g. a thrown knife) the slot's Draw Socket on the character, else this actor.
+	 * Ranged: from the hand the Release Shot notify picked.
 	 */
 	FVector GetSlotMuzzleLocation(bool bMelee) const;
+
+	/** One hand's muzzle for that slot (see Get Slot Muzzle Location). */
+	FVector GetHandMuzzleLocation(bool bMelee, bool bOffHand) const;
 
 	/** Muzzle flash for the ranged slot (every shot, from Perform Fire). */
 	void PlayMuzzleFX();
@@ -831,6 +858,20 @@ private:
 	float RangedShotsPerSecond = 0.f;
 	double RangedReadyTime = 0.0;
 	FTimerHandle FireBufferTimer;
+
+	// A fired shot that hasn't left yet
+	/** Release Shot now if the montage reached its notify and the character faces the aim, else keep waiting. */
+	void TryReleaseShot();
+	void ReleaseShotNow();
+	/** The shot never left (dash, stagger): the weapon is ready again. */
+	void CancelPendingShot();
+	bool IsFacingAim() const;
+	bool bShotPending = false;
+	bool bShotReachedRelease = false;
+	double ShotReleaseReadyTime = 0.0;
+	EWeaponHand ShotHand = EWeaponHand::MainHand;
+	TWeakObjectPtr<UAnimMontage> PendingShotMontage;
+	FTimerHandle ShotFacingTimer;
 
 	/** Ranged shot cycle (visual combo). Last Ranged Fire Time < 0 = no shot fired yet. */
 	int32 RangedComboCount = 1;

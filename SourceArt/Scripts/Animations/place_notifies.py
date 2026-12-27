@@ -1,11 +1,13 @@
-"""Places the hit bars, Combo Window and Cancel Window on melee montages. Runs INSIDE Unreal, not in a terminal.
+"""Places the hit bars, Combo Window and Cancel Window on melee montages, and Release Shot on ranged ones. Runs INSIDE Unreal, not in a terminal.
 
 Run: in the Cmd box at the bottom of the editor:  py "<project folder>/SourceArt/Scripts/Animations/place_notifies.py"
 What to place: notifies.json (same folder). Frames are 60 per second, counted from the start of the montage.
   hits    [first frame, last frame, "MainHand" / "OffHand" / "BothHands" / "RightFoot" / "LeftFoot" (kicks), damage multiplier]   one entry per hit bar, never overlapping
   combo   [first, last]     cancel  [first, last]     (a last frame past the end stops at the end)
           Open the Cancel Window after the Combo Window: walking inside it ends the swing AND the combo. A dash can always cut a swing short.
-  replace true = remove the hit bars, Combo Windows and Cancel Windows that are there first. Other notifies (sound, trail, burst) stay.
+  release [frame, "MainHand" / "OffHand" / "BothHands"]     ranged montages: when the shot leaves and from which hand
+  Leave out what a montage doesn't need.
+  replace true = remove the bars and Release Shots that are there first. Other notifies (sound, trail, burst) stay.
 Safe to run again: without "replace", a montage that already has any notify is skipped, never changed. The whole list is checked before anything changes.
 Uses unreal.AnimationLibrary (Epic's Python API). Results: Output Log, lines with "place_notifies".
 """
@@ -19,13 +21,14 @@ HANDS = {'MainHand': 'MAIN_HAND', 'OffHand': 'OFF_HAND', 'BothHands': 'BOTH_HAND
          'RightFoot': 'RIGHT_FOOT', 'LeftFoot': 'LEFT_FOOT'}
 CLASSES = {'hit': '/Game/Animations/AnimationNotifyStates/AnimNS_HitDetection.AnimNS_HitDetection_C',
            'combo': '/Script/PathfinderOtherEarth.AnimNotifyState_ComboWindow',
-           'cancel': '/Script/PathfinderOtherEarth.AnimNotifyState_CancelWindow'}
-TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3'}
+           'cancel': '/Script/PathfinderOtherEarth.AnimNotifyState_CancelWindow',
+           'release': '/Script/PathfinderOtherEarth.AnimNotify_ReleaseShot'}
+TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3', 'release': '1'}
 
 
 def bars(spec):
     """(kind, bar) for every bar of one montage."""
-    return [('hit', b) for b in spec['hits']] + [(k, spec[k]) for k in ('combo', 'cancel')]
+    return [('hit', b) for b in spec.get('hits', [])] + [(k, spec[k]) for k in ('combo', 'cancel') if k in spec]
 
 
 def check(path, spec, montage):
@@ -37,7 +40,13 @@ def check(path, spec, montage):
     for kind, b in bars(spec):
         if not 0 <= b[0] < b[1] or b[0] >= last:
             bad.append('%s: %s %s does not fit in %.0f frames' % (path, kind, b, last))
-    hits = sorted(spec['hits'], key=lambda h: h[0])
+    if 'release' in spec:
+        frame, hand = spec['release']
+        if not 0 < frame < last:
+            bad.append('%s: release frame %s does not fit in %.0f frames' % (path, frame, last))
+        if hand not in HANDS:
+            bad.append('%s: unknown hand %s' % (path, hand))
+    hits = sorted(spec.get('hits', []), key=lambda h: h[0])
     for a, b in zip(hits, hits[1:]):
         if b[0] <= a[1]:
             bad.append('%s: hit bars %s and %s overlap' % (path, a, b))
@@ -57,9 +66,19 @@ def place(montage, classes, kind, first, last):
     return state
 
 
+def place_release(montage, classes, frame, hand):
+    track = TRACKS['release']
+    if not LIB.is_valid_anim_notify_track_name(montage, track):
+        LIB.add_animation_notify_track(montage, track)
+    notify = LIB.add_animation_notify_event(montage, track, frame / FPS, classes['release'])
+    if not notify:
+        raise RuntimeError('Unreal did not create the Release Shot on %s' % montage.get_name())
+    notify.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[hand]))
+
+
 def is_ours(event, classes):
-    state = event.get_editor_property('notify_state_class')
-    return bool(state) and state.get_class() in classes.values()
+    placed = event.get_editor_property('notify_state_class') or event.get_editor_property('notify')
+    return bool(placed) and placed.get_class() in classes.values()
 
 
 def main():
@@ -93,8 +112,10 @@ def main():
                 if kind == 'hit':
                     state.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[bar[2]]))
                     state.set_editor_property('damage_multiplier', float(bar[3]))
+            if 'release' in spec:
+                place_release(montage, classes, *spec['release'])
         saved = unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
-        unreal.log('place_notifies: %s done, %d bars, saved: %s' % (path, len(LIB.get_animation_notify_events(montage)), saved))
+        unreal.log('place_notifies: %s done, %d notifies, saved: %s' % (path, len(LIB.get_animation_notify_events(montage)), saved))
 
 
 main()

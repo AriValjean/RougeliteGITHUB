@@ -48,7 +48,7 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | BattleMage | Spellbook | Not decided: astral spellbook on her now, gravity orb model ready (below) |
 | Monk | Fists | Stays, with nebula hand wraps that look like flaming / aura fists (user, 2026-12-25; nebula wraps on her; flames built 2026-12-25, not tested in game) |
 | Warrior | Spear | Not decided: five grey / silver models to choose from (below) |
-| Paladin | Hammer | One-handed Astral Paladin Sword + Astral Shield (user, 2026-12-27) |
+| Paladin | Hammer | Testing: two-handed Astral Warhammer (user, 2026-12-28). Fallback: Astral Paladin Sword + Astral Shield |
 | DarkKnight | Scythe | Moonblade |
 
 ### Weapon models
@@ -94,9 +94,30 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
   - **Astral Arrow** (`SM_AstralArrow`): 120 cm, points to +X, no logo (user). Used by `BP_WeaponProjectile_Arrow` at scale 1 (user approved;
     it was `SM_Arrow_01` at scale 3). Hit radius still 15. The arrow's trail is still `NS_ArrowTrail_Fire`. `BP_WeaponProjectile_LongArrow` is not used by anything.
     Since 2026-12-27 it is also the Crossbowman's bolt (`BP_WeaponProjectile_CrossbowBolt`, scale 0.4 = 48 cm).
-  - **Reaping Chain** (`BP_WeaponProjectile_ReapingChain`, Dark Knight): stand-in `SM_AstralThrowingKnife` at scale 1.5 (53 cm) until it gets its own chain-sickle
-    model (user approved, 2026-12-27). Both replaced `SM_Arrow_01` from the deleted CR pack. Hit radius still 15. Not seen in game.
-- **Paladin: one-handed sword + shield** (user, 2026-12-27; replaces the hammer, which was still undecided). Keep all hammer versions in `Content/items/Weapons`.
+  - **Reaping Chain** (`BP_WeaponProjectile_ReapingChain`, Dark Knight): `SM_AstralChainDart` (66 cm, `MI_Nebula_DarkKnight` + `MI_Chrome`), a dart on a chain (user picked the shape and
+    approved the mockup, 2026-12-27). Made by `SourceArt/Scripts/Weapons/astral_chain_dart.py`. Hit radius 15, target radius 40. Range 12 m (Default Range 1200; was 20 m, user: "basically goes cross map", 2026-12-28).
+    **Chain effect, built 2026-12-28** (user approved plan and mockup; seen in game 2026-12-28, user: "looks good for now"): Chain FX = `NS_Astral_Chain` (3D links `SM_FX_ChainLink`, wisps, dark smoke `M_FX_DarkSmoke`);
+    wind-up = `NS_Astral_ChainWindup`, a Timed Niagara Effect on `AM_Darkknight_Chain_Throw` (forearm bone). It reads the catch and the pull from the dart's own movement, no C++. Made by `SourceArt/Textures/VFX/make_fx_chain.py`,
+    `make_chain_link.py` and `run_chain_in_unreal.py`. `M_Chrome` and `M_Nebula` now have Used with Niagara Mesh Particles on. To undo: Chain FX back to None, delete the effect bar on the montage.
+- **Paladin: TESTING the two-handed Astral Warhammer** (user, 2026-12-28: all Warrior classes should have a two-handed theme). Three-attack combo `AM_Paladin_Melee_01` to `03` (`Content/Animations/Classes/Paladin`):
+  rising uppercut, waist-high sweep, leap and overhead slam that lands flat on the ground. Source: `paladin_warhammer.py`. Retimed 2026-12-28 after the user played it ("clunky"): first hit 0.30 s, next attack 0.60 s, slam 0.58 s. User after playing the new version: "much better".
+  - Same playtest: camera stayed behind and the slam went through the enemy, because Enable Root Motion was off on the clips. `import_anims.py` and `make_montages.py` now set root motion and blend times on melee clips themselves.
+  - `Wpn_Paladin_Base` melee slot now: Weapon Mesh `SM_AstralWarhammer`, `Paladin_M2_Draw`, `Paladin_M2_Holster_2H`, the three Off Hand fields None, Attack Speed 1.0, Damage 130 (slam x1.25), "Paladin's Hammer".
+  - Back position, third version 2026-12-28 (from the user's picture: head low at the left thigh, handle over the right shoulder): `Paladin_M2_Holster_2H` = location (36.9, -14.5, 28), rotation pitch 65, yaw -170.8, roll 180.
+    Put-away `AM_Paladin_Holster_Hammer` (1.2 s, `paladin_holster.py`) ends exactly there: move the socket and the pose needs new numbers.
+    The flame burned at the hand because Allow CPU Access and Support Uniformly Distributed Sampling were off on this model; both are on now.
+  - **Radiant Strike cast** (`AM_Paladin_Radiant_Strike`, 2026-12-28, user: "make the cast in the left hand"): left hand to the sky, the strike starts at 0.10 s (Release Shot, Off Hand), the fist comes down as the lightning hits 0.25 s later
+    (Strike Delay on the weapon: change it and `paladin_radiant.py` must follow). The hammer trails low behind her, because held up it covers the crosshair. Hand glow, ring, bolt and thunder: next point.
+  - **Radiant Strike effects, built 2026-12-28** (user chose mockup v3: one thin angular bolt from the sky, small nebula in the glow; the first version was "too grand"). Not seen in the user's own play test yet. In `Content/VFX/Weapons`:
+    `NS_Astral_StrikeWarning` (ring + starseed star; user parameters Color, Radius, Delay; the ring = Burst Radius. It is a decal, so it follows slopes and stairs, and skips legs and walls),
+    `NS_Astral_RadiantStrike` (bolt 20 m tall, about 0.27 s, 11 sparks, short light; Color, Size), `NS_Astral_CastGlow` (Timed Niagara Effect on the cast montage, hand_l; Color, Size).
+    `BP_Paladin_WeaponBase` > Event Graph: On Strike Telegraph shows the ring, On Strike plays the bolt + `SFX_Lightning_Hit` (Vefects). Color = FX Color of the ranged slot. A second strike weapon: move the two effects into the weapon table then.
+    Rule: gold rings are the player's. Enemy warnings use another color.
+    Ranged slot Attack Sound = `SFX_Lightning_Cast`. `BP_WeaponBase` > WeaponFireSound plays it on the gun mesh, or on the character when there is no gun mesh (2026-12-28, volume 0.5; guns 0.05). The Warrior's placeholder pistol sound is cleared.
+    Source: `SourceArt/Textures/VFX` > `make_fx_strike_textures.py`, `make_fx_strike.py`, `strike_effects.json`, `M_FX_StrikeBolt.hlsl`, `M_FX_StarSigil.hlsl`; built with `run_chain_in_unreal.py` (FILE = strike_effects.json), settled, restart test passed.
+  - **To go back to sword + shield:** display name "Paladin's Sword", Attack Speed 0.9, Weapon Mesh `SM_AstralPaladinSword`, `Paladin_Sword_Draw`, `Paladin_Sword_Holster`, Off Hand Mesh `SM_AstralShield`, `Paladin_Shield_Draw`,
+    `Paladin_Shield_Holster`. Attacks would come from the user's packs in `Content/Sword_And_Shield` (13 combos in three packs).
+- **Paladin, fallback: one-handed sword + shield** (user, 2026-12-27). Keep all hammer versions in `Content/items/Weapons`.
   - **Astral Paladin Sword** (`SM_AstralPaladinSword`, from the user's image, own `MI_Nebula_PaladinSword`): 117 cm, tip 92 cm from the hand, 11,100 triangles.
     Logo on the guard: chrome star with a gold nebula star inside, as in the image. Black grip is chrome, blue gem is gold nebula (two-material rule).
     New sockets on `SKM_Quinn`: `Paladin_Sword_Draw` (hand_r), `Paladin_Sword_Holster` (left hip, mirror of `Rogue_M2_Holster_Hip`). NOT seen in game yet.

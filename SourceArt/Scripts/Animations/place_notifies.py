@@ -9,6 +9,8 @@ What to place: notifies.json (same folder). Frames are 60 per second, counted fr
   release [frame, "MainHand" / "OffHand" / "BothHands"]     ranged montages: when the shot leaves and from which hand
   holster frame     put-aways: when the weapon snaps to its holster
   legs    true      UpperBody montages with a stance of their own (the chain throw's lunge): the legs join in while the player stands still
+  effect  [first, last, "/Game/... Niagara effect", "bone or socket", [x, y, z]]     (x y z = offset from it, cm) an effect that stays on her while the bar lasts, then fades (Unreal's Timed Niagara Effect).
+          Placed by itself, also on a montage that is skipped. If that effect is already there, it is left alone: to move it, delete its bar first.
   Leave out what a montage doesn't need.
   replace true = remove the bars, Release Shots and Holster Weapons that are there first, and the trail if the entry has one. Other notifies (sound, burst) stay.
 Safe to run again: without "replace", a montage that already has any notify is skipped, never changed. The whole list is checked before anything changes.
@@ -29,7 +31,8 @@ CLASSES = {'hit': '/Game/Animations/AnimationNotifyStates/AnimNS_HitDetection.An
            'release': '/Script/PathfinderOtherEarth.AnimNotify_ReleaseShot',
            'holster': '/Script/PathfinderOtherEarth.AnimNotify_HolsterWeapon'}
 STANCE = '/Script/PathfinderOtherEarth.AnimMetaData_FullBodyStance'      # see Core/PlayerAnimInstance.h
-TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3', 'trail': '4', 'release': '1', 'holster': '1'}
+EFFECT = '/Script/NiagaraAnimNotifies.AnimNotifyState_TimedNiagaraEffect'      # Epic's own notify
+TRACKS = {'effect': '4', 'hit': '1', 'combo': '2', 'cancel': '3', 'trail': '4', 'release': '1', 'holster': '1'}
 
 
 def bars(spec):
@@ -52,6 +55,12 @@ def check(path, spec, montage):
             bad.append('%s: release frame %s does not fit in %.0f frames' % (path, frame, last))
         if hand not in HANDS:
             bad.append('%s: unknown hand %s' % (path, hand))
+    if 'effect' in spec:
+        first, end, asset, _, _ = spec['effect']
+        if not 0 <= first < end <= last:
+            bad.append('%s: effect %s does not fit in %.0f frames' % (path, spec['effect'][:2], last))
+        if not isinstance(unreal.load_asset(asset), unreal.NiagaraSystem):
+            bad.append('%s: %s is not a Niagara effect' % (path, asset))
     if 'holster' in spec and not 0 < spec['holster'] < last:
         bad.append('%s: holster frame %s does not fit in %.0f frames' % (path, spec['holster'], last))
     if 'trail' in spec and spec['trail'][2] not in HANDS:
@@ -98,6 +107,28 @@ def mark_legs(path, montage, stance):
     unreal.log('place_notifies: %s marked Full Body Stance, saved: %s' % (path, unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)))
 
 
+def add_effect(path, montage, effect, spec):
+    """A Timed Niagara Effect bar, unless this effect is on the montage already."""
+    first, end, asset, socket, offset = spec
+    system = unreal.load_asset(asset)
+    for e in LIB.get_animation_notify_events(montage):
+        state = e.get_editor_property('notify_state_class')
+        if state and state.get_class() == effect and state.get_editor_property('template') == system:
+            unreal.log('place_notifies: %s already has %s' % (path, system.get_name()))
+            return
+    state = place(montage, {'effect': effect}, 'effect', first, end)
+    state.set_editor_property('template', system)
+    state.set_editor_property('socket_name', socket)
+    state.set_editor_property('location_offset', unreal.Vector(*offset))
+    state.set_editor_property('destroy_at_end', False)      # it fades out by itself
+    unreal.log('place_notifies: %s got %s, saved: %s' % (path, system.get_name(), unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)))
+
+
+def is_effect(event, effect):
+    state = event.get_editor_property('notify_state_class')
+    return bool(state) and state.get_class() == effect
+
+
 def is_ours(event, classes):
     placed = event.get_editor_property('notify_state_class') or event.get_editor_property('notify')
     return bool(placed) and placed.get_class() in classes.values()
@@ -109,7 +140,8 @@ def main():
     classes = {k: unreal.load_class(None, p) for k, p in CLASSES.items()}
     montages = {p: unreal.load_asset(p) for p in todo}
     stance = unreal.load_class(None, STANCE)
-    bad = ['class not found: ' + CLASSES[k] for k, c in classes.items() if not c] + ([] if stance else ['class not found: ' + STANCE])
+    effect = unreal.load_class(None, EFFECT)
+    bad = ['class not found: ' + CLASSES[k] for k, c in classes.items() if not c] + ([] if stance else ['class not found: ' + STANCE]) + ([] if effect else ['class not found: ' + EFFECT])
     for path, spec in todo.items():
         bad += check(path, spec, montages[path])
     if bad:
@@ -121,10 +153,12 @@ def main():
         montage = montages[path]
         if spec.get('legs'):
             mark_legs(path, montage, stance)
-            if set(spec) == {'legs'}:
-                continue
+        if 'effect' in spec:
+            add_effect(path, montage, effect, spec['effect'])
+        if not set(spec) - {'legs', 'effect'}:
+            continue
         old = LIB.get_animation_notify_events(montage)
-        if len(old) and not spec.get('replace'):
+        if any(not is_effect(e, effect) for e in old) and not spec.get('replace'):
             unreal.log('place_notifies: skipped %s, it already has notifies' % path)
             continue
         with unreal.ScopedEditorTransaction('Place melee notifies'):

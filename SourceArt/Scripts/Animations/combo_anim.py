@@ -7,8 +7,13 @@ The moves live in the combo file (same folder): NAME (clip name, %d = attack num
   G      hips and forward movement, same idea           sc    how much of the pack's forward distance is kept
   steps  per foot, a list of (lifts, lands, step height cm, landing spot). Spot: a pack frame, None = the final stance, or (left cm, back cm) from where the attack ends. Height 0 = follow the pack through the air
   hit    (frame, strength) when the weight drops into the stance        end   pack frame the final stance is taken from
+  rise   (optional) lifts the hips by this many cm: rise=(cm, [four frames: starts, full, still full, gone])
+  slam   (optional, TWO_HANDS only) (lands, lifts off): the weapon's head lies on the floor between these frames, after one small bounce. chest = degrees the chest is lifted there
   hand   frame where the next attack takes over, None on the last one   J     frames used to take over from the last pose (9)
 After the hold each clip keeps the pack's return to standing. After changing A or hand, change the bars in notifies.json too.
+  UE4 = True (optional)   the pack is on Unreal's older skeleton (Great_Sword)
+  TWO_HANDS (optional)    both hands stay on the handle the whole time and the head never goes through the floor: dict(mesh=FBX in the project folder, palm=(x, y, z) of the handle in hand_r's space, grip=height
+                          on the mesh where the right hand holds it, gap=cm from the right hand down to the left one, head=(from, to) heights of the head on the mesh, face=(x, y, z) way the striking side points)
 Reads the clips straight from their .uasset (the editor keeps the keys uncompressed) and Saved/SKM_Quinn.FBX. Uses the rig class in hammer_anim.py (same folder). assassin_daggers.py is the older version made only for her.
 """
 import bpy, sys, os, math, struct, importlib
@@ -22,6 +27,8 @@ PAR = {'pelvis': 'root', 'neck_01': 'spine_05', 'neck_02': 'neck_01', 'head': 'n
 PAR.update({'spine_0%d' % i: 'spine_0%d' % (i - 1) if i > 1 else 'pelvis' for i in range(1, 6)})
 for s in 'lr': PAR.update({a + '_' + s: b if b in ('spine_05', 'pelvis') else b + '_' + s for a, b in (('clavicle', 'spine_05'), ('upperarm', 'clavicle'), ('lowerarm', 'upperarm'), ('hand', 'lowerarm'), ('thigh', 'pelvis'), ('calf', 'thigh'), ('foot', 'calf'), ('ball', 'foot'))})
 MAP = {b: b for b in PAR if b != 'neck_02'}
+PAR4 = {'pelvis': 'root', 'spine_01': 'pelvis', 'spine_02': 'spine_01', 'spine_03': 'spine_02', 'neck_01': 'spine_03', 'head': 'neck_01'}      # Unreal's older skeleton
+for s in 'lr': PAR4.update({'clavicle_' + s: 'spine_03'}); PAR4.update({b: PAR[b] for b in PAR if b.endswith('_' + s) and not b.startswith('clavicle')})
 
 
 def read_clip(path):
@@ -63,6 +70,46 @@ def load_pack(path):
     return out
 
 
+def load_pack4(path):
+    """The same for a clip on Unreal's older skeleton."""
+    d = open(path, 'rb').read(); I = lambda o: struct.unpack_from('<i', d, o)[0]; L = []
+    for s in range(20000):
+        L, q = [], s
+        while True:
+            n = I(q)
+            if not 1 < n < 200 or d[q + 3 + n] != 0 or not all(32 <= c < 127 for c in d[q + 4:q + 3 + n]): break
+            L.append(d[q + 4:q + 3 + n].decode()); q += 8 + n
+        if len(L) > 40: break
+    o = d.find(struct.pack('<iiii', L.index('AnimationTrackNames'), 0, L.index('ArrayProperty'), 0), q) + 16 + 8 + 9; cnt = I(o); names = [L[I(o + 4 + 8 * i)] for i in range(cnt)]
+    def track(o):
+        out = []
+        for e in (12, 16, 12):
+            if I(o) != e or not 0 <= I(o + 4) <= 5000: return None
+            n = I(o + 4); out.append(np.frombuffer(d, '<f4', n * e // 4, o + 8).reshape(n, e // 4)); o += 8 + n * e
+        return out, o
+    T = {}
+    for s in range(o, len(d) - 4):
+        if I(s) != cnt: continue
+        p, T = s + 4, {}
+        for nm in names:
+            try: x = track(p)
+            except (struct.error, ValueError): x = None
+            if not x: break
+            T[nm], p = x
+        if len(T) == cnt: break
+    if len(T) != cnt: raise RuntimeError('no animation tracks in ' + path)
+    def mat3(q): x, y, z, w = q / np.linalg.norm(q); return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    out = []
+    for f in range(max(len(v[1]) for v in T.values())):
+        W = {}; g = lambda x: x[min(f, len(x) - 1)]
+        for b in ['root'] + list(PAR4):
+            R, P = mat3(g(T[b][1])), np.array(g(T[b][0]), float)
+            if b != 'root': A, Q = W[PAR4[b]]; R, P = A @ R, Q + A @ P
+            W[b] = (R, P)
+        out.append(W)
+    return out
+
+
 def G1(a, sigma, axis=0, mode='nearest'):
     """Gaussian smoothing along the frames."""
     r = int(4 * sigma + .5); k = np.exp(-.5 * (np.arange(-r, r + 1) / sigma) ** 2); k /= k.sum(); a = np.asarray(a, float)
@@ -89,7 +136,7 @@ def qs(q,t):
 def ps(p,t):
     i=np.clip(np.floor(t).astype(int),0,len(p)-2);a=np.clip(t-i,0,1)[:,None];return p[i]*(1-a)+p[i+1]*a
 def stream(rig,path,bones0):
-    W=load_pack(path);n=len(W);RP=[solve_clip(rig,w,np.zeros(3),bones0) for w in W];par=rig.par;d={'n':n}
+    W=(load_pack4 if UE4 else load_pack)(path);n=len(W);RP=[solve_clip(rig,w,np.zeros(3),bones0) for w in W];par=rig.par;d={'n':n}
     M3=lambda m:np.array(m)
     d['L']={b:qarr([M3(R[par[b]].transposed()@R[b]) if par[b] else M3(R[b]) for R,P in RP]) for b in rig.names if b in MAP}
     d['pel']=np.array([P['pelvis'] for R,P in RP]);d['foot']={s:np.array([P['foot_'+s] for R,P in RP]) for s in 'rl'}
@@ -133,6 +180,7 @@ def make(rig,SP,pack,NAME,X=.2):
         if pr:pel[:,1]+=pr['pel'][pr['H']][1]-pel[0,1]
         ry=pel[:,1]-rel
         for h,m in s['hit']:x=np.clip((t-h)/4.,0,None);pel[:,2]-=5.*m*x*np.exp(1-x)
+        if 'rise' in s:pel[:,2]+=s['rise'][0]*np.interp(t,s['rise'][1],[0,1,1,0])
         L={}
         for b in d['L']:
             if b in LEGS:continue
@@ -187,6 +235,92 @@ def make(rig,SP,pack,NAME,X=.2):
     return out
 
 
+UE4 = False
+
+
+def two_hands(rig, clips, spec, tw):
+    """Keeps both hands on one handle. The right hand leads (from the pack), the hammer comes closer to the body where the left arm can't reach, then both arms are solved again."""
+    before = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=os.path.join(ROOT, *tw['mesh'].split('/'))); new = [o for o in bpy.data.objects if o not in before]
+    V = np.array([(o.matrix_world @ v.co) * 100 for o in new if o.type == 'MESH' for v in o.data.vertices])
+    for o in new: bpy.data.objects.remove(o)
+    V = V[(V[:, 2] > tw['head'][0]) & (V[:, 2] < tw['head'][1])]; dirs = np.array([(math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)) for a in np.linspace(0, 2 * math.pi, 48, False) for e in np.linspace(-1.5, 1.5, 13)])
+    V = V[np.unique((V @ dirs.T).argmax(0))] - np.array([0, 0, tw['grip']])      # the outermost points of the head are enough
+    P0, R0, par = rig.P0, rig.R0, rig.par; pal = Vector(tw['palm']); arm = (P0['lowerarm_r'] - P0['upperarm_r']).length + (P0['hand_r'] - P0['lowerarm_r']).length; prev = None
+    chest = [b for b in rig.names if any(x == 'spine_02' for x in line(par, b))]; heads = [b for b in chest if b in ('neck_01', 'neck_02', 'head')]
+    for c, s in zip(clips, spec):
+        ctx = prev['raw'][max(0, prev['hand'] - 14):prev['hand']] if prev else []; raw = c['fr']; c['raw'] = raw; F = [(dict(R), dict(P), r) for R, P, r in ctx + raw]; n, k0 = len(F), len(ctx)
+        hr = lambda i: F[i][0]['hand_r'] @ R0['hand_r']; lift = np.zeros((n, 3)); spot = lambda i: F[i][1]['hand_r'] + hr(i) @ pal + Vector(lift[i])
+        # --- slam: the striking side lands flat, so the hands stop as high above the floor as the head is thick, and the head stays where it landed
+        if 'slam' in s:
+            a, b = (x + k0 for x in s['slam']); w = np.interp(np.arange(n), [a - 3, a, b, b + 12], [0, 1, 1, 0]); w = w * w * (3 - 2 * w); face = Vector(tw['face']); mid = float(V[:, 2].mean()); spot0 = None
+            for i in [a] + [i for i in range(n) if w[i] > 0 and i != a]:
+                g = spot(i); h = hr(i).col[2].copy() if spot0 is None else spot0 - g; h.z = 0; h.normalize(); dn = Vector((0, 0, -1)); H = Matrix((dn, h, dn.cross(h))).transposed() @ Matrix((face, Vector((0, 0, 1)), face.cross(Vector((0, 0, 1))))); z = -float((np.array(H) @ V.T)[2].min())
+                if spot0 is None: spot0 = g + h * mid
+                lift[i] = (0, 0, (z - g.z) * w[i]); keep = g; F[i][0]['hand_r'] = hr(i).to_quaternion().slerp(H.to_quaternion(), w[i]).to_matrix() @ R0['hand_r'].transposed(); lift[i] += np.array(keep) + lift[i] - np.array(spot(i))
+        # --- the head and the floor
+        axis, ang = [], np.zeros(n); G = [spot(i) for i in range(n)]
+        for i in range(n):
+            up = hr(i).col[2]; x = up.cross(Vector((0, 0, 1))); axis.append(x.normalized() if x.length > .05 else Vector((1, 0, 0)))
+        low = lambda i, t: float((np.array(Quaternion(axis[i], math.radians(t)).to_matrix() @ hr(i)) @ V.T)[2].min()) + G[i].z      # lowest point of the head, tipped t degrees up
+        def rest(i):
+            lo, hi = -40., 75.
+            for _ in range(18): m = (lo + hi) / 2; lo, hi = (m, hi) if low(i, m) < 0 else (lo, m)
+            return hi
+        for i in range(n): ang[i] = rest(i) if low(i, 0) < 0 else 0
+        ang = np.maximum(ang, G1(ang, 1.3))
+        if 'slam' in s: ang[a:b + 1] = 0; u = np.clip((np.arange(n) - a - 3) / 7., 0, 1); ang += 1.2 * np.sin(math.pi * u) * (1 - u)      # flat on the floor for 3 frames, then one small bounce
+        for i in range(n):
+            if abs(ang[i]) > .01: F[i][0]['hand_r'] = Quaternion(axis[i], math.radians(ang[i])).to_matrix() @ F[i][0]['hand_r']
+        G = np.array(G); HR = np.array([hr(i) @ pal for i in range(n)]); A = np.array([hr(i).col[2] for i in range(n)])
+        # --- chest and head up while the hammer lies on the floor
+        if 'slam' in s and s.get('chest'):
+            for i in range(n):
+                w = np.interp(i, [a - 7, a + 1, b - 4, b + 9], [0, 1, 1, 0]); w = w * w * (3 - 2 * w)
+                if w <= 0: continue
+                R, P, _ = F[i]; keep = R['hand_r']; x = (P['neck_01'] - P['spine_02']).cross(Vector((0, 0, 1))).normalized()
+                for t, bones, o in ((s['chest'] * w, chest, 'spine_02'), (s['chest'] * .65 * w, heads, 'neck_01')):
+                    q = Quaternion(x, math.radians(t)).to_matrix(); p0 = P[o].copy()
+                    for b_ in bones: P[b_] = p0 + q @ (P[b_] - p0); R[b_] = q @ R[b_]
+                R['hand_r'] = keep
+        SH = {h: np.array([f[1]['upperarm_' + h] for f in F]) for h in 'lr'}
+        # --- pull the hammer in until both hands reach
+        D = np.zeros((n, 3))
+        for i in range(n):
+            g = G[i].copy()
+            for _ in range(60):
+                m = np.zeros(3)
+                for v, lim in (((g - A[i] * tw['gap']) - SH['l'][i], arm * .965 + 3), ((g - HR[i]) - SH['r'][i], arm * .965)):
+                    d = np.linalg.norm(v)
+                    if d > lim: m -= v / d * (d - lim)
+                if np.linalg.norm(m) < .05: break
+                g += m * .6
+            D[i] = g - G[i]
+        D = G1(D, 2.2)
+        if 'slam' in s: D[:, 2] *= 1 - np.interp(np.arange(n), [a - 3, a, b, b + 8], [0, 1, 1, 0])      # sideways only: the head stays on the floor
+        G = G + D; xs = []
+        for i in range(n):
+            ax = Vector(A[i]).normalized(); g = Vector(G[i]) - ax * tw['gap']; x = (g - Vector(SH['l'][i])).normalized() * .55 + (g - F[i][1]['lowerarm_l']).normalized() * .45; xs.append(np.array((x - ax * x.dot(ax)).normalized()))
+        xs = G1(np.array(xs), 2.); out = []; over = []
+        for i, (R, P, r) in enumerate(F):
+            ax = Vector(A[i]).normalized(); x = Vector(xs[i]); x = (x - ax * x.dot(ax)).normalized(); H = Matrix((x, (-ax).cross(x), -ax)).transposed(); g = Vector(G[i]) - ax * tw['gap']
+            goal = {'r': (Vector(G[i]) - Vector(HR[i]), R['hand_r']), 'l': (g - H @ Vector((-pal.x, -pal.y, 0)), H @ R0['hand_l'].transposed())}; side = (P['upperarm_l'] - P['upperarm_r']).normalized()
+            for h, own in (('r', .8), ('l', .35)):
+                u, l, w = ('%s_%s' % (q, h) for q in ('upperarm', 'lowerarm', 'hand')); W, Rh = goal[h]; r1, r2 = P0[l] - P0[u], P0[w] - P0[l]; X, Y = r1.length, r2.length; old = P[l] - P[u]; v = W - P[u]; dist = v.length; over.append(dist - X - Y)
+                if dist > (X + Y) * .992: P[u] = P[u] + v.normalized() * min(9, dist - (X + Y) * .992); v = W - P[u]; dist = v.length      # the shoulder reaches the last bit
+                d = min(dist, (X + Y) * .995); v.normalize(); off = lambda q: (q - v * q.dot(v)).normalized()
+                pole = off(off(old) * own + off(Vector((0, 0, -.75)) + side * (.55 if h == 'l' else -.55)) * (1 - own)); co = (X * X + d * d - Y * Y) / (2 * X * d)
+                S_ = P[u]; K = S_ + v * X * co + pole * X * math.sqrt(max(0, 1 - co * co)); E = S_ + v * d; n0 = -r1.cross(r2).normalized(); nn = (K - S_).cross(E - K); nn = -nn.normalized() if nn.length > 1 else pole.cross(v).normalized()
+                R[u] = frame(K - S_, nn) @ frame(r1, n0).transposed(); R[l] = frame(E - K, nn) @ frame(r2, n0).transposed(); P[l], P[w], R[w] = K, E, Rh
+            out.append((R, P, r))
+        c['fr'] = out[k0:]; prev = c
+        for i in (range(a, b, 3) if 'slam' in s else []): Rh = out[i][0]['hand_r'] @ R0['hand_r']; z = out[i][1]['hand_r'].z + (Rh @ pal).z + (np.array(Rh) @ V.T)[2].min(); print('   slam frame %d: head %.1f cm above the floor, striking side %.0f degrees from straight down' % (i - k0, z, math.degrees((Rh @ Vector(tw['face'])).angle(Vector((0, 0, -1))))))
+        print('   %s: hammer moved in by up to %.0f cm, arms %.0f cm short at most' % (c['name'], np.linalg.norm(D, axis=1).max(), max(over)))
+
+
+def line(par, b):
+    while b: yield b; b = par[b]
+
+
 def finish(rig, R, P, grip):
     """Fingers closed on the handles, forearm and upper arm twist, and the IK bones on the hands and feet."""
     P0, R0, par = rig.P0, rig.R0, rig.par
@@ -217,7 +351,12 @@ def main():
     for o in list(bpy.data.objects):
         if 'LOD1' in o.name or 'LOD2' in o.name: bpy.data.objects.remove(o)
     body = bpy.data.objects['SKM_Quinn_LOD0']; rig = Rig(arm); u = arm.scale[1]; sc = bpy.context.scene; sc.render.fps, sc.render.fps_base = 60, 1
-    for c in make(rig, data.SPEC, os.path.join(ROOT, 'Content', *data.PACK.split('/')), data.NAME):
+    global UE4; UE4 = getattr(data, 'UE4', False)
+    if UE4: MAP.clear(); MAP.update({b: b for b in PAR4}); MAP.update(spine_03='spine_02', spine_04='spine_03', spine_05='spine_03', neck_02='neck_01')
+    clips = make(rig, data.SPEC, os.path.join(ROOT, 'Content', *data.PACK.split('/')), data.NAME)
+    if hasattr(data, 'TWO_HANDS'): two_hands(rig, clips, data.SPEC, data.TWO_HANDS)
+    sc.render.fps, sc.render.fps_base = 60, 1      # importing an FBX (the weapon) resets the scene to the file's own fps
+    for c in clips:
         name, frames = c['name'], c['fr']; start = frames[0][2][1]; arm.animation_data_clear(); arm.animation_data_create().action = bpy.data.actions.new(name); rig.q = {}
         for k, (R, P, r) in enumerate(frames):
             finish(rig, R, P, data.GRIP)

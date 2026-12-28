@@ -22,5 +22,10 @@
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_04",
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Holster_Scythe": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Holster_Scythe",
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Throw": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Chain_Throw",
-  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Yank": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Chain_Yank"
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Yank": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Chain_Yank",
+  "/Game/Animations/Classes/Paladin/AM_Paladin_Melee_01": "/Game/Animations/Classes/Paladin/AS_Paladin_Melee_01",
+  "/Game/Animations/Classes/Paladin/AM_Paladin_Melee_02": "/Game/Animations/Classes/Paladin/AS_Paladin_Melee_02",
+  "/Game/Animations/Classes/Paladin/AM_Paladin_Melee_03": "/Game/Animations/Classes/Paladin/AS_Paladin_Melee_03",
+  "/Game/Animations/Classes/Paladin/AM_Paladin_Holster_Hammer": "/Game/Animations/Classes/Paladin/AS_Paladin_Holster_Hammer",
+  "/Game/Animations/Classes/Paladin/AM_Paladin_Radiant_Strike": "/Game/Animations/Classes/Paladin/AS_Paladin_Radiant_Strike"
 }

@@ -1,7 +1,7 @@
 """Creates animation montages from animation clips, like right-click > Create > Create AnimMontage. Runs INSIDE Unreal, not in a terminal.
 
 Run: in the Cmd box at the bottom of the editor:  py "<project folder>/SourceArt/Scripts/Animations/make_montages.py"
-What to make: montages.json (same folder), "new montage path": "clip path". Slot, blend times and the weapon table are set afterwards.
+What to make: montages.json (same folder), "new montage path": "clip path". Melee attacks ("_Melee_" in the name), put-aways ("_Holster_") and everything else (ranged attacks) get the settings every class uses (SETTINGS). The weapon table is set afterwards.
 Safe to run again: a montage that already exists is skipped, never replaced. The whole list is checked before anything is made.
 Why not copy an old montage: a copy keeps the old length and cuts the new clip short.
 Results: Output Log, lines with "make_montages".
@@ -11,6 +11,9 @@ import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EAL = unreal.EditorAssetLibrary
+# Blend times in seconds (Unreal's own 0.25 blurs the start of every swing). slot UpperBody = the legs keep walking
+SETTINGS = {'_Melee_': dict(blend_in=.08, blend_out=.2, slot='DefaultSlot'), '_Holster_': dict(blend_in=.2, blend_out=.2, slot='UpperBody'),
+            '': dict(blend_in=.08, blend_out=.2, slot='UpperBody')}      # '' = every other name, keep it last
 
 
 def main():
@@ -38,6 +41,19 @@ def main():
         if not montage:
             unreal.log_error('make_montages: Unreal did not create %s' % path)
             continue
+        settings = next(s for part, s in SETTINGS.items() if part in name)
+        for key in ('blend_in', 'blend_out'):
+            blend = montage.get_editor_property(key)
+            blend.set_editor_property('blend_time', settings[key])
+            montage.set_editor_property(key, blend)
+        try:
+            tracks = montage.get_editor_property('slot_anim_tracks')
+            track = tracks[0]
+            track.set_editor_property('slot_name', settings['slot'])
+            tracks[0] = track
+            montage.set_editor_property('slot_anim_tracks', tracks)
+        except Exception as e:
+            unreal.log_error('make_montages: set the slot of %s to %s by hand (%s)' % (path, settings['slot'], e))
         saved = EAL.save_asset(path, only_if_is_dirty=False)
         unreal.log('make_montages: %s made, %.3f s (clip %.3f s), saved: %s' % (path, montage.get_play_length(), clip.get_play_length(), saved))
 

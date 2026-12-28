@@ -2,6 +2,8 @@
   monk_palms (default)    the Monk's palm shots. Reference: Risk of Rain 2's Seeker
   daredevil_pistols       the Daredevil's pistol shots, left and right. Reference: Risk of Rain 2's Commando
   daredevil_holsters      the Daredevil's two put-aways
+  paladin_holster         the Paladin's hammer put-away
+  paladin_radiant         the Paladin's Radiant Strike cast, left hand
   darkknight_chain        the Dark Knight's chain throw and yank, with legs (legs=1)
 
 Run: blender -b --factory-startup --python SourceArt/Scripts/Animations/palm_anim.py -- <clip|all> [poses=<file>] [sheet] [export] [out=<folder>]

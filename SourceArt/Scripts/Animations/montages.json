@@ -19,5 +19,6 @@
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_01": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_01",
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_02": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_02",
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_03": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_03",
-  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_04"
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_04",
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Holster_Scythe": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Holster_Scythe"
 }

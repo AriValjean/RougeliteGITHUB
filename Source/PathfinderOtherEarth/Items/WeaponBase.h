@@ -343,6 +343,18 @@ public:
 	/** Internal (AnimNotify_ReleaseShot): the shot montage reached the frame where the shot leaves Hand. */
 	void NotifyShotReleasePoint(EWeaponHand Hand);
 
+	/** Internal (Weapon Projectile): the next ranged shot has to wait at least this long (the Reaping Chain is still out). */
+	void DelayNextShot(float Seconds);
+
+	/**
+	 * Internal (Weapon Projectile): plays the second half of a ranged attack, at attack speed (the Reaping Chain's yank after a
+	 * catch). Skipped during a swing or a full-body move (dash, stagger). None is fine.
+	 */
+	void PlayShotFollowUp(UAnimMontage* Montage);
+
+	/** Internal (Weapon Projectile): where the ranged attack comes from right now, the muzzle or the throwing hand. */
+	FVector GetRangedHandLocation() const { return GetSlotMuzzleLocation(false); }
+
 	/** Internal (Combo Window notify state). */
 	void OpenComboWindow();
 	void CloseComboWindow();

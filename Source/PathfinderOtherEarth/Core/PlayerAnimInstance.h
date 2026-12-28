@@ -11,6 +11,10 @@
 // component and not at who turned the facing on. Moving, falling and full-body montages (melee, dodge) put the legs straight.
 // A fast turn (Combat/AimStanceComponent: a shot at something behind the player) spins the legs along with the body.
 //
+// Full-body stance: a shot can bring legs of its own (the Dark Knight lunges into his chain throw). It still plays on the
+// UpperBody slot, so the player can shoot while running; only while standing still the graph also takes the legs from it
+// (Standing Legs). Mark such a montage with the "Full Body Stance" metadata.
+//
 // Turn clips: each class has its own, in its idle's stance (Core/ClassLayersAnimInstance). Root motion clips with Force Root
 // Lock ON. Only the legs play them.
 
@@ -18,10 +22,18 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMetaData.h"
 #include "PlayerAnimInstance.generated.h"
 
 class ACharacter;
 class UAnimSequence;
+
+/** Marks an UpperBody montage whose legs should be used too while the player stands still (Asset Details > Meta Data). */
+UCLASS(meta = (DisplayName = "Full Body Stance"))
+class PATHFINDEROTHEREARTH_API UAnimMetaData_FullBodyStance : public UAnimMetaData
+{
+	GENERATED_BODY()
+};
 
 UCLASS()
 class PATHFINDEROTHEREARTH_API UPlayerAnimInstance : public UAnimInstance
@@ -49,6 +61,10 @@ public:
 	/** Position in Turn Clip, in seconds (the Sequence Evaluator's Explicit Time). */
 	UPROPERTY(BlueprintReadOnly, Transient, Category = "Turn In Place")
 	float TurnClipTime = 0.f;
+
+	/** 0 to 1: how much the legs follow the UpperBody slot's montage (Full Body Stance montages, standing still). */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "Full Body Stance")
+	float StandingLegs = 0.f;
 
 	// ---- Clips (only used when the class's layers have none) ----
 
@@ -94,11 +110,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turn In Place|Tuning", meta = (ClampMin = "0", ClampMax = "60", Units = "deg"))
 	float SettleAngle = 20.f;
 
+	/** How fast the legs leave a Full Body Stance when the player starts to move, and join it when they stop. Higher = faster. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Full Body Stance", meta = (ClampMin = "1"))
+	float StanceLegsSpeed = 14.f;
+
 	/** Slot of the full-body montages (melee, dodge, knockdown). While one plays the legs belong to it. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turn In Place|Tuning")
 	FName FullBodySlot = TEXT("DefaultSlot");
 
 private:
+	/** 0 to 1: how far Full Body Stance montages are blended in right now. */
+	float GetStanceWeight() const;
+
 	void StartTurn(float DegreesToTurn);
 
 	/** The class's clip for this turn, else the one set here. */
@@ -114,6 +137,9 @@ private:
 	float FeetYaw = 0.f;
 	float LastActorYaw = 0.f;
 	bool bHasFeetYaw = false;
+
+	/** 1 while standing still, eased. */
+	float StandingAlpha = 0.f;
 
 	float TurnStartYaw = 0.f;
 	float TurnDegrees = 0.f;

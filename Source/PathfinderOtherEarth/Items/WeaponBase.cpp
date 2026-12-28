@@ -1073,6 +1073,38 @@ void AWeaponBase::PerformFire()
 	TryReleaseShot();
 }
 
+void AWeaponBase::DelayNextShot(float Seconds)
+{
+	UWorld* World = GetWorld();
+	if (!World || Seconds <= 0.f)
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	RangedReadyTime = FMath::Max(RangedReadyTime, Now + Seconds);
+
+	// An early click is already waiting for the old time: move it along.
+	FTimerManager& Timers = World->GetTimerManager();
+	if (Timers.IsTimerActive(FireBufferTimer))
+	{
+		Timers.SetTimer(FireBufferTimer, this, &AWeaponBase::PerformFire,
+			FMath::Max(0.01f, static_cast<float>(RangedReadyTime - Now)), false);
+	}
+}
+
+void AWeaponBase::PlayShotFollowUp(UAnimMontage* Montage)
+{
+	static const FName FullBodySlot(TEXT("DefaultSlot"));
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	const UAnimInstance* Anim = GetOwnerAnimInstance();
+	if (!Montage || !Character || !Anim || bMeleeBusy || Anim->IsSlotActive(FullBodySlot))
+	{
+		return;
+	}
+	RestartAutoHolsterTimer(); // still fighting
+	Character->PlayAnimMontage(Montage, GetAttackPlayRate(false));
+}
+
 // ----------------------------------------------------------------------
 // Ranged: when the shot leaves
 // ----------------------------------------------------------------------

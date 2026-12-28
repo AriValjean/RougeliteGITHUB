@@ -18,9 +18,12 @@
 // so don't also play them in On Hit Target), Trail FX (follows the projectile, fades where it lands).
 // Blueprint child (e.g. BP_WeaponProjectile_Arrow): Speed, Pierce Targets, Hit Radius, Default Range,
 // Knockback Lift, the Mesh component's look, and the On Hit Target / On Impact / On Expired FX events.
-// PULL (Dark Knight's Reaping Chain): tick Pull Target. The enemy hit is dragged to a spot Pull Stop Distance in
-// front of the character over Pull Duration, then staggered briefly. Elites / bosses (Immune To Displacement)
-// are only staggered. The row's Knockback is ignored while Pull Target is on. On Pull Target fires for the chain FX.
+// TARGET RADIUS: a bigger hit size for enemies only. Walls still use Hit Radius, so a forgiving shot doesn't catch on corners.
+// PULL (Dark Knight's Reaping Chain): tick Pull Target. On a hit the projectile stays stuck in the enemy and the character
+// plays Catch Montage (the yank). After Pull Delay the enemy is dragged to a spot Pull Stop Distance in front of the
+// character over Pull Duration, then stays staggered briefly. Elites / bosses (Immune To Displacement) are only staggered.
+// The next shot waits until the chain is back. The row's Knockback is ignored while Pull Target is on.
+// Chain FX (optional): a beam from the throwing hand to the projectile, updated every frame until the pull is over.
 //
 // Drop into: Source/PathfinderOtherEarth/Items/WeaponProjectile.h
 
@@ -32,6 +35,8 @@
 #include "WeaponProjectile.generated.h"
 
 class UNiagaraComponent;
+class UNiagaraSystem;
+class UAnimMontage;
 
 class AWeaponBase;
 class USphereComponent;
@@ -72,6 +77,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "1.0", Units = "cm"))
 	float HitRadius = 12.f;
 
+	/** Hit size for enemies only, so thin projectiles are forgiving without catching on walls. 0 = same as Hit Radius. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "0.0", Units = "cm"))
+	float TargetRadius = 0.f;
+
 	/** Max travel distance when the row's Trace Range is 0. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (ClampMin = "100.0", Units = "cm"))
 	float DefaultRange = 3000.f;
@@ -88,6 +97,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "50.0", Units = "cm"))
 	float PullStopDistance = 150.f;
 
+	/**
+	 * Time between the catch and the drag, so the yank is seen before the enemy moves. Match it to the frame in Catch Montage
+	 * where the arm pulls. This and Pull Duration get shorter with the Attack Speed stat, like the montage does.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "0.0", ClampMax = "1.0", Units = "s"))
+	float PullDelay = 0.f;
+
+	/** Played on the character when an enemy is caught (the yank), UpperBody slot. A miss doesn't play it. None = no animation. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget"))
+	TObjectPtr<UAnimMontage> CatchMontage;
+
 	/** How long the drag takes. Short = snappy. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "0.05", ClampMax = "1.0", Units = "s"))
 	float PullDuration = 0.25f;
@@ -98,6 +118,13 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull", meta = (EditCondition = "bPullTarget", ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
 	float PullStaggerDuration = 0.4f;
+
+	/**
+	 * The chain itself: a beam effect from the throwing hand to this projectile. Niagara user parameters: BeamStart and BeamEnd
+	 * (Vector, world space, set every frame) and Color (the row's FX Color). None = no chain.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull")
+	TObjectPtr<UNiagaraSystem> ChainFX;
 
 	// ------------------------------------------------------------------
 	// Blueprint hooks (FX / sounds)
@@ -112,8 +139,8 @@ public:
 	void OnImpact(FVector ImpactLocation, AActor* HitActor);
 
 	/**
-	 * Pull Target: the chain caught an enemy. bPulled = it's being dragged to Destination (false = immune, staggered
-	 * only, or already close). Draw the chain from the character to the enemy here.
+	 * Pull Target: the yank (Pull Delay after the hit). bPulled = the enemy is being dragged to Destination (false = immune,
+	 * staggered only, or already close). For a sound or a burst; the chain itself is Chain FX.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
 	void OnPullTarget(AActor* PulledActor, FVector Destination, bool bPulled);
@@ -125,6 +152,7 @@ public:
 protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void LifeSpanExpired() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -147,10 +175,24 @@ private:
 	void HandleStop(const FHitResult& ImpactResult);
 
 	bool IsValidTarget(const AActor* Actor) const;
+
+	/** One enemy hit: damage, then stop, pierce on, or hook into it (Pull Target). */
+	void HitTarget(AActor* Target);
 	void DamageTarget(AActor* Target);
 
-	/** Pull Target: drags Target in front of the owner (or staggers it if it can't be moved). */
-	void PullTarget(AActor* Target);
+	/** Target Radius: hits enemies near the path from the last sweep to End, unless scenery is in between. */
+	void SweepForTargets(const FVector& End);
+
+	/** Pull Target: sticks to the enemy, plays Catch Montage and starts the Pull Delay. */
+	void HookInto(AActor* Target);
+
+	/** Pull Target, after Pull Delay: drags the hooked enemy in front of the owner (nothing happens if it can't be moved). */
+	void PullHookedTarget();
+
+	/** The pull is over, or the enemy died on the hook. */
+	void ReleaseHook();
+
+	void UpdateChainFX();
 
 	TWeakObjectPtr<AWeaponBase> Weapon;
 	FAttackSlot SlotData;
@@ -159,8 +201,21 @@ private:
 	bool bInitialized = false;
 	bool bFinished = false;
 
+	/** Where the projectile started, and where the last Target Radius sweep ended. */
+	FVector StartLocation = FVector::ZeroVector;
+	FVector LastSweepLocation = FVector::ZeroVector;
+
+	/** The enemy on the hook, and the pull times for this throw (shorter with attack speed). */
+	TWeakObjectPtr<AActor> HookedTarget;
+	float HookedPullDuration = 0.f;
+	FTimerHandle PullTimer;
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> HitActors;
+
+	/** Chain FX while it's out. Owned by the world, so it can fade after we're gone. */
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ChainComponent;
 
 	/** The slot's Trail FX following this projectile. Owned by the world, not this actor, so it can fade after we're gone. */
 	UPROPERTY(Transient)

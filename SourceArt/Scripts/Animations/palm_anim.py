@@ -2,6 +2,7 @@
   monk_palms (default)    the Monk's palm shots. Reference: Risk of Rain 2's Seeker
   daredevil_pistols       the Daredevil's pistol shots, left and right. Reference: Risk of Rain 2's Commando
   daredevil_holsters      the Daredevil's two put-aways
+  darkknight_chain        the Dark Knight's chain throw and yank, with legs (legs=1)
 
 Run: blender -b --factory-startup --python SourceArt/Scripts/Animations/palm_anim.py -- <clip|all> [poses=<file>] [sheet] [export] [out=<folder>]
 Needs Saved/SKM_Quinn.FBX (Content Browser: Asset Actions > Export). Uses the rig class in hammer_anim.py (same folder). What the pose keys mean is explained in monk_palms.py.
@@ -14,6 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(HERE, 'hammer_anim.py')).read().split('def report(')[0])
 FPS = 60
 NUM = dict(syaw=0, spit=0, srol=0, hyaw=0, hpit=0, pz=-3, pyaw=0)
+# Only used with legs=1 (a full-body stance): hips forward / tilt, and per foot where it stands (x left, y forward, z up, yaw, p = heel lift). The hands then move with the hips.
+NUM.update(legs=0, py=0, px=0, ppit=0, lfx=11, lfy=0, lfz=0, lfyaw=8, lfp=0, rfx=-11, rfy=0, rfz=0, rfyaw=-12, rfp=0)
 for s in 'lr': NUM.update({s + 'az': 0, s + 'r': 40, s + 'h': 110, s + 'curl': .2})
 DIR = [s + k for s in 'lr' for k in ('f', 'p', 'e')]      # each hand: finger direction, palm direction, elbow direction
 
@@ -34,22 +37,34 @@ def poses_at(keys):
     return at
 
 
+def legs(rig, c, R, P, put, info):
+    P0 = rig.P0
+    for s in 'rl':
+        th, ca, fo, ba = ('%s_%s' % (x, s) for x in ('thigh', 'calf', 'foot', 'ball')); put(th); S = P[th]; yaw = c[s + 'fyaw']
+        Fr = RZ(yaw) @ RX(c[s + 'fp']); off = P0[ba] - P0[fo]; W = Vector((c[s + 'fx'], -c[s + 'fy'] + off.y, P0[ba].z + c[s + 'fz'])) - Fr @ off      # the heel lifts around the ball
+        a, b = (P0[ca] - P0[th]).length, (P0[fo] - P0[ca]).length; v = W - S; dist = v.length; dd = min(dist, (a + b) * .998); v.normalize(); info['leg_' + s] = dist - dd
+        fw = RZ(yaw * .8 + c['pyaw'] * .2) @ Vector((0, -1, .15)); pv = (fw - v * fw.dot(v)).normalized(); co = (a*a + dd*dd - b*b) / (2*a*dd)
+        K = S + v * a * co + pv * a * math.sqrt(max(0, 1 - co*co)); W = S + v * dd; lat = Vector((1, 0, 0)); n = pv.cross(v).normalized()
+        put(th, frame(K - S, n) @ frame(P0[ca] - P0[th], lat).transposed()); put(ca, frame(W - K, n) @ frame(P0[fo] - P0[ca], lat).transposed(), K); put(fo, Fr, W); put(ba, RZ(yaw))
+
+
 def solve(rig, c, info):
     P0, R0, par = rig.P0, rig.R0, rig.par; R, P = {}, {}
     def put(b, rot=None, pos=None):
         p = par[b]
         P[b] = pos if pos is not None else (P[p] + R[p] @ (P0[b] - P0[p]) if p else P0[b].copy()); R[b] = rot if rot is not None else (R[p].copy() if p else Matrix.Identity(3))
-    put('pelvis', RZ(c['pyaw']), P0['pelvis'] + Vector((0, 0, c['pz'])))
+    org = Vector((c['px'], -c['py'], c['pz'] + 3)) * c['legs']; PEL = RZ(c['pyaw']) @ RX(c['ppit'] * c['legs'])
+    put('pelvis', PEL, P0['pelvis'] + (org - Vector((0, 0, 3)) if c['legs'] else Vector((0, 0, c['pz']))))
     acc = 0
     for i, w in enumerate((.12, .18, .25, .25, .2)):
-        acc += w; put('spine_0%d' % (i + 1), RZ(c['pyaw'] + c['syaw'] * acc) @ RX(c['spit'] * acc) @ RY(c['srol'] * acc))
+        acc += w; put('spine_0%d' % (i + 1), RZ(c['pyaw'] + c['syaw'] * acc) @ RX(c['ppit'] * c['legs'] + c['spit'] * acc) @ RY(c['srol'] * acc))
     chest = R['spine_05']; look = (RZ(c['hyaw']) @ RX(c['hpit'])).to_quaternion()
     for b, w in (('neck_01', .35), ('neck_02', .7), ('head', 1)): put(b, chest.to_quaternion().slerp(look, w).to_matrix())
     for s in 'lr':
         sg = 1 if s == 'l' else -1; u, l, h, cl = ('%s_%s' % (x, s) for x in ('upperarm', 'lowerarm', 'hand', 'clavicle'))
         f = c[s + 'f']; p = c[s + 'p']; p = (p - f * p.dot(f)).normalized()
         H = Matrix((f * sg, p * sg, f.cross(p))).transposed(); a = math.radians(c[s + 'az'])
-        W = Vector((math.sin(a) * c[s + 'r'], -math.cos(a) * c[s + 'r'], c[s + 'h']))
+        W = Vector((math.sin(a) * c[s + 'r'], -math.cos(a) * c[s + 'r'], c[s + 'h'])) + org
         put(cl); want = W - P['spine_05'] - chest @ (P0[u] - P0['spine_05']); rest = R[cl] @ (P0[h] - P0[u])
         put(cl, Quaternion().slerp(rest.rotation_difference(want), .16).to_matrix() @ R[cl]); put(u); S = P[u]
         A, B = (P0[l] - P0[u]).length, (P0[h] - P0[l]).length; v = W - S; dd = min(v.length, (A + B) * .985); info['short_' + s] = v.length - dd; v.normalize()
@@ -69,6 +84,7 @@ def solve(rig, c, info):
             if m in par: put(m)
             axis = R0[h].col[2] if fi != 'thumb' else (R0[h] @ Vector((-.55 * sg, 0, 1))).normalized(); tot = 0
             for i, an in enumerate((a1, a2, a3)): tot += an * c[s + 'curl']; b = '%s_0%d_%s' % (fi, i + 1, s); put(b); R[b] = R[h] @ Quaternion(axis, math.radians(tot)).to_matrix()
+    if c['legs']: legs(rig, c, R, P, put, info)
     for b in rig.names:
         if b in R: continue
         src = {'ik_foot_l': 'foot_l', 'ik_foot_r': 'foot_r', 'ik_hand_gun': 'hand_r', 'ik_hand_r': 'hand_r', 'ik_hand_l': 'hand_l'}.get(b)

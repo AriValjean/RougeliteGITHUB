@@ -3,6 +3,7 @@
 #include "Core/PlayerAnimInstance.h"
 #include "Core/ClassLayersAnimInstance.h"
 #include "Combat/AimStanceComponent.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -14,6 +15,8 @@ void UPlayerAnimInstance::NativeInitializeAnimation()
 	bHasFeetYaw = false;
 	bTurnInPlace = false;
 	LowerBodyYaw = 0.f;
+	StandingLegs = 0.f;
+	StandingAlpha = 0.f;
 }
 
 void UPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -26,6 +29,7 @@ void UPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		LowerBodyYaw = 0.f;
 		bTurnInPlace = false;
+		StandingLegs = 0.f;
 		return;
 	}
 
@@ -42,10 +46,14 @@ void UPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		&& Character->GetVelocity().SizeSquared2D() < FMath::Square(10.f)
 		&& Movement->GetCurrentAcceleration().IsNearlyZero();
 
+	const float StanceWeight = GetStanceWeight();
+	StandingAlpha = FMath::FInterpTo(StandingAlpha, bStanding ? 1.f : 0.f, DeltaSeconds, StanceLegsSpeed);
+	StandingLegs = StandingAlpha * StanceWeight;
+
 	const UAimStanceComponent* AimStance = Character->FindComponentByClass<UAimStanceComponent>();
 	const bool bFastTurn = AimStance && AimStance->IsFastTurning();
 
-	if (!bStanding || bFastTurn || IsSlotActive(FullBodySlot))
+	if (!bStanding || bFastTurn || StanceWeight > 0.01f || IsSlotActive(FullBodySlot))
 	{
 		// The legs belong to running / falling / the montage, or spin with the body: put them straight, quickly but not in one frame.
 		bTurnInPlace = false;
@@ -90,6 +98,27 @@ void UPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	}
 
 	LowerBodyYaw = FMath::FindDeltaAngleDegrees(ActorYaw, FeetYaw);
+}
+
+float UPlayerAnimInstance::GetStanceWeight() const
+{
+	float Weight = 0.f;
+	for (const FAnimMontageInstance* Instance : MontageInstances)
+	{
+		if (!Instance || !Instance->Montage)
+		{
+			continue;
+		}
+		for (const auto& Data : Instance->Montage->GetMetaData())
+		{
+			if (Data && Data->IsA<UAnimMetaData_FullBodyStance>())
+			{
+				Weight += Instance->GetWeight(); // two at once while one blends into the next (throw to yank)
+				break;
+			}
+		}
+	}
+	return FMath::Clamp(Weight, 0.f, 1.f);
 }
 
 void UPlayerAnimInstance::StartTurn(float DegreesToTurn)

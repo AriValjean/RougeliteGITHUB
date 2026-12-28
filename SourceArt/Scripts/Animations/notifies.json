@@ -43,5 +43,7 @@
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_02": {"hits": [[24, 29, "MainHand", 1.0]], "trail": [19, 31, "MainHand"], "combo": [38, 60], "cancel": [44, 107]},
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_03": {"hits": [[10, 15, "MainHand", 0.5], [23, 28, "MainHand", 0.5]], "trail": [5, 31, "MainHand"], "combo": [42, 64], "cancel": [48, 117]},
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": {"hits": [[30, 36, "MainHand", 0.5], [49, 54, "MainHand", 1.0]], "trail": [28, 56, "MainHand"], "combo": [62, 84], "cancel": [66, 157]},
-  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Holster_Scythe": {"holster": 32}
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Holster_Scythe": {"holster": 32},
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Throw": {"release": [15, "MainHand"], "legs": true},
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Yank": {"legs": true}
 }

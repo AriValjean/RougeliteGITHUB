@@ -8,6 +8,7 @@ What to place: notifies.json (same folder). Frames are 60 per second, counted fr
   trail   [first, last, "MainHand" / "OffHand" / "BothHands"]     the blade trail, over the slash itself
   release [frame, "MainHand" / "OffHand" / "BothHands"]     ranged montages: when the shot leaves and from which hand
   holster frame     put-aways: when the weapon snaps to its holster
+  legs    true      UpperBody montages with a stance of their own (the chain throw's lunge): the legs join in while the player stands still
   Leave out what a montage doesn't need.
   replace true = remove the bars, Release Shots and Holster Weapons that are there first, and the trail if the entry has one. Other notifies (sound, burst) stay.
 Safe to run again: without "replace", a montage that already has any notify is skipped, never changed. The whole list is checked before anything changes.
@@ -27,6 +28,7 @@ CLASSES = {'hit': '/Game/Animations/AnimationNotifyStates/AnimNS_HitDetection.An
            'trail': '/Script/PathfinderOtherEarth.AnimNotifyState_WeaponTrail',
            'release': '/Script/PathfinderOtherEarth.AnimNotify_ReleaseShot',
            'holster': '/Script/PathfinderOtherEarth.AnimNotify_HolsterWeapon'}
+STANCE = '/Script/PathfinderOtherEarth.AnimMetaData_FullBodyStance'      # see Core/PlayerAnimInstance.h
 TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3', 'trail': '4', 'release': '1', 'holster': '1'}
 
 
@@ -86,6 +88,16 @@ def place_moment(montage, classes, kind, frame, hand=None):
         notify.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[hand]))
 
 
+def mark_legs(path, montage, stance):
+    """Full Body Stance metadata: the legs follow this montage while the player stands still."""
+    if LIB.contains_meta_data_of_class(montage, stance):
+        return
+    LIB.add_meta_data(montage, stance)
+    if not LIB.contains_meta_data_of_class(montage, stance):
+        raise RuntimeError('Unreal did not add Full Body Stance to ' + path)
+    unreal.log('place_notifies: %s marked Full Body Stance, saved: %s' % (path, unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)))
+
+
 def is_ours(event, classes):
     placed = event.get_editor_property('notify_state_class') or event.get_editor_property('notify')
     return bool(placed) and placed.get_class() in classes.values()
@@ -96,7 +108,8 @@ def main():
         todo = json.load(f)
     classes = {k: unreal.load_class(None, p) for k, p in CLASSES.items()}
     montages = {p: unreal.load_asset(p) for p in todo}
-    bad = ['class not found: ' + CLASSES[k] for k, c in classes.items() if not c]
+    stance = unreal.load_class(None, STANCE)
+    bad = ['class not found: ' + CLASSES[k] for k, c in classes.items() if not c] + ([] if stance else ['class not found: ' + STANCE])
     for path, spec in todo.items():
         bad += check(path, spec, montages[path])
     if bad:
@@ -106,6 +119,10 @@ def main():
         return
     for path, spec in todo.items():
         montage = montages[path]
+        if spec.get('legs'):
+            mark_legs(path, montage, stance)
+            if set(spec) == {'legs'}:
+                continue
         old = LIB.get_animation_notify_events(montage)
         if len(old) and not spec.get('replace'):
             unreal.log('place_notifies: skipped %s, it already has notifies' % path)

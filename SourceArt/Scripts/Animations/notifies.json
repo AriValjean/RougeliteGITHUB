@@ -45,12 +45,12 @@
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": {"hits": [[30, 36, "MainHand", 0.5], [49, 54, "MainHand", 1.0]], "trail": [28, 56, "MainHand"], "combo": [62, 84], "cancel": [66, 157]},
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Holster_Scythe": {"holster": 32},
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Throw": {"release": [15, "MainHand"], "legs": true,
-    "effect": [0, 15, "/Game/VFX/Weapons/NS_Astral_ChainWindup", "lowerarm_l", [26, 0, 0]]},
+    "effect": [0, 15, "/Game/VFX/Weapons/Darkknight/NS_Astral_ChainWindup", "lowerarm_l", [26, 0, 0]]},
   "/Game/Animations/Classes/Darkknight/AM_Darkknight_Chain_Yank": {"legs": true},
   "/Game/Animations/Classes/Paladin/AM_Paladin_Melee_01": {"hits": [[17, 22, "MainHand", 1.0]], "trail": [15, 24, "MainHand"], "combo": [36, 58], "cancel": [42, 113]},
   "/Game/Animations/Classes/Paladin/AM_Paladin_Melee_02": {"hits": [[15, 21, "MainHand", 1.0]], "trail": [13, 23, "MainHand"], "combo": [36, 58], "cancel": [42, 111]},
   "/Game/Animations/Classes/Paladin/AM_Paladin_Melee_03": {"hits": [[30, 36, "MainHand", 1.25]], "trail": [29, 36, "MainHand"], "combo": [56, 78], "cancel": [60, 119]},
   "/Game/Animations/Classes/Paladin/AM_Paladin_Holster_Hammer": {"holster": 35},
   "/Game/Animations/Classes/Paladin/AM_Paladin_Radiant_Strike": {"release": [6, "OffHand"],
-    "effect": [3, 20, "/Game/VFX/Weapons/NS_Astral_CastGlow", "hand_l", [12, 0, 0]]}
+    "effect": [3, 20, "/Game/VFX/Weapons/Paladin/NS_Astral_CastGlow", "hand_l", [12, 0, 0]]}
 }

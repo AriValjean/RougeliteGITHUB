@@ -230,13 +230,21 @@ bool UInputBufferComponent::TryPerform(EBufferedAction Action, bool& bOutBlocked
 		return DashSkill->IsActive() || Skills->IsTargeting();
 	}
 
+	AWeaponBase* Weapon = GetWeapon();
+
+	// Radiant Strike without an enemy to lock onto: the click does nothing. Asked before the Blueprint handler runs, so it
+	// doesn't draw the weapon, start the aim stance or end a sprint either.
+	if (Action == EBufferedAction::RangedAttack && Weapon && !Weapon->HasRangedTarget())
+	{
+		return false;
+	}
+
 	if (bHandler)
 	{
 		IBufferedActionHandler::Execute_PerformBufferedAction(Owner, Action);
 		return true;
 	}
 
-	AWeaponBase* Weapon = GetWeapon();
 	if (!Weapon)
 	{
 		return false;

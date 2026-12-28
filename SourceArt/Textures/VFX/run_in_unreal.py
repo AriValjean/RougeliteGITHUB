@@ -7,7 +7,7 @@ Always finish with the restart test: save, delete in the editor, put the saved .
 import json
 N='NiagaraToolsets.NiagaraToolset_System.'
 A='editor_toolset.toolsets.asset.AssetTools.'
-F='/Game/VFX/Weapons/'
+WHERE={}      # name: path, taken from the plans (fx_paths.py decides it)
 NAMES=['NS_Hit_Radiant','NS_Astral_Crit_Radiant']
 MODE='build'
 D='C:/Users/ariva/Documents/Unreal Projects/testbackupfolder/RougeLiteProject/SourceArt/Textures/VFX/'
@@ -20,8 +20,8 @@ def fill(x,out):
     if isinstance(x,str) and x[:1]=='$' and x[1:].isdigit(): return out[int(x[1:])]
     return x
 def build(name,plan):
-    sy=plan['system']; path=F+name
-    if not c(A+'exists',path=path): c(N+'CreateNiagaraSystem',assetName=name,assetPath=F[:-1],templateSystem={'refPath':'/Niagara/DefaultAssets/DefaultSystem.DefaultSystem'})
+    sy=plan['system']; path=WHERE[name]
+    if not c(A+'exists',path=path): c(N+'CreateNiagaraSystem',assetName=name,assetPath=path.rsplit('/',1)[0],templateSystem={'refPath':'/Niagara/DefaultAssets/DefaultSystem.DefaultSystem'})
     for e in c(N+'GetSystemSummary',system={'refPath':sy})['emitters']: c(N+'RemoveEmitter',emitterToRemove={'system':{'refPath':sy},'emitterName':e['emitterName']})
     out={}
     for i,(n,k) in enumerate(plan['steps']):
@@ -37,7 +37,7 @@ def build(name,plan):
         if isinstance(a,dict) and 'moduleName' in a: out[i]=a['moduleName']
     return len(plan['steps'])
 def settle(name):
-    s={'refPath':F+name+'.'+name}; n=0
+    s={'refPath':WHERE[name]+'.'+name}; n=0
     for e in c(N+'GetSystemSummary',system=s)['emitters']:
         for sc in ('ParticleSpawnScript','ParticleUpdateScript'):
             for m in c(N+'GetScriptStackInputValues',scriptRef={'system':s,'emitterName':e['emitterName'],'scriptName':sc}):
@@ -62,7 +62,7 @@ def settle(name):
 NEED=('Color','SpriteSize','SpriteRotation','DynamicMaterial','CameraOffset','MeshOrientation','Scale','Radius','Position')
 def missing(name):
     """Settings a renderer can't find. Must be empty. CameraOffset on 3D shapes is normal: M_FX_HitMesh does that itself."""
-    s={'refPath':F+name+'.'+name}; bad={}
+    s={'refPath':WHERE[name]+'.'+name}; bad={}
     for e in c(N+'GetSystemSummary',system=s)['emitters']:
         v=json.loads(c(N+'GetRendererData',rendererRef={'system':s,'emitterName':e['emitterName'],'rendererIndex':0})['propertyValues'])
         m=[k for k in NEED if v.get(k+'Binding',{}).get('bBindingExistsOnSource') is False and not (k=='CameraOffset' and 'Mesh' in str(e['rendererClasses']))]
@@ -71,6 +71,7 @@ def missing(name):
 def run():
     if c('EditorToolset.EditorAppToolset.IsPIERunning'): return {'stop':'the game is running'}
     with open(D+'effects.json','r') as f: plans=json.loads(f.read())
+    WHERE.update({n:p['system'].split('.')[0] for n,p in plans.items()})
     if MODE=='build': return {n:build(n,plans[n]) for n in NAMES}
     if MODE=='settle': return {n:settle(n) for n in NAMES}
     return {n:missing(n) for n in NAMES}

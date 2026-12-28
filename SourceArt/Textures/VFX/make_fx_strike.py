@@ -4,7 +4,8 @@ NS_Astral_RadiantStrike   The bolt from the sky (20 m tall), a few sparks, a sho
 NS_Astral_CastGlow        Timed Niagara Effect on AM_Paladin_Radiant_Strike, on hand_l: a small starseed star and two sparks.
 Look: mockup v3, approved 2026-12-28. Lengths are cm, times are seconds."""
 import json, sys
-from make_fx_chain import Fx, F, N, PS, PU
+from make_fx_chain import Fx, PS, PU
+from fx_paths import obj
 OUT = sys.argv[1] if len(sys.argv) > 1 else '.'
 COLOR = ('Color', 'c', dict(r=1, g=.55, b=.08, a=1), "The weapon's FX Color.")
 SIZE = ('Size', 'f', {'value': 1.0}, 'Makes the whole effect bigger or smaller.')
@@ -39,7 +40,7 @@ def warning():
     x.sets(em, PU, ('Particles.Position', 'p', 'Engine.Owner.Position'), ('Particles.DecalOrientation', 'q', '0.70711 * float4(-sin(Particles.Half), cos(Particles.Half), sin(Particles.Half), cos(Particles.Half))'),
            ('Particles.DecalSize', 'v3', 'float3(200.0, 1.0, 1.0) * float3(1.0, 2.0 * User.Radius / 0.965 * lerp(0.5, 1.0, Particles.Ease), 2.0 * User.Radius / 0.965 * lerp(0.5, 1.0, Particles.Ease))'),
            ('Particles.DecalFade', 'f', 'saturate(Particles.Age / max(User.Delay * 0.25, 0.01)) * (1.0 - Particles.After)'), ('Particles.Color', 'c', 'float4(User.Color.rgb, 1.0)'))
-    swap(x, em, 'Decal', material={'refPath': F + 'M_FX_StarSigil.M_FX_StarSigil'})
+    swap(x, em, 'Decal', material={'refPath': obj('M_FX_StarSigil')})
     return x
 
 

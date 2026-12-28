@@ -39,7 +39,7 @@
 //   Perform Area Burst: every enemy within the slot's Burst Radius and Burst Angle in front of the character (and in
 //   line of sight) takes one Apply Weapon Hit. On Area Burst fires for the cone VFX.
 //   STRIKE (Paladin M1, Delivery = Strike): Fire calls Perform Strike. Lightning drops on the enemy nearest the
-//   crosshair (within Strike Lock Angle and the slot's Trace Range, in line of sight; no enemy = the crosshair point)
+//   crosshair (within Strike Lock Angle and the slot's Trace Range, in line of sight; no enemy = left click does nothing)
 //   after Strike Delay, hitting every enemy within the slot's Burst Radius once. On Strike Telegraph (warning circle)
 //   and On Strike (the bolt) are the VFX hooks. The slot's Barrier Per Hit gives the Paladin barrier per enemy hit.
 //   TARGET MARKER: while the ranged slot is a Strike, the enemy the next strike would lock onto gets the Strike Target
@@ -215,6 +215,13 @@ public:
 	/** Left click. Fires if ready (or buffers a slightly early click). Returns false if the click was ignored. */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Accepted"))
 	bool TryFire();
+
+	/**
+	 * Would left click have something to hit? Always true, except for Strike weapons (Paladin): those need an enemy to lock
+	 * onto, the one with the target marker. The Input Buffer asks this first, so a click without a target does nothing at all.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	bool HasRangedTarget() const;
 
 	/** Right click. Starts / chains / buffers a melee swing (see the combo rules at the top). */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack", meta = (ReturnDisplayName = "Accepted"))
@@ -423,8 +430,9 @@ public:
 	void OnAreaBurst(FVector Origin, FVector Direction, float Radius, float Angle, bool bMelee, int32 EnemiesHit);
 
 	/**
-	 * Strike delivery (Paladin M1): marks the spot under the enemy nearest the crosshair (or the crosshair point if no
-	 * enemy qualifies), then after Strike Delay hits every enemy within the slot's Burst Radius there, once each.
+	 * Strike delivery (Paladin M1): marks the spot under the enemy nearest the crosshair, then after Strike Delay hits every
+	 * enemy within the slot's Burst Radius there, once each. Lost the enemy since the click (it died, or the camera turned
+	 * away)? Then it lands on that enemy, or where it was at the click. Left click needs a target: see Has Ranged Target.
 	 * Call it from Fire's Strike branch. Several strikes can be in the air at once.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack")
@@ -804,8 +812,19 @@ private:
 	/** Strike delivery: the delayed hit (timer from Perform Strike). */
 	void ResolveStrike(FVector Location, bool bMelee);
 
-	/** Strike delivery: living, non-player enemy nearest the crosshair within Range / Strike Lock Angle, in line of sight. */
+	/**
+	 * Strike delivery: living, non-player enemy nearest the crosshair within Range / Strike Lock Angle, in line of sight.
+	 * An enemy right under the crosshair always comes first, whatever part of it that is (big enemies, seen from close by).
+	 */
 	AActor* FindStrikeTarget(float Range) const;
+
+	/** How far left click can strike: the ranged slot's Trace Range, or Default Strike Range when that is 0. */
+	float GetRangedStrikeRange() const;
+
+	/** Strike delivery: the enemy this left click was aimed at, and where it was (Perform Strike falls back on them). */
+	TWeakObjectPtr<AActor> StrikeShotTarget;
+	FVector StrikeShotLocation = FVector::ZeroVector;
+	bool bHasStrikeShot = false;
 
 	/** Shared sweep: hits every enemy between Start and End not yet hit this swing. */
 	int32 TraceSegmentAndDamage(const FVector& Start, const FVector& End, float TraceRadius);

@@ -6,7 +6,7 @@ The chain's moments come from the dart's own movement (System.HookAge: the dart 
 Times and sizes are from the approved mockup (2026-12-27). Lengths are cm, times are seconds."""
 import json, sys
 OUT = sys.argv[1] if len(sys.argv) > 1 else '.'
-F = '/Game/VFX/Weapons/'
+from fx_paths import obj
 N = 'NiagaraToolsets.NiagaraToolset_System.'
 T = dict(f=('/Script/Niagara.NiagaraFloat', {'value': 0}), v3=('/Script/CoreUObject.Vector3f', dict(x=0, y=0, z=0)), v2=('/Script/CoreUObject.Vector2f', dict(x=0, y=0)),
          v4=('/Script/CoreUObject.Vector4f', dict(x=0, y=0, z=0, w=0)), q=('/Script/CoreUObject.Quat4f', dict(x=0, y=0, z=0, w=1)), c=('/Script/CoreUObject.LinearColor', dict(r=1, g=1, b=1, a=1)),
@@ -16,7 +16,7 @@ PITCH, LINKS, STRANDS, SEGS = 10.3, 200, 4, 40
 
 class Fx:
     def __init__(s, name, users):
-        s.sys = {'refPath': F + name + '.' + name}; s.steps = []
+        s.sys = {'refPath': obj(name)}; s.steps = []
         s.add('AddUserVariables', system=s.sys, variablesToAdd=[dict(name=n, description=d, type={'classStructOrEnum': {'refPath': T[t][0]}}, defaultValue={'struct': {'refPath': T[t][0]}, 'value': v}) for n, t, v, d in users])
 
     def add(s, n, **k): s.steps.append([N + n, k]); return '$%d' % (len(s.steps) - 1)
@@ -48,7 +48,7 @@ class Fx:
         s.steps.append(['ensure', dict(emitterName=em, scriptName='EmitterUpdateScript', moduleName='SpawnRate', asset='/Niagara/Modules/Emitter/SpawnRate.SpawnRate')])
         s.put(em, 'EmitterUpdateScript', 'SpawnRate', 'SpawnRate', e)
 
-    def sprite(s, em, mat, **k): s.add('SetRendererData', renderer=s.ref2(em), rendererData={'propertyValues': json.dumps(dict({'Material': {'refPath': F + mat + '.' + mat}, 'bCastShadows': False, 'SortMode': 'ViewDepth'}, **k))})
+    def sprite(s, em, mat, **k): s.add('SetRendererData', renderer=s.ref2(em), rendererData={'propertyValues': json.dumps(dict({'Material': {'refPath': obj(mat)}, 'bCastShadows': False, 'SortMode': 'ViewDepth'}, **k))})
     def ref2(s, em): return {'system': s.sys, 'emitterName': em, 'rendererIndex': 0}
 
     def mesh(s, em, path):
@@ -131,7 +131,7 @@ def chain(meshes):
         x.sets(em, PU, ('Particles.Look', 'v4', LOOK))
         L, b, w = 'Particles.Look', 'sin(Particles.Roll)', 'cos(Particles.Roll)'
         x.sets(em, PU, ('Particles.MeshOrientation', 'q', f'float4({L}.w * {b} + {L}.x * {w}, {L}.y * {w} + {L}.z * {b}, {L}.z * {w} - {L}.y * {b}, {L}.w * {w} - {L}.x * {b})'), ('Particles.Lifetime', 'f', '(System.EndAge > 0.25) ? 0.0001 : Particles.Lifetime'))
-        x.mesh(em, F + 'SM_FX_ChainLink.SM_FX_ChainLink')
+        x.mesh(em, obj('SM_FX_ChainLink'))
     return x
 
 

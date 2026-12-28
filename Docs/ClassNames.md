@@ -48,7 +48,7 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
 | BattleMage | Spellbook | Not decided: astral spellbook on her now, gravity orb model ready (below) |
 | Monk | Fists | Stays, with nebula hand wraps that look like flaming / aura fists (user, 2026-12-25; nebula wraps on her; flames built 2026-12-25, not tested in game) |
 | Warrior | Spear | Not decided: five grey / silver models to choose from (below) |
-| Paladin | Hammer | Testing: two-handed Astral Warhammer (user, 2026-12-28). Fallback: Astral Paladin Sword + Astral Shield |
+| Paladin | Hammer | Two-handed Astral Warhammer (user, 2026-12-28, kept after the playtest). Fallback: Astral Paladin Sword + Astral Shield |
 | DarkKnight | Scythe | Moonblade |
 
 ### Weapon models
@@ -99,7 +99,7 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
     **Chain effect, built 2026-12-28** (user approved plan and mockup; seen in game 2026-12-28, user: "looks good for now"): Chain FX = `NS_Astral_Chain` (3D links `SM_FX_ChainLink`, wisps, dark smoke `M_FX_DarkSmoke`);
     wind-up = `NS_Astral_ChainWindup`, a Timed Niagara Effect on `AM_Darkknight_Chain_Throw` (forearm bone). It reads the catch and the pull from the dart's own movement, no C++. Made by `SourceArt/Textures/VFX/make_fx_chain.py`,
     `make_chain_link.py` and `run_chain_in_unreal.py`. `M_Chrome` and `M_Nebula` now have Used with Niagara Mesh Particles on. To undo: Chain FX back to None, delete the effect bar on the montage.
-- **Paladin: TESTING the two-handed Astral Warhammer** (user, 2026-12-28: all Warrior classes should have a two-handed theme). Three-attack combo `AM_Paladin_Melee_01` to `03` (`Content/Animations/Classes/Paladin`):
+- **Paladin: two-handed Astral Warhammer, kept after the playtest** (user, 2026-12-28: all Warrior classes should have a two-handed theme). Three-attack combo `AM_Paladin_Melee_01` to `03` (`Content/Animations/Classes/Paladin`):
   rising uppercut, waist-high sweep, leap and overhead slam that lands flat on the ground. Source: `paladin_warhammer.py`. Retimed 2026-12-28 after the user played it ("clunky"): first hit 0.30 s, next attack 0.60 s, slam 0.58 s. User after playing the new version: "much better".
   - Same playtest: camera stayed behind and the slam went through the enemy, because Enable Root Motion was off on the clips. `import_anims.py` and `make_montages.py` now set root motion and blend times on melee clips themselves.
   - `Wpn_Paladin_Base` melee slot now: Weapon Mesh `SM_AstralWarhammer`, `Paladin_M2_Draw`, `Paladin_M2_Holster_2H`, the three Off Hand fields None, Attack Speed 1.0, Damage 130 (slam x1.25), "Paladin's Hammer".
@@ -108,10 +108,13 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
     The flame burned at the hand because Allow CPU Access and Support Uniformly Distributed Sampling were off on this model; both are on now.
   - **Radiant Strike cast** (`AM_Paladin_Radiant_Strike`, 2026-12-28, user: "make the cast in the left hand"): left hand to the sky, the strike starts at 0.10 s (Release Shot, Off Hand), the fist comes down as the lightning hits 0.25 s later
     (Strike Delay on the weapon: change it and `paladin_radiant.py` must follow). The hammer trails low behind her, because held up it covers the crosshair. Hand glow, ring, bolt and thunder: next point.
-  - **Radiant Strike effects, built 2026-12-28** (user chose mockup v3: one thin angular bolt from the sky, small nebula in the glow; the first version was "too grand"). Not seen in the user's own play test yet. In `Content/VFX/Weapons`:
+  - **Radiant Strike effects, built 2026-12-28** (user chose mockup v3: one thin angular bolt from the sky, small nebula in the glow; the first version was "too grand"). In `Content/VFX/Weapons/Paladin`:
     `NS_Astral_StrikeWarning` (ring + starseed star; user parameters Color, Radius, Delay; the ring = Burst Radius. It is a decal, so it follows slopes and stairs, and skips legs and walls),
     `NS_Astral_RadiantStrike` (bolt 20 m tall, about 0.27 s, 11 sparks, short light; Color, Size), `NS_Astral_CastGlow` (Timed Niagara Effect on the cast montage, hand_l; Color, Size).
     `BP_Paladin_WeaponBase` > Event Graph: On Strike Telegraph shows the ring, On Strike plays the bolt + `SFX_Lightning_Hit` (Vefects). Color = FX Color of the ranged slot. A second strike weapon: move the two effects into the weapon table then.
+    **Needs a target** (user, 2026-12-28: "If the red dot doesn't detect an enemy the ranged shot shouldn't be allowed to go off"): no red dot = left click does nothing (`HasRangedTarget`, asked by the Input Buffer). Range 12 m like
+    the Dark Knight's chain (Trace Range 1200, was 2500), so she plays up close. An enemy right under the crosshair always counts, also a big one's foot. Dies mid-cast: the bolt lands where it was.
+    C++ built 2026-12-28 and played once by the user, no verdict yet. Also not heard back: does the cast feel right, is the thunder (0.7) or crackle (0.5) too loud. Damage 130 / 90 waits for the balance pass.
     Rule: gold rings are the player's. Enemy warnings use another color.
     Ranged slot Attack Sound = `SFX_Lightning_Cast`. `BP_WeaponBase` > WeaponFireSound plays it on the gun mesh, or on the character when there is no gun mesh (2026-12-28, volume 0.5; guns 0.05). The Warrior's placeholder pistol sound is cleared.
     Source: `SourceArt/Textures/VFX` > `make_fx_strike_textures.py`, `make_fx_strike.py`, `strike_effects.json`, `M_FX_StrikeBolt.hlsl`, `M_FX_StarSigil.hlsl`; built with `run_chain_in_unreal.py` (FILE = strike_effects.json), settled, restart test passed.
@@ -221,6 +224,8 @@ Two materials for every weapon: chrome and nebula. FX become nebula-style.
     Her row has Damage 0 in both slots.
     Importing an animation FBX through MCP: Skeletal Mesh Tools import_file into `/Temp/...` with import_animations, then duplicate the animation into `/Game`. The extra mesh stays in `/Temp` and disappears when Unreal closes.
   - `Wpn_Battlemage_Base` > both slots now: Weapon Mesh `SM_AstralSpellbook_Open_Paper`, Draw Socket `Battlemage_Book_Open`. First version: `SM_AstralSpellbook`, `Battlemage_Book`. Old: None, `Battlemage_Draw`. For the orb: Weapon Mesh `SM_AstralGravityOrb` and Off Hand Draw Socket `Battlemage_Orb` in both slots.
+- **Where the weapon effects are** (sorted by class 2026-12-28, user's request): `Content/VFX/Weapons/Paladin`, `Darkknight`, `Monk` = only that class uses it. `Shared` = hits, crits, trails, aura and their materials.
+  `Old_Versions` = nothing uses them, kept to go back to. A new class folder is made with its first effect. Move files only inside Unreal, then change `SourceArt/Textures/VFX/fx_paths.py` and `notifies.json`. Notes below may still say just `Content/VFX/Weapons`.
 - **VFX pass: started 2026-12-25** (user; it was planned for after all weapon models, but the Warrior, Paladin and Deadeye weapons are still undecided). The flames and glow seen in the reference images become a Niagara
   aura on every weapon. Parts 1 and 2 are built (below). Idea for the Monk, not built: small flicker when
   idle, full flames when fighting, bigger during Enlightenment. Watch out: red = enemy danger, purple = champions, gold = chests, white = health shards in the level design colors.

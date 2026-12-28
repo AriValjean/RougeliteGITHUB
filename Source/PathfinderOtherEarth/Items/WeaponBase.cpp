@@ -995,10 +995,20 @@ void AWeaponBase::NotifySkillsOfAttack(bool bMelee)
 // Ranged: fire rate
 // ----------------------------------------------------------------------
 
+float AWeaponBase::GetRangedStrikeRange() const
+{
+	return RangedSlotData.TraceRange > 0.f ? RangedSlotData.TraceRange : DefaultStrikeRange;
+}
+
+bool AWeaponBase::HasRangedTarget() const
+{
+	return RangedSlotData.Delivery != EAttackDelivery::Strike || FindStrikeTarget(GetRangedStrikeRange()) != nullptr;
+}
+
 bool AWeaponBase::TryFire()
 {
 	UWorld* World = GetWorld();
-	if (!World || AreAttacksBlocked())
+	if (!World || AreAttacksBlocked() || !HasRangedTarget())
 	{
 		return false;
 	}
@@ -1031,6 +1041,19 @@ void AWeaponBase::PerformFire()
 	if (bShotPending)
 	{
 		ReleaseShotNow();
+	}
+
+	// Strike: no enemy, no shot (a buffered click can lose its enemy before it goes off). Otherwise remember who it is for.
+	if (RangedSlotData.Delivery == EAttackDelivery::Strike)
+	{
+		AActor* Target = FindStrikeTarget(GetRangedStrikeRange());
+		if (!Target)
+		{
+			return;
+		}
+		StrikeShotTarget = Target;
+		StrikeShotLocation = Target->GetActorLocation();
+		bHasStrikeShot = true;
 	}
 
 	// Fire Rate Multiplier from skills (Sniper's Nest 0.5 = half as many shots per second).
@@ -2183,6 +2206,15 @@ AActor* AWeaponBase::FindStrikeTarget(float Range) const
 	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
 		FCollisionShape::MakeSphere(Range), Params);
 
+	// What the crosshair is on. The angle check below looks at the middle of an enemy, which can be far from the crosshair
+	// when a big one stands close: aiming at its foot has to count too.
+	FVector AimStart;
+	FVector AimDirection;
+	GetAimRay(Character, AimStart, AimDirection);
+	FHitResult CrosshairHit;
+	World->LineTraceSingleByObjectType(CrosshairHit, AimStart, AimStart + AimDirection * Range, FCollisionObjectQueryParams(ECC_Pawn), Params);
+	const AActor* CrosshairActor = CrosshairHit.GetActor();
+
 	AActor* Best = nullptr;
 	float BestDot = MinDot;
 	for (const FOverlapResult& Overlap : Overlaps)
@@ -2201,7 +2233,9 @@ AActor* AWeaponBase::FindStrikeTarget(float Range) const
 		{
 			continue;
 		}
-		const float Dot = FVector::DotProduct(ViewDirection, (Actor->GetActorLocation() - ViewLocation).GetSafeNormal());
+		const bool bUnderCrosshair = Actor == CrosshairActor;
+		const FVector AimedPart = bUnderCrosshair ? FVector(CrosshairHit.ImpactPoint) : Actor->GetActorLocation();
+		const float Dot = bUnderCrosshair ? 1.f : FVector::DotProduct(ViewDirection, (AimedPart - ViewLocation).GetSafeNormal());
 		if (Dot < BestDot)
 		{
 			continue;
@@ -2210,7 +2244,7 @@ AActor* AWeaponBase::FindStrikeTarget(float Range) const
 		FHitResult Block;
 		FCollisionQueryParams SightParams(Params);
 		SightParams.AddIgnoredActor(Actor);
-		if (World->LineTraceSingleByChannel(Block, Origin, Actor->GetActorLocation(), ECC_Visibility, SightParams))
+		if (World->LineTraceSingleByChannel(Block, Origin, AimedPart, ECC_Visibility, SightParams))
 		{
 			continue;
 		}
@@ -2231,11 +2265,24 @@ void AWeaponBase::PerformStrike(bool bMelee)
 	const float Range = Slot.TraceRange > 0.f ? Slot.TraceRange : DefaultStrikeRange;
 	const float Radius = FMath::Max(Slot.BurstRadius, 1.f);
 
-	// Locked enemy: strike under its feet. No enemy: the ground under the crosshair (so M1 always does something).
-	// Re-check now (the marker updates on a timer), so the strike always hits the freshest lockable enemy.
+	// Locked enemy: strike under its feet. Re-check now (the marker updates on a timer), so the strike always hits the
+	// freshest lockable enemy. None left since the click: the enemy that click was for, or the spot where it was.
 	AActor* Target = FindStrikeTarget(Range);
 	SetStrikeTarget(Target);
-	FVector Location = Target ? Target->GetActorLocation() : GetCrosshairAimPoint(Range);
+	FVector Location;
+	if (Target)
+	{
+		Location = Target->GetActorLocation();
+	}
+	else if (!bMelee && bHasStrikeShot)
+	{
+		const AActor* ShotTarget = StrikeShotTarget.Get();
+		Location = ShotTarget ? ShotTarget->GetActorLocation() : StrikeShotLocation;
+	}
+	else
+	{
+		Location = GetCrosshairAimPoint(Range); // called without a left click (a Blueprint, a melee slot)
+	}
 	FHitResult Ground;
 	FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(WeaponStrikeGround), false);
 	GroundParams.AddIgnoredActor(this);
@@ -2243,6 +2290,10 @@ void AWeaponBase::PerformStrike(bool bMelee)
 	if (Target)
 	{
 		GroundParams.AddIgnoredActor(Target);
+	}
+	else if (const AActor* ShotTarget = StrikeShotTarget.Get())
+	{
+		GroundParams.AddIgnoredActor(ShotTarget);
 	}
 	if (World->LineTraceSingleByChannel(Ground, Location + FVector(0.f, 0.f, 50.f), Location - FVector(0.f, 0.f, 1000.f), ECC_Visibility, GroundParams))
 	{
@@ -2271,8 +2322,7 @@ void AWeaponBase::UpdateStrikeTarget()
 		SetStrikeTarget(nullptr);
 		return;
 	}
-	const float Range = RangedSlotData.TraceRange > 0.f ? RangedSlotData.TraceRange : DefaultStrikeRange;
-	SetStrikeTarget(FindStrikeTarget(Range));
+	SetStrikeTarget(FindStrikeTarget(GetRangedStrikeRange()));
 }
 
 void AWeaponBase::SetStrikeTarget(AActor* NewTarget)

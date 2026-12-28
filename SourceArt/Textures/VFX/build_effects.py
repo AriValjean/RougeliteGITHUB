@@ -6,7 +6,7 @@ import re, sys
 import json
 N='NiagaraToolsets.NiagaraToolset_System.'
 A='editor_toolset.toolsets.asset.AssetTools.'
-F='/Game/VFX/Weapons/'
+from fx_paths import obj
 PLAN=[]
 def c(n,**k):
     """Writes the step down. The answer of a step that adds a module is its module name, filled in while running."""
@@ -56,7 +56,7 @@ SPACE='/Script/Niagara.ENiagaraCoordinateSpace'
 ES,EU,PS,PU='EmitterSpawnScript','EmitterUpdateScript','ParticleSpawnScript','ParticleUpdateScript'
 def fresh(name,uservars):
     """The runner creates the system if it is missing and empties it first."""
-    PLAN.clear(); sy=ref(F+name+'.'+name)
+    PLAN.clear(); sy=ref(obj(name))
     c(N+'AddUserVariables',system=sy,variablesToAdd=[{'name':k,'description':d,'type':{'classStructOrEnum':ref(TY[t])},'defaultValue':{'struct':ref(TY[t]),'value':v}} for k,t,v,d in uservars])
     return sy
 def finish(sy): return {'system':sy['refPath'],'steps':PLAN}
@@ -93,7 +93,7 @@ def trail(sy,test):
     e.params(PS,Color=('col','float4(User.Color.rgb, 1.0)'))
     e.params(PU,Color=('col','float4(User.Color.rgb, 1.0 - Particles.NormalizedAge)'))
     uv=dict(leadingEdgeMode='SmoothTransition',trailingEdgeMode='SmoothTransition',bEnablePerParticleUOverride=False,bEnablePerParticleVRangeOverride=False,offset={'x':0,'y':0},scale={'x':1,'y':1})
-    e.rend(Material=ref(F+'M_FX_NebulaTrail.M_FX_NebulaTrail'),FacingMode='CustomSideVector',UV0Settings=dict(uv,distributionMode='ScaledUniformly',tilingLength=100),
+    e.rend(Material=ref(obj('M_FX_NebulaTrail')),FacingMode='CustomSideVector',UV0Settings=dict(uv,distributionMode='ScaledUniformly',tilingLength=100),
         UV1Settings=dict(uv,distributionMode='TiledFromStartOverRibbonLength',tilingLength=160),TessellationMode='Custom',TessellationFactor=16,bUseConstantFactor=False,TessellationAngle=4,bCastShadows=False,bUseGeometryNormals=False)
     # --- star specks and wisps left behind
     for nm,rate,life,size,mix,spd in (('StarSpecks','User.SparkRate','lerp(0.22, 0.5, rand(1.0))','lerp(4.0, 11.0, pow(rand(1.0), 3.0))','float4(1, 0.35, 0, 0)','60'),
@@ -108,7 +108,7 @@ def trail(sy,test):
                  DynamicMaterialParameter=('v4',mix))
         grow='(1.0 - Particles.NormalizedAge * Particles.NormalizedAge)' if nm=='StarSpecks' else '(0.7 + 0.7 * Particles.NormalizedAge)'
         e.params(PU,Color=('col','float4(User.Color.rgb, 1.0 - Particles.NormalizedAge)'),SpriteSize=('v2','float2(1, 1) * Particles.StartSize * '+grow))
-        e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+        e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
 
 HIT_VARS=[('Color','col',RED,'Main color of the hit. Everything else follows from it.'),('Size','f',{'value':1.0},'Makes the whole hit bigger or smaller.')]
 def hit(sy,crit,test,at=(0,0,0),pre=''):
@@ -137,7 +137,7 @@ def hit(sy,crit,test,at=(0,0,0),pre=''):
         if spd: u['Velocity']=('v3','Particles.Velocity * saturate(1.0 - %.3f * Engine.DeltaTime)'%(drag/T))
         e.params(PU,**u)
         if spd: e.ensure(PU,'Solvers/SolveForcesAndVelocity')
-        e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+        e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
 
 WHITE={'r':1.0,'g':1.0,'b':1.0,'a':1.0}
 def burst(sy,crit,test,at=(0,0,0),pre=''):
@@ -164,7 +164,7 @@ def burst(sy,crit,test,at=(0,0,0),pre=''):
     e.params(PS,StartSize=('f','%.1f * lerp(0.32, 1.0, pow(rand(1.0), 1.5)) * %s'%(L,SC)),SpriteRotation=('f','(float(Particles.UniqueID) + rand(1.0) * 0.95) * %.4f'%(360.0/n)),
              DynamicMaterialParameter=('v4','float4(1, %s, rand(1.0))'%('0.55, 0' if not crit else '1.6, 0.9')),CameraOffset=('f','%d.0'%CAM))
     e.params(PU,Color=COL,SpriteSize=('v2','float2((Particles.StartSize * 0.15 + %s) * (1.0 - 0.55 * %s), Particles.StartSize * (0.6 + 0.4 * (1.0 - pow(1.0 - %s, 3.0))))'%('9.0' if not crit else '6.0',X,X)))
-    e.rend(Material=ref(F+'M_FX_Spike.M_FX_Spike'),PivotInUVSpace={'x':0.5,'y':1.0},bCastShadows=False)
+    e.rend(Material=ref(obj('M_FX_Spike')),PivotInUVSpace={'x':0.5,'y':1.0},bCastShadows=False)
     # --- round sprites
     k=1.0 if not crit else 1.7
     rows=[('Glow',1,'%.2f'%(.12 if not crit else .2),'%.1f'%(80*k),'(0.8 + 0.4 * x)',None,0,'float4(0, %s, 0, 0)'%('0.7' if not crit else '1.0'),'0.0',CAM-4),
@@ -180,7 +180,7 @@ def burst(sy,crit,test,at=(0,0,0),pre=''):
         if spd: u['Velocity']=('v3','Particles.Velocity * saturate(1.0 - %.3f * Engine.DeltaTime)'%(drag/T))
         e.params(PU,**u)
         if spd: e.ensure(PU,'Solvers/SolveForcesAndVelocity')
-        e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+        e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
 
 QUAT='normalize(float4(0.0, -Particles.Dir.z, Particles.Dir.y, 1.0001 + Particles.Dir.x))'   # turns +X toward Dir
 def burst3d(sy,crit):
@@ -199,19 +199,19 @@ def burst3d(sy,crit):
         m=e.add(EU,'Emitter/SpawnBurst_Instantaneous'); e.put(EU,m,'Spawn Count',it(count))
         if at: e.put(EU,m,'Spawn Time',fl(at))
         e.put(PS,I,'Lifetime',hl(life)); return e
-    mesh=lambda n: dict(meshes=[{'mesh':ref(F+n+'.'+n)}],bCastShadows=False)
+    mesh=lambda n: dict(meshes=[{'mesh':ref(obj(n))}],bCastShadows=False)
     # 1. flash: so bright that it blooms, gone at once
     for nm,size,b,lf in (('Flash',120,3.2,.07),('Halo',230,.4,.16)):
         e=base(nm,1,'%.2f'%(lf*(1 if not crit else 1.3)))
         e.params(PS,StartSize=('f','%.1f * %s'%(size*k,SC)),DynamicMaterialParameter=('v4','float4(0, %.2f, 0, 0)'%(b*(1 if not crit else 1.5))),CameraOffset=('f','%d.0'%(CAM-10)))
-        e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.8 + 0.4 * %s)'%X)); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+        e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.8 + 0.4 * %s)'%X)); e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
     # 1b. dark smoke behind it for a moment, so white and pale colors also stand out on a bright floor
     e=base('Backing',6 if not crit else 9,'lerp(0.2, 0.32, rand(1.0))' if not crit else 'lerp(0.26, 0.4, rand(1.0))')
     e.params(PS,Dir=('v3','normalize(%s)'%ball))
     e.params(PS,StartSize=('f','lerp(70.0, 105.0, rand(1.0)) * %.2f * %s'%(k/1.5,SC)),SpriteRotation=('f','rand(1.0) * 360.0'),Velocity=('v3','Particles.Dir * lerp(120.0, 330.0, rand(1.0)) * %.2f * %s'%(k/1.5,SC)),
              DynamicMaterialParameter=('v4','float4(0, 0, 2.2, rand(1.0))'),CameraOffset=('f','%d.0'%(CAM-60)))
     e.params(PU,Color=('col','float4(User.Color.rgb * %s, 1.0 - %s)'%('0.02' if not crit else '0.05',X)),SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.7 + 0.6 * %s)'%X),Velocity=slow(7))
-    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
     # 2. needles in all directions, some right at the camera
     n,L,lf=(22,165.0,.32) if not crit else (36,240.0,.42)
     e=base('Needles',n,'%.2f * lerp(0.65, 1.0, rand(1.0))'%lf)
@@ -239,19 +239,19 @@ def burst3d(sy,crit):
              DynamicMaterialParameter=('v4','float4(1, 2.0, 0.6, rand(1.0))'),CameraOffset=('f','%d.0'%CAM))
     e.params(PU,Color=COL,SpriteSize=('v2','float2(3.2 - 1.8 * {0}, clamp(length(Particles.Velocity) * 0.045, 3.0, Particles.StartSize))'.format(X)),
              Velocity=('v3','Particles.Velocity * saturate(1.0 - 8.0 * Engine.DeltaTime) + float3(0, 0, -160) * Engine.DeltaTime'))
-    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(F+'M_FX_Spike.M_FX_Spike'),Alignment='VelocityAligned',bCastShadows=False)
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(obj('M_FX_Spike')),Alignment='VelocityAligned',bCastShadows=False)
     # 6. a moment later: nebula mist behind it all
     e=base('Mist',5 if not crit else 10,'lerp(0.3, 0.55, rand(1.0))',.04)
     e.params(PS,Dir=('v3','normalize(%s)'%ball))
     e.params(PS,StartSize=('f','lerp(34.0, 62.0, rand(1.0)) * %.2f * %s'%(k,SC)),SpriteRotation=('f','rand(1.0) * 360.0'),Velocity=('v3','Particles.Dir * lerp(60.0, 200.0, rand(1.0)) * %.2f * %s'%(k,SC)),
              DynamicMaterialParameter=('v4','float4(0, 0, %s, rand(1.0))'%('0.45' if not crit else '0.95')),CameraOffset=('f','%d.0'%(CAM-45)))
     e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.6 + 0.9 * %s)'%X),Velocity=slow(6))
-    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+    e.ensure(PU,'Solvers/SolveForcesAndVelocity'); e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
     if crit:
         # 7. the starseed star, so a crit also has its own shape on white weapons
         e=base('Star',1,'0.38')
         e.params(PS,StartSize=('f','165.0 * %s'%SC),SpriteRotation=('f','(rand(1.0) - 0.5) * 16.0'),DynamicMaterialParameter=('v4','float4(1.2, 0, 0, 0)'),CameraOffset=('f','%d.0'%(CAM+12)))
-        e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.55 + 0.55 * (1.0 - (1.0 - {0}) * (1.0 - {0})))'.format(X))); e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+        e.params(PU,Color=COL,SpriteSize=('v2','float2(1, 1) * Particles.StartSize * (0.55 + 0.55 * (1.0 - (1.0 - {0}) * (1.0 - {0})))'.format(X))); e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
         # 8. light on the enemy and the floor (no shadows)
         e=base('Light',1,'0.16')
         e.params(PS,LightRadius=('f','420.0 * %s'%SC)); e.params(PU,Color=('col','float4(User.Color.rgb * 8.0 * (1.0 - {0}) * (1.0 - {0}), 1.0)'.format(X))); e.swap('Light',bAlphaScalesBrightness=False)
@@ -292,7 +292,7 @@ def aura(sy,fists):
         e.params(PU,Color=('col','float4(User.Color.rgb, %s)'%FADE),SpriteSize=('v2','Particles.StartSize * '+re.sub(r'\bx\b',X,grow)),
                  Velocity=('v3','Particles.Velocity * saturate(1.0 - 1.2 * Engine.DeltaTime)'))
         e.ensure(PU,'Solvers/SolveForcesAndVelocity')
-        e.rend(Material=ref(F+'M_FX_NebulaSprite.M_FX_NebulaSprite'),bCastShadows=False)
+        e.rend(Material=ref(obj('M_FX_NebulaSprite')),bCastShadows=False)
 SWORD='/Game/items/Weapons/Rogue_Weapons/SM_AstralSword.SM_AstralSword'
 
 COOL={'r':0.93,'g':0.97,'b':1.0,'a':1.0}
@@ -311,7 +311,7 @@ def radiant(sy,crit):
         m=e.add(EU,'Emitter/SpawnBurst_Instantaneous'); e.put(EU,m,'Spawn Count',it(count))
         if at: e.put(EU,m,'Spawn Time',fl(at))
         e.put(PS,I,'Lifetime',hl(life)); return e
-    mat=lambda e,**p: e.rend(Material=ref(F+'M_FX_Radiant.M_FX_Radiant'),bCastShadows=False,**p)
+    mat=lambda e,**p: e.rend(Material=ref(obj('M_FX_Radiant')),bCastShadows=False,**p)
     def card(nm,at,life,size,kind,heat,bright,grow,cam,count=1,squash='1.0',turn='rand(1.0) * 360.0'):
         """flat pictures that face the camera"""
         e=base(nm,count,life,at)

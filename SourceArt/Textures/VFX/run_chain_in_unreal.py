@@ -5,7 +5,7 @@ In Niagara code: asin gives wrong angles and smoothstep doesn't compile (2026-12
 import json
 N='NiagaraToolsets.NiagaraToolset_System.'
 A='editor_toolset.toolsets.asset.AssetTools.'
-F='/Game/VFX/Weapons/'
+F=''      # the folder, taken from the plan (fx_paths.py decides it)
 P='C:/Users/ariva/Documents/Unreal Projects/testbackupfolder/RougeLiteProject/'
 FILE='chain_effects.json'      # or strike_effects.json (make_fx_strike.py)
 NAME='NS_Astral_Chain'
@@ -53,7 +53,9 @@ def check(sy):
     s=c(N+'GetSystemCompileState',system=sy_(sy))
     return {'status':s['aggregateStatus'],'bad':[[x['emitterName'],x['scriptName'],x['errorSummary'][:300],[e['message'][:300] for e in x['compileEvents'] if e['severity'] in ('Error','Warning')][:4]] for x in s['scripts'] if x['lastCompileStatus'] not in ('UpToDate',)]}
 def run():
+    global F
     if c('EditorToolset.EditorAppToolset.IsPIERunning'): return {'stop':'the game is running'}
     with open(P+'SourceArt/Textures/VFX/'+FILE,'r') as f: plan=json.loads(f.read())[NAME]
     if isinstance(plan['system'],dict): plan['system']=plan['system']['refPath']
+    F=plan['system'].rsplit('/',1)[0]+'/'
     return build(plan) if MODE=='build' else check(plan['system'])

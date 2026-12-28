@@ -1,5 +1,18 @@
 {
   "/Game/Animations/Classes/Monk/AS_Monk_Palm_Left": "SourceArt/Animations/Monk/AS_Monk_Palm_Left.fbx",
   "/Game/Animations/Classes/Monk/AS_Monk_Palm_Right": "SourceArt/Animations/Monk/AS_Monk_Palm_Right.fbx",
-  "/Game/Animations/Classes/Monk/AS_Monk_Palm_Both": "SourceArt/Animations/Monk/AS_Monk_Palm_Both.fbx"
+  "/Game/Animations/Classes/Monk/AS_Monk_Palm_Both": "SourceArt/Animations/Monk/AS_Monk_Palm_Both.fbx",
+  "/Game/Animations/Classes/Daredevil/AS_Daredevil_Pistol_Right": "SourceArt/Animations/Daredevil/AS_Daredevil_Pistol_Right.fbx",
+  "/Game/Animations/Classes/Daredevil/AS_Daredevil_Pistol_Left": "SourceArt/Animations/Daredevil/AS_Daredevil_Pistol_Left.fbx",
+  "/Game/Animations/Classes/Daredevil/AS_Daredevil_Holster_Pistols": "SourceArt/Animations/Daredevil/AS_Daredevil_Holster_Pistols.fbx",
+  "/Game/Animations/Classes/Daredevil/AS_Daredevil_Holster_Greatsword": "SourceArt/Animations/Daredevil/AS_Daredevil_Holster_Greatsword.fbx",
+  "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_01": "SourceArt/Animations/Assassin/AS_Assassin_Melee_01.fbx",
+  "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_02": "SourceArt/Animations/Assassin/AS_Assassin_Melee_02.fbx",
+  "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_03": "SourceArt/Animations/Assassin/AS_Assassin_Melee_03.fbx",
+  "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_04": "SourceArt/Animations/Assassin/AS_Assassin_Melee_04.fbx",
+  "/Game/Animations/Classes/Assassin/AS_Assassin_Holster_Daggers": "SourceArt/Animations/Assassin/AS_Assassin_Holster_Daggers.fbx",
+  "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_01": "SourceArt/Animations/Darkknight/AS_Darkknight_Melee_01.fbx",
+  "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_02": "SourceArt/Animations/Darkknight/AS_Darkknight_Melee_02.fbx",
+  "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_03": "SourceArt/Animations/Darkknight/AS_Darkknight_Melee_03.fbx",
+  "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_04": "SourceArt/Animations/Darkknight/AS_Darkknight_Melee_04.fbx"
 }

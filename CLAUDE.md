@@ -119,7 +119,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   deleted (it silently overwrote the weapon table); the C++ in `Balance/` and its Project Settings line still exist, and with no table the game uses `DT_WeaponDataCPP`.
 - **Weapon damage target (user, 2026-12-25):** every weapon kills a basic enemy (250 to 300 health, stage 1, first room) in 3 to 4 attacks: light hits 80, heavy ones
   105 to 130; weapons differ by speed, area and crit. All 12 rows set that way, NOT playtested. Ranged Attack Speed must never be 0: it then fires every frame.
-  Still open: skill damage (many 20 to 60) is now low next to weapons; Assassin and Daredevil have no melee montages, so their melee can't hit.
+  Still open: skill damage (many 20 to 60) is now low next to weapons. The Assassin's melee (2026-12-27): 4 attacks, base 80, slashes 1 to 3 hit twice for 0.4 each, the dash finisher once for 1.0; approved in play. The Dark Knight's melee (2026-12-27): 4 attacks, base 120, hits 1.0 / 1.0 / 0.5 + 0.5 / 0.5 + 1.0; NOT playtested.
 - Every weapon hit goes through **Apply Weapon Hit** (or AWeaponProjectile), so damage, crit, impact FX,
   poise and on-hit effects run in one place. Abilities never crit unless the player has `Skill.CanCrit`.
 - **Aiming (2026-12-26, works in play; the chest fallback for skills and Ricochet's cover check are built, not confirmed in play yet):** weapons and skills aim through `AWeaponBase::FindCrosshairAimPoint` (starts level with the
@@ -131,7 +131,7 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   when a shot starts 45 degrees or more off. `Core/PlayerAnimInstance` (parent of ABP_PlayerCharacter) keeps the feet planted, then steps them. Turn clips per class: `Turn Clips` in each layers Blueprint
   (`Core/ClassLayersAnimInstance`); they must match that class's idle stance and be on a skeleton SK_Mannequin lists as compatible (Archer and Mage packs are, Gun_and_Sword isn't). `Fire` only plays the montage;
   `Release Shot` makes the shot, at the montage's Release Shot notify or right away without one, and never before the body faces the aim.
-- **Animations from code:** poses in `SourceArt/Scripts/Animations` (`palm_anim.py` + `monk_palms.py`), then `anim_setup.py` inside Unreal (FBX to clip, montage, notifies; lists in the .json files).
+- **Animations from code:** poses in `SourceArt/Scripts/Animations` (`palm_anim.py` with `poses=monk_palms`, `daredevil_pistols`, `daredevil_holsters` or `assassin_holster`; melee combos with `combo_anim.py`, `combo=darkknight_scythe`: keeps a pack combo's upper body and builds new footwork, because pack feet often slide; `assassin_daggers.py` is the older version made only for her), then `anim_setup.py` inside Unreal (FBX to clip, montage, notifies; lists in the .json files).
 - Soft references must be loaded before use (Set Attack Slots preloads weapon assets on equip).
 - Blueprint child overrides must call Parent unless replacing on purpose.
 - Socket names in DT_WeaponDataCPP are plain text: renaming a skeleton socket does not update the table.

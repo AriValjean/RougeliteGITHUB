@@ -1,7 +1,10 @@
-"""Monk palm shots (upper body) for the player skeleton (SKM_Quinn): Left, Right (the Monk alternates these) and Both (not used by the Monk; meant for a ranged slot modification). Reference: Risk of Rain 2's Seeker.
+"""Posed upper-body animations for the player skeleton (SKM_Quinn): shots and put-aways. One file per set of poses, picked with poses=:
+  monk_palms (default)    the Monk's palm shots. Reference: Risk of Rain 2's Seeker
+  daredevil_pistols       the Daredevil's pistol shots, left and right. Reference: Risk of Rain 2's Commando
+  daredevil_holsters      the Daredevil's two put-aways
 
-Run: blender -b --factory-startup --python SourceArt/Scripts/Animations/palm_anim.py -- <clip|all> [sheet] [export] [out=<folder>]
-Needs Saved/SKM_Quinn.FBX (Content Browser: Asset Actions > Export). Uses the rig class in hammer_anim.py (same folder). The poses live in monk_palms.py.
+Run: blender -b --factory-startup --python SourceArt/Scripts/Animations/palm_anim.py -- <clip|all> [poses=<file>] [sheet] [export] [out=<folder>]
+Needs Saved/SKM_Quinn.FBX (Content Browser: Asset Actions > Export). Uses the rig class in hammer_anim.py (same folder). What the pose keys mean is explained in monk_palms.py.
 Only spine_01 and up is used in game (UpperBody slot), so the legs here just stand still. Units: cm and degrees, she faces forward = 0, left = +, up = +.
 """
 import bpy, sys, os, math, importlib
@@ -80,7 +83,7 @@ def stage():
     m = bpy.data.materials.new('body'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.75, .78, .84, 1); return m
 
 
-def sheet(rig, name, poses, times, out, release):
+def sheet(rig, name, poses, times, out):
     sc = bpy.context.scene; W, H = 300, 400; sc.render.resolution_x, sc.render.resolution_y = W, H
     cam = bpy.data.objects.get('cam')
     if not cam: cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); cam.data.type = 'ORTHO'; cam.data.ortho_scale = 2.0
@@ -103,7 +106,7 @@ def export(rig, arm, body, name, poses, out):
 
 
 def main():
-    args = sys.argv[sys.argv.index('--') + 1:]; sys.path.insert(0, HERE); data = importlib.import_module('monk_palms')
+    args = sys.argv[sys.argv.index('--') + 1:]; sys.path.insert(0, HERE); data = importlib.import_module(next((a[6:] for a in args if a.startswith('poses=')), 'monk_palms'))
     out = next((a[4:] for a in args if a.startswith('out=')), os.path.join(ROOT, 'Saved', 'AnimPreview')); os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=os.path.join(ROOT, 'Saved', 'SKM_Quinn.FBX')); arm = bpy.data.objects['root']
     for o in list(bpy.data.objects):
@@ -118,7 +121,7 @@ def main():
         for k in range(round(clip['length'] * FPS) + 1): info = {}; poses.append(solve(rig, at(k / FPS), info)); rows.append(info)
         print('==', name, len(poses), 'frames')
         for k in rows[0]: print('  %-8s' % k, [round(r[k]) for r in rows][::3])
-        if 'sheet' in args: arm.animation_data_clear(); sheet(rig, name, poses, clip['sheet'], out, clip['release'])
+        if 'sheet' in args: arm.animation_data_clear(); sheet(rig, name, poses, clip['sheet'], out)
         if 'export' in args: export(rig, arm, body, name, poses, out)
 
 

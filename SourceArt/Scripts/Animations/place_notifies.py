@@ -1,13 +1,15 @@
-"""Places the hit bars, Combo Window and Cancel Window on melee montages, and Release Shot on ranged ones. Runs INSIDE Unreal, not in a terminal.
+"""Places the hit bars, Weapon Trail, Combo Window and Cancel Window on melee montages, Release Shot on ranged ones and Holster Weapon on put-aways. Runs INSIDE Unreal, not in a terminal.
 
 Run: in the Cmd box at the bottom of the editor:  py "<project folder>/SourceArt/Scripts/Animations/place_notifies.py"
 What to place: notifies.json (same folder). Frames are 60 per second, counted from the start of the montage.
   hits    [first frame, last frame, "MainHand" / "OffHand" / "BothHands" / "RightFoot" / "LeftFoot" (kicks), damage multiplier]   one entry per hit bar, never overlapping
   combo   [first, last]     cancel  [first, last]     (a last frame past the end stops at the end)
           Open the Cancel Window after the Combo Window: walking inside it ends the swing AND the combo. A dash can always cut a swing short.
+  trail   [first, last, "MainHand" / "OffHand" / "BothHands"]     the blade trail, over the slash itself
   release [frame, "MainHand" / "OffHand" / "BothHands"]     ranged montages: when the shot leaves and from which hand
+  holster frame     put-aways: when the weapon snaps to its holster
   Leave out what a montage doesn't need.
-  replace true = remove the bars and Release Shots that are there first. Other notifies (sound, trail, burst) stay.
+  replace true = remove the bars, Release Shots and Holster Weapons that are there first, and the trail if the entry has one. Other notifies (sound, burst) stay.
 Safe to run again: without "replace", a montage that already has any notify is skipped, never changed. The whole list is checked before anything changes.
 Uses unreal.AnimationLibrary (Epic's Python API). Results: Output Log, lines with "place_notifies".
 """
@@ -22,13 +24,15 @@ HANDS = {'MainHand': 'MAIN_HAND', 'OffHand': 'OFF_HAND', 'BothHands': 'BOTH_HAND
 CLASSES = {'hit': '/Game/Animations/AnimationNotifyStates/AnimNS_HitDetection.AnimNS_HitDetection_C',
            'combo': '/Script/PathfinderOtherEarth.AnimNotifyState_ComboWindow',
            'cancel': '/Script/PathfinderOtherEarth.AnimNotifyState_CancelWindow',
-           'release': '/Script/PathfinderOtherEarth.AnimNotify_ReleaseShot'}
-TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3', 'release': '1'}
+           'trail': '/Script/PathfinderOtherEarth.AnimNotifyState_WeaponTrail',
+           'release': '/Script/PathfinderOtherEarth.AnimNotify_ReleaseShot',
+           'holster': '/Script/PathfinderOtherEarth.AnimNotify_HolsterWeapon'}
+TRACKS = {'hit': '1', 'combo': '2', 'cancel': '3', 'trail': '4', 'release': '1', 'holster': '1'}
 
 
 def bars(spec):
     """(kind, bar) for every bar of one montage."""
-    return [('hit', b) for b in spec.get('hits', [])] + [(k, spec[k]) for k in ('combo', 'cancel') if k in spec]
+    return [('hit', b) for b in spec.get('hits', [])] + [(k, spec[k]) for k in ('trail', 'combo', 'cancel') if k in spec]
 
 
 def check(path, spec, montage):
@@ -46,6 +50,10 @@ def check(path, spec, montage):
             bad.append('%s: release frame %s does not fit in %.0f frames' % (path, frame, last))
         if hand not in HANDS:
             bad.append('%s: unknown hand %s' % (path, hand))
+    if 'holster' in spec and not 0 < spec['holster'] < last:
+        bad.append('%s: holster frame %s does not fit in %.0f frames' % (path, spec['holster'], last))
+    if 'trail' in spec and spec['trail'][2] not in HANDS:
+        bad.append('%s: unknown hand %s' % (path, spec['trail'][2]))
     hits = sorted(spec.get('hits', []), key=lambda h: h[0])
     for a, b in zip(hits, hits[1:]):
         if b[0] <= a[1]:
@@ -66,14 +74,16 @@ def place(montage, classes, kind, first, last):
     return state
 
 
-def place_release(montage, classes, frame, hand):
-    track = TRACKS['release']
+def place_moment(montage, classes, kind, frame, hand=None):
+    """A notify at one frame: Release Shot (with its hand) or Holster Weapon."""
+    track = TRACKS[kind]
     if not LIB.is_valid_anim_notify_track_name(montage, track):
         LIB.add_animation_notify_track(montage, track)
-    notify = LIB.add_animation_notify_event(montage, track, frame / FPS, classes['release'])
+    notify = LIB.add_animation_notify_event(montage, track, frame / FPS, classes[kind])
     if not notify:
-        raise RuntimeError('Unreal did not create the Release Shot on %s' % montage.get_name())
-    notify.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[hand]))
+        raise RuntimeError('Unreal did not create the %s marker on %s' % (kind, montage.get_name()))
+    if hand:
+        notify.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[hand]))
 
 
 def is_ours(event, classes):
@@ -102,9 +112,10 @@ def main():
             continue
         with unreal.ScopedEditorTransaction('Place melee notifies'):
             montage.modify()
-            for name in {str(e.get_editor_property('notify_name')) for e in old if is_ours(e, classes)}:
+            ours = {k: c for k, c in classes.items() if k != 'trail' or 'trail' in spec}      # a trail placed by hand stays
+            for name in {str(e.get_editor_property('notify_name')) for e in old if is_ours(e, ours)}:
                 LIB.remove_animation_notify_events_by_name(montage, name)
-            left = [e for e in LIB.get_animation_notify_events(montage) if is_ours(e, classes)]
+            left = [e for e in LIB.get_animation_notify_events(montage) if is_ours(e, ours)]
             if left:
                 raise RuntimeError('%d old bars could not be removed from %s' % (len(left), path))
             for kind, bar in bars(spec):
@@ -112,8 +123,12 @@ def main():
                 if kind == 'hit':
                     state.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[bar[2]]))
                     state.set_editor_property('damage_multiplier', float(bar[3]))
+                elif kind == 'trail':
+                    state.set_editor_property('hand', getattr(unreal.WeaponHand, HANDS[bar[2]]))
             if 'release' in spec:
-                place_release(montage, classes, *spec['release'])
+                place_moment(montage, classes, 'release', *spec['release'])
+            if 'holster' in spec:
+                place_moment(montage, classes, 'holster', spec['holster'])
         saved = unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
         unreal.log('place_notifies: %s done, %d notifies, saved: %s' % (path, len(LIB.get_animation_notify_events(montage)), saved))
 

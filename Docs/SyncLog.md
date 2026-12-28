@@ -2,6 +2,27 @@
 
 Written by the daily notes sync. Newest entry first; the newest 14 are kept.
 
+## 2026-12-27
+
+- Synced commit: 1305d2d70085bcd4f4a838179b352181bb303093 (kept on purpose: CLAUDE.md was skipped. Everything else was compared up to
+  5a6cb1002370c75208d26694bd0701163754f38c.)
+- Changes since 1305d2d7: Gororan's fight, cinematics and sound framework; 16 accessories; own weapon models and weapon effects; cave exit
+  room; dash auto-target; Returnal camera; crosshair aiming; run state in C++; leveling removed; hit bars, turn in place and Release Shot;
+  Battle Mage, Warrior and Monk attack montages; Paladin sword and shield.
+- Uncommitted: Assassin and Daredevil animations (scripts, .json lists, new .fbx files), `BP_Assassin_WeaponBase`, `DT_WeaponDataCPP`,
+  `SK_Mannequin`, `SKM_Quinn`, CLAUDE.md. Untracked files in Content were not checked.
+- Updated: To-do list: ticked "Ground telegraphs" and "Boss extras" (both built with Gororan). Google Doc: Paladin weapon, dash
+  auto-target, date. Level docs: nothing to change.
+- Skipped: CLAUDE.md, another session was saving it. Still to add there:
+  - Run state is in C++: `UPathfinderRunSubsystem` carries accessories and health between rooms (Save Player / Restore Player), and only
+    `URoomFlowSubsystem` resets run data. The line that says `GI_RogueliteGame` > `LoadRunState` restores accessories is out of date.
+  - The Hit Window notify (C++ parent of `AnimNS_HitDetection`): one bar = one hit with its own Damage Multiplier, by a hand or a foot;
+    bars never overlap.
+  - The Secondary skill slot (E key) in C++. A kit with None there has no E skill.
+- Open: `LevelDesignDecisions.md` is a copy of rev 130, the live Claude Doc is at rev 151.
+- Answered by the user: `Forest_Start_Claude` lost an enemy (not important); the boss bar's trailing damage bar is done (ticked in the
+  to-do list); the Warrior's weapon is still undecided (Google Doc corrected).
+
 ## 2026-12-24
 
 - Synced commit: 1305d2d70085bcd4f4a838179b352181bb303093

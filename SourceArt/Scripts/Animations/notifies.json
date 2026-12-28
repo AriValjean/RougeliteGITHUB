@@ -25,5 +25,22 @@
   },
   "/Game/Animations/Classes/Monk/AM_Monk_Palm_Left": { "release": [9, "OffHand"] },
   "/Game/Animations/Classes/Monk/AM_Monk_Palm_Right": { "release": [9, "MainHand"] },
-  "/Game/Animations/Classes/Monk/AM_Monk_Palm_Both": { "release": [11, "BothHands"] }
+  "/Game/Animations/Classes/Monk/AM_Monk_Palm_Both": { "release": [11, "BothHands"] },
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_01": {"hits": [[21, 33, "MainHand", 1.0]], "trail": [19, 36, "MainHand"], "combo": [38, 62], "cancel": [43, 131]},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_02": {"hits": [[22, 27, "MainHand", 1.0]], "trail": [20, 30, "MainHand"], "combo": [38, 62], "cancel": [43, 126]},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_03": {"hits": [[4, 14, "MainHand", 1.0]], "trail": [2, 17, "MainHand"], "combo": [44, 66], "cancel": [49, 116]},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_04": {"hits": [[19, 27, "MainHand", 1.0]], "trail": [17, 30, "MainHand"], "combo": [44, 62], "cancel": [49, 106]},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Pistol_Right": {"release": [3, "MainHand"]},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Pistol_Left": {"release": [3, "OffHand"]},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Holster_Pistols": {"holster": 21},
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Holster_Greatsword": {"holster": 32},
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_01": {"hits": [[10, 14, "OffHand", 0.4], [17, 21, "MainHand", 0.4]], "trail": [8, 23, "BothHands"], "combo": [31, 53], "cancel": [36, 86]},
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_02": {"hits": [[7, 11, "MainHand", 0.4], [14, 18, "OffHand", 0.4]], "trail": [5, 21, "BothHands"], "combo": [31, 53], "cancel": [36, 89]},
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_03": {"hits": [[5, 9, "OffHand", 0.4], [13, 18, "MainHand", 0.4]], "trail": [3, 20, "BothHands"], "combo": [28, 50], "cancel": [33, 87]},
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_04": {"hits": [[20, 27, "BothHands", 1.0]], "trail": [17, 29, "BothHands"], "combo": [48, 70], "cancel": [53, 98]},
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Holster_Daggers": {"holster": 18},
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_01": {"hits": [[24, 30, "MainHand", 1.0]], "trail": [17, 31, "MainHand"], "combo": [40, 62], "cancel": [46, 119]},
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_02": {"hits": [[24, 29, "MainHand", 1.0]], "trail": [19, 31, "MainHand"], "combo": [38, 60], "cancel": [44, 107]},
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_03": {"hits": [[10, 15, "MainHand", 0.5], [23, 28, "MainHand", 0.5]], "trail": [5, 31, "MainHand"], "combo": [42, 64], "cancel": [48, 117]},
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": {"hits": [[30, 36, "MainHand", 0.5], [49, 54, "MainHand", 1.0]], "trail": [28, 56, "MainHand"], "combo": [62, 84], "cancel": [66, 157]}
 }

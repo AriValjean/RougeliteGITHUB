@@ -2,5 +2,22 @@
   "/Game/Animations/Classes/Monk/AM_Monk_ChiBlast": "/Game/Animations/Classes/Monk/AS_Monk_ChiBlast",
   "/Game/Animations/Classes/Monk/AM_Monk_Palm_Left": "/Game/Animations/Classes/Monk/AS_Monk_Palm_Left",
   "/Game/Animations/Classes/Monk/AM_Monk_Palm_Right": "/Game/Animations/Classes/Monk/AS_Monk_Palm_Right",
-  "/Game/Animations/Classes/Monk/AM_Monk_Palm_Both": "/Game/Animations/Classes/Monk/AS_Monk_Palm_Both"
+  "/Game/Animations/Classes/Monk/AM_Monk_Palm_Both": "/Game/Animations/Classes/Monk/AS_Monk_Palm_Both",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Pistol_Right": "/Game/Animations/Classes/Daredevil/AS_Daredevil_Pistol_Right",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Pistol_Left": "/Game/Animations/Classes/Daredevil/AS_Daredevil_Pistol_Left",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Holster_Pistols": "/Game/Animations/Classes/Daredevil/AS_Daredevil_Holster_Pistols",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Holster_Greatsword": "/Game/Animations/Classes/Daredevil/AS_Daredevil_Holster_Greatsword",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_01": "/Game/Animations/Classes/Daredevil/Converted/AS_Combo_Attack_02_01_Seq_Daredevil",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_02": "/Game/Animations/Classes/Daredevil/Converted/AS_Combo_Attack_02_02_Seq_Daredevil",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_03": "/Game/Animations/Classes/Daredevil/Converted/AS_Combo_Attack_02_03_Seq_Daredevil",
+  "/Game/Animations/Classes/Daredevil/AM_Daredevil_Melee_04": "/Game/Animations/Classes/Daredevil/Converted/AS_Combo_Attack_02_04_Seq_Daredevil",
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_01": "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_01",
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_02": "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_02",
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_03": "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_03",
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Melee_04": "/Game/Animations/Classes/Assassin/AS_Assassin_Melee_04",
+  "/Game/Animations/Classes/Assassin/AM_Assassin_Holster_Daggers": "/Game/Animations/Classes/Assassin/AS_Assassin_Holster_Daggers",
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_01": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_01",
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_02": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_02",
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_03": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_03",
+  "/Game/Animations/Classes/Darkknight/AM_Darkknight_Melee_04": "/Game/Animations/Classes/Darkknight/AS_Darkknight_Melee_04"
 }

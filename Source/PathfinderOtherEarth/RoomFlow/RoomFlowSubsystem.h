@@ -26,6 +26,7 @@
 #include "RoomFlowSubsystem.generated.h"
 
 class UDataTable;
+class ULookPreset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPortalsReady, const TArray<FPortalOption>&, Options);
 
@@ -108,6 +109,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	bool IsCaveOpen() const { return Path.bCaveOpen; }
 
+	/** Sky, light and colors for the current room, from DT_StagesCPP (day, night, cave) or the room's own Look in DT_RoomsCPP.
+	 *  Null outside a run, or when the stage has no looks set. Shown by the level's Look Director. */
+	UFUNCTION(BlueprintPure, Category = "Room Flow")
+	ULookPreset* GetCurrentLook() const { return bRunActive ? CurrentLook.Get() : nullptr; }
+
 	/** True in the cave: from the first cave room until the way out. */
 	UFUNCTION(BlueprintPure, Category = "Room Flow")
 	bool IsInCave() const { return Path.bInCave; }
@@ -164,6 +170,8 @@ private:
 	/** Remembers the player's accessories and health for the next room. */
 	void SavePlayer();
 	void EnsureRunForCurrentLevel();
+	/** Decides the look of the room the player just entered. It never changes while they are in the room. */
+	void PickLook();
 	void OpenCamp();
 
 	FName GetStageIdAt(int32 Index) const;
@@ -186,6 +194,9 @@ private:
 	FRoomPathState Path;
 
 	TArray<FPortalOption> PortalOptions;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ULookPreset> CurrentLook;
 
 	/** Every roll in the run comes from this, so a seed reproduces the run. */
 	FRandomStream Stream;

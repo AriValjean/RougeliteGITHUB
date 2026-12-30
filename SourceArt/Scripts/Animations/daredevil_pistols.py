@@ -47,6 +47,6 @@ def right():
 
 RIGHT = right()
 CLIPS = {
-    'AS_Daredevil_Pistol_Right': dict(length=1.15, release=.05, sheet=(.04, .10, .16, .24, .34), keys=RIGHT),
-    'AS_Daredevil_Pistol_Left': dict(length=1.15, release=.05, sheet=(.04, .10, .16, .24, .34), keys=[(t, mirror(p)) for t, p in RIGHT]),
+    'AS_Daredevil_Ranged_01': dict(length=1.15, release=.05, sheet=(.04, .10, .16, .24, .34), keys=RIGHT),
+    'AS_Daredevil_Ranged_02': dict(length=1.15, release=.05, sheet=(.04, .10, .16, .24, .34), keys=[(t, mirror(p)) for t, p in RIGHT]),
 }

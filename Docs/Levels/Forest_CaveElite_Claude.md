@@ -31,7 +31,7 @@ Angles are measured from +X (entry direction) toward +Y (the player's right).
 | Raised ledge, left | +3.5 m | Along the wall from -135 to -80 degrees, 6.5 m deep. A curved ramp at each end |
 | Entrance | +3.5 m | x -44.5..-34. Ramp 7 m wide down to x -24 |
 | Exit (only one) | +3.5 m, passage climbs to +12 m | Far wall (29.6, 10), from the ledge. Passage turns right, then toward +X, and ends in daylight at x 59 |
-| Graves (secret) | +3.5 m | Side pocket behind the left ledge, x -13..-5, y -38.5..-29. The six relatives of the old woman in the cave shop, and a seventh grave that is dug but empty |
+| Graves | +3.5 m | Side pocket behind the left ledge, x -13..-5, y -38.5..-29. The six relatives of the old woman in the cave shop, and a seventh grave that is dug but empty |
 | Roof | 14.6 m in the middle, 11.6 m at the wall | Well shaft 12 m wide above the center, 10 m deep |
 
 Raised areas are about 20% of the floor. Ramps are 22 degrees at most.
@@ -91,7 +91,7 @@ Models are in `/Game/Blockout/CaveElite`. Source files: `SourceArt/Meshes/CaveEl
 ## Guesses
 
 - The elite: a root creature swollen with the caves' water. Its size, attacks and name are not designed.
-- The family graves as the secret, and that they can be reached during the fight.
+- The family graves, and that they can be reached during the fight.
 - Where the columns, ledges and ramps are, and how bright the room is.
 
 ## Open points
@@ -100,6 +100,5 @@ Models are in `/Game/Blockout/CaveElite`. Source files: `SourceArt/Meshes/CaveEl
 - In DT_RoomsCPP since 2026-12-24 (Area Cave): runs reach it only through the open cave mouth. See `Docs/RoomPaths.md`.
 - Nav mesh coverage was not checked point by point.
 - Small points of ground show at the foot of the basin wall. Left as is (user's decision, 2026-12-19); the art pass covers it.
-- The secret has no reward yet, and the design doc has no rule for secrets in elite rooms.
 - The camera can go inside pillars (cause and fix in [Forest_CaveRoom2_Claude](Forest_CaveRoom2_Claude.md), not applied yet).
 - Daylight is a lit white cap, not a real sky. Plain blockout ground and colors (art pass).

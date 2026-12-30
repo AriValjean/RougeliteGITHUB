@@ -11,10 +11,10 @@ void UAnimNotifyState_HitWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, U
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
 
-	// A new hit: every enemy can be hit again, with this bar's damage.
+	// A new hit: every enemy can be hit again, with this bar's damage and push.
 	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
-		Weapon->BeginMeleeHitWindow(DamageMultiplier);
+		Weapon->BeginMeleeHitWindow(DamageMultiplier, KnockbackMultiplier);
 	}
 }
 

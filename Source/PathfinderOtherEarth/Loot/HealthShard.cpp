@@ -6,6 +6,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/OutlineSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Loot/RoomRewardSettings.h"
@@ -61,6 +62,7 @@ AHealthShard::AHealthShard()
 void AHealthShard::BeginPlay()
 {
 	Super::BeginPlay();
+	UOutlineSubsystem::MarkActor(this, EOutlineKind::Loot);
 	const FRoomRewardRow Rewards = UPathfinderRoomRewardSettings::GetRoomRewards(this);
 	HealPart = bLarge ? Rewards.LargeShardHeal : Rewards.SmallShardHeal;
 	Crystal->SetRelativeScale3D(FVector(bLarge ? 1.7f : 1.f));

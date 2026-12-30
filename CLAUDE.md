@@ -7,8 +7,14 @@ Blueprints/UMG for content, visuals and UI. The project folder is named `RougeLi
 
 References: Returnal and Hades (level structure: connected handcrafted rooms, choosing the next exit), Risk of Rain 2
 (chests, items, camera; NOT level structure), Morbid Metal (combat feel), Hades (camp hub, NPC dialogue,
-meta-progression). Art direction: 3D stylized with an overall anime and fantasy theme (references
-DragonSword: Awakening and Genshin Impact). All art assets must be 3D stylized (2D stylized for icons/UI), never pixel
+meta-progression). Art direction: 3D stylized with an overall anime and cosmic fantasy theme (references
+DragonSword: Awakening and Genshin Impact), highly saturated color. Characters: toon shading (`TP_Char_Soft`; setting its values through MCP does
+not refresh the GPU copy, run `r.Substrate.ToonProfile.ForceUpdate 1`, look, then set it back to 0) and thin outlines. No outlines on foliage or scenery.
+Every look setting (toon, outlines, materials, textures, level lighting) is explained in the Claude Doc "Aesthetic guide": https://claude.ai/artifact/JhQ5jgu7CDSidg7x2EwHBL. Update it when one changes.
+Outlines (built 2026-12-30, seen working in Play on the player and an enemy dummy; real enemies, weapons and chests in a combat room not checked yet): `Core/OutlineSubsystem.h` turns the effect on in every level and marks objects; colors and widths in `MI_PP_Outline_Thin`,
+Project Settings → Game → Outlines. The player is marked in `BP_PlayerCharacter`. New outlined objects call `UOutlineSubsystem::MarkActor` in Begin Play.
+Every stage starts in day, turns to night at its 4th room, boss always at night (user, 2026-12-30). Code: `Source/.../Look`: `ULookPreset` (one asset per mood),
+`ALookDirector` (one per level), stage looks in `DT_StagesCPP`; `Rooms.ForceTime 1|2` for testing. Built and proven 2026-12-30 in a temporary copy of the art test map. Forest is linked: `DA_Look_Forest_Day/Night/Cave` and `MPC_Look` in `/Game/Materials/Looks`, one set of materials with day and `_Night` colors in `/Game/Materials/Environment/Forest` (`MI_Forest_*`). No level has a Look Director yet (user: no level edits for now), so runs look the same as before. Stage 4 is called Eden for now (user; not final), its table row and maps still say Jungle. All art assets must be 3D stylized (2D stylized for icons/UI), never pixel
 art. A reference image gives shape, color palette and shading, not its rendering style (realistic photos and
 pixel art still become 3D stylized assets). See "Art direction" in Docs/LevelDesignDecisions.md.
 
@@ -63,6 +69,10 @@ record, so any session must be able to pick up from them.
 - **Where it goes:** this file for short facts every session needs; `Docs/LevelDesignSummary.md` for level, enemy, wave,
   chest and room status; `Docs/Levels/<MapName>.md` for one room; a new file in `Docs/` for anything long, with a one-line
   pointer here. Correct the old line instead of adding a second one. Keep this file near 200 lines.
+- **Online docs too (user rule, 2026-12-29):** when a feature is added, changed or removed, search every online doc for it (Claude Docs, Sheets and the
+  Google Docs) and fix each mention in the same session, not only the files here. Start with the Google Doc "Roguelite Game Design Document"
+  (https://docs.google.com/document/d/1CtkhzdSmFtVl2vwVULcDuN6dL3ipT4Xefa7Ha50xV9s/edit), Run rules and the To-Do list. Why: leveling was removed
+  on 2026-12-26 but stayed in seven docs. No access to the online docs in this session? Tell the user which docs still need the change.
 - **Commits:** when the user asks for a commit, write a message that says what changed, naming the Blueprints and
   maps. Binary assets can't be read from Git, so the message is the only record.
 - **One session at a time per asset:** if a `.uasset` or `.umap` you need has uncommitted changes you didn't make, ask first.
@@ -84,7 +94,8 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   unarmed fists, Area Burst, melee magnetism, auto-holster), `UWeaponManagerComponent` (owned weapons,
   class, equip, subclass weapon lent for the run), `AWeaponProjectile` (weapon projectiles incl. Pull Target),
   `PathfinderTypes.h` (ECharacterClass, ESubclass, EWeaponHand, EAttackDelivery, FAttackSlot, FWeaponData,
-  FClassDefinition, skill types), anim notifies (Combo Window, Weapon Trail, Holster Weapon, Weapon Burst, Release Shot).
+  FClassDefinition, skill types), `UHoverWeaponsComponent` (weapons floating behind the character, thrown one by one: the Warrior's blades), anim notifies (Hit Window, Combo Window, Weapon Trail,
+  Holster Weapon (can glide to the holster), Fold Weapon, Weapon Burst, Release Shot, Weapon Projectile = a melee slot's spell leaves, Weapon Size = the melee weapon grows for part of an attack, Show Mesh = a model shown only during an animation).
 - `Skills/`: custom skill system (NOT GAS). `USkillComponent` (kit from DT_ClassKitsCPP + DT_SkillsCPP,
   cooldowns, subclass choice, stealth, weapon empowerment, state tags), `USkillBase` + one `USkill_*` per
   skill, `SubclassTypes.h` (DT_SubclassesCPP row: parent class, stat modifiers, Weapon Row).
@@ -117,8 +128,9 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   Modifiers in `DT_SubclassesCPP`), accessories and upgrades; Crit Rate and Crit damage modifier in `DT_WeaponDataCPP` stay 0. The weapon row holds what one attack
   does: Damage and Attack Speed. Damage = weapon Damage x Attack Damage stat x 0.9 to 1.1, x Crit Damage on a crit. `DT_WeaponBalanceCPP` was
   deleted (it silently overwrote the weapon table); the C++ in `Balance/` and its Project Settings line still exist, and with no table the game uses `DT_WeaponDataCPP`.
+- **Numbers (user, 2026-12-28): don't raise damage, speed or other values outside a balancing session.** Odd values are often for testing (the Warrior's 400 is, to kill enemies faster).
 - **Weapon damage target (user, 2026-12-25):** every weapon kills a basic enemy (250 to 300 health, stage 1, first room) in 3 to 4 attacks: light hits 80, heavy ones
-  105 to 130; weapons differ by speed, area and crit. All 12 rows set that way, NOT playtested. Ranged Attack Speed must never be 0: it then fires every frame.
+  105 to 130; weapons differ by speed, area and crit. All 12 rows were set that way on 2026-12-25, NOT playtested. Outside the target in the table of 2026-12-29: Warrior greatsword 400 (testing) and flying blades 55, Crossbowman's chakrams 55 (can hit twice), Wizard's crescents 60, Daredevil's pistols 40 (3 per second). All values: Google Doc "Classes and Subclass Info". Ranged Attack Speed must never be 0: it then fires every frame.
   Still open: skill damage (many 20 to 60) is now low next to weapons. The Assassin's melee (2026-12-27): 4 attacks, base 80, slashes 1 to 3 hit twice for 0.4 each, the dash finisher once for 1.0; approved in play. The Dark Knight's melee (2026-12-27): 4 attacks, base 120, hits 1.0 / 1.0 / 0.5 + 0.5 / 0.5 + 1.0; approved in play.
 - Every weapon hit goes through **Apply Weapon Hit** (or AWeaponProjectile), so damage, crit, impact FX,
   poise and on-hit effects run in one place. Abilities never crit unless the player has `Skill.CanCrit`.
@@ -131,7 +143,9 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
   when a shot starts 45 degrees or more off. `Core/PlayerAnimInstance` (parent of ABP_PlayerCharacter) keeps the feet planted, then steps them. Turn clips per class: `Turn Clips` in each layers Blueprint
   (`Core/ClassLayersAnimInstance`); they must match that class's idle stance and be on a skeleton SK_Mannequin lists as compatible (Archer and Mage packs are, Gun_and_Sword isn't). `Fire` only plays the montage;
   `Release Shot` makes the shot, at the montage's Release Shot notify or right away without one, and never before the body faces the aim.
-- **Animations from code:** poses in `SourceArt/Scripts/Animations` (`palm_anim.py` with `poses=monk_palms`, `daredevil_pistols`, `daredevil_holsters`, `assassin_holster` or `darkknight_holster` (its hand pose is worked out from the holster socket: move the socket and the pose needs new numbers) or `darkknight_chain` (with `legs=1`: a full-body stance); melee combos with `combo_anim.py`, `combo=darkknight_scythe` or `paladin_warhammer` (both hands kept on the handle, slam laid flat on the floor; `UE4 = True` for the Great Sword pack, which is on the older skeleton): keeps a pack combo's upper body and builds new footwork, because pack feet often slide; `assassin_daggers.py` is the older version made only for her), then `anim_setup.py` inside Unreal (FBX to clip, montage, notifies; lists in the .json files).
+- **Class animation names (user rule, 2026-12-29):** `AM_<Class>_Melee_##`, `AM_<Class>_Ranged_##`, `AM_<Class>_Holster` (`_Holster_Melee` / `_Holster_Ranged` when split); clip and FBX the same with `AS_`. What each number is: `Docs/ClassNames.md`, "Animation names".
+- **Hit bars:** `AnimNS_HitDetection` (C++ parent `Items/AnimNotifyState_HitWindow`): one bar = one hit with its own Damage Multiplier, by a weapon hand or a foot. Bars never overlap.
+- **Animations from code:** poses in `SourceArt/Scripts/Animations` (`palm_anim.py` with `poses=monk_palms`, `daredevil_pistols`, `daredevil_holsters`, `assassin_holster` or `darkknight_holster` (its hand pose is worked out from the holster socket: move the socket and the pose needs new numbers) or `darkknight_chain` (with `legs=1`: a full-body stance); melee combos with `combo_anim.py`, `combo=darkknight_scythe`, `wizard_staff` (`flat` = plants a foot that dangles in the pack; her staff shots are `poses=wizard_cast`) or `paladin_warhammer` (both hands kept on the handle, slam laid flat on the floor; `UE4 = True` for the Great Sword pack, which is on the older skeleton): keeps a pack combo's upper body and builds new footwork, because pack feet often slide; `assassin_daggers.py` is the older version made only for her), then `anim_setup.py` inside Unreal (FBX to clip, montage, notifies; lists in the .json files).
 - **Chain pull (Dark Knight, 2026-12-27, approved in play):** `WeaponProjectile` with Pull Target stays hooked in the enemy, plays Catch Montage (the yank), waits Pull Delay, then drags it in; the next shot waits (`AWeaponBase::DelayNextShot`).
   Target Radius = hit size for enemies only, walls keep Hit Radius. Chain FX = `NS_Astral_Chain`, from hand to blade, user parameters BeamStart, BeamEnd, Color (wind-up: `NS_Astral_ChainWindup` on the throw montage; how it's made: Docs/ClassNames.md). It stays a projectile, and elites / bosses are staggered, never pulled (user decisions).
 - **Strike weapons (Paladin's Radiant Strike) need a target (user, 2026-12-28; built and in the build, the user played it but gave no verdict yet):** no red dot = left click does nothing, not even draw, aim or stop a sprint. `AWeaponBase::HasRangedTarget`,
@@ -146,21 +160,23 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 - Imported weapon meshes are often 100x too big: fix with Static Mesh → LOD0 → Build Settings → Build Scale +
   Apply Changes, then re-place mesh sockets (HiltSocket + BladeTipSocket for melee, Muzzle for ranged).
 - Moving Fab/itch animation packs in File Explorer breaks them (assets expect `/Game/<PackName>/...`).
-  Move content only inside the Content Browser.
+  Move content only inside the Content Browser. The packs (Archer, Dual_Sword, Fighter_Animations, Great_Sword, Gun_and_Sword, Mage, Scythe, Spear) are in `Content/Animation_Packs`.
 
 ## Game structure
 
 - Classes: Rogue (Daredevil, Assassin), Ranger (Crossbowman, Deadeye), Wizard (Battle Mage, Monk),
   Warrior (Paladin, Dark Knight). M1 = ranged slot (left click, full auto), M2 = melee slot (right click),
-  Shift = Dash, Q = Basic, R = Ultimate. Subclass is picked from the mentor NPC at the start of stage 3 and
-  lasts one run: replaces Basic + Ultimate, tweaks the dash, swaps the weapon, adds stat modifiers.
+  Shift = Dash, Q = Basic, E = Secondary, R = Ultimate. **Every class has 4 skills** (Dash, Basic, Secondary, Ultimate). The Secondary (E) skills are not made yet (slot and key work; a kit row with None there does nothing for now): list them as "not made yet" in docs, never leave them out. Subclass is picked from the mentor NPC at the start of stage 3 and
+  lasts one run: replaces Basic + Secondary + Ultimate (every class and subclass has its own E, 12 in all), tweaks the dash, swaps the weapon, adds stat modifiers.
+- **Every dash has a 1 s cooldown (user, 2026-12-29):** Cooldown column of the 12 `Dash_*` rows in `DT_SkillsCpp`. If the Assassin's stealth or the Paladin's defense bonus turns out too strong, limit that effect, not the dash. The Deadeye too: each dash takes 2 s off Marksman's Shot and gives a full-charge shot, so she can nearly chain them. NOT playtested. Old values: `Saved/CodeBackup_AnimNames/skills_before_dash.json`.
 - **Dash auto-target (Rogue, Daredevil, Assassin; built and switched on 2026-12-26, automatic tests pass, not playtested):** the dash bends toward the closest, most centered enemy near its direction and
   stops in front of it (Daredevil goes through); still 0.2 s, so the invincibility stays the same. In `Skill_Dash`; numbers are the Dash Assist columns of `DT_SkillsCpp` (range 0 = off, first guesses 900 / 25 / 40 / 250
   on the three rows, 0 range on all others). Tests: `Pathfinder.DashAssist.*`.
 - **Class names on screen come only from Display Name in the two class tables**, never from the enum. Internal names never change.
   Internal-to-display list, weapon looks, weapon models and widgets still to switch: `Docs/ClassNames.md`.
-- **Class weapons and attack animations, where it stands (2026-12-28):** done: Monk, Dark Knight, Ranger. Left to test: Paladin (Radiant Strike), Daredevil (greatsword hits, put-aways). Small pieces: Battle Mage, Assassin, Rogue, Warrior.
-  Most work: Wizard (next, proposed), Crossbowman, Deadeye. Details and order: Claude Doc "Class animation plan" (https://claude.ai/artifact/Xoj3zzfNbxbPqtPpvLtNDj). Per weapon: preview video, plan, yes, then build.
+- **Class weapons and attack animations, where it stands (2026-12-29):** every class has its attack animations. Playtested: Monk, Dark Knight, Ranger, Crossbowman, Deadeye, Wizard (spells: bolt on left click, star crescents on right click, playtested 2026-12-28: "good"; the staff combo before it was rejected: the Wizard never hits with the staff, user). Paladin (Radiant Strike) and Daredevil (greatsword hits, put-aways) tested by the user 2026-12-28, no complaints. Battle Mage done and playtested (own casts, book put-away). Warrior flying blades (left click) playtested 2026-12-28 ("it works"). Rogue put-away built 2026-12-28, playtest not confirmed yet. **Remind the user (asked 2026-12-28): when the weapons and animations are finished, do a material / FX pass on ALL weapons, the look is too distracting** (in the clip the auras hide the blades; `NS_Astral_Aura` is shared by all weapons). Assassin knife throw built 2026-12-29 (playtest pending). All class animations renamed 2026-12-29 (saved, not tested in game yet). Next: those two playtests, then the material / FX pass, starting with `NS_Astral_Aura`.
+  Warrior melee model: the table has `SM_AstralRunedGreatsword` since 2026-12-29 (was `SM_AstralGreataxe`; Gororan carries the same sword), but its Holster Socket is still `Warrior_Holster_Greataxe` (the sword's own is `Warrior_Holster_RunedGreatsword`). The sword stays (user, 2026-12-29); the holster socket is to be fixed later.
+  Crossbowman: chakrams built and playtested 2026-12-28 ("feels good"). Deadeye: war fan built and playtested 2026-12-28 ("look and feels good for now"); closed fan on the thigh tested too; put-away animation playtested ("looks and feels good"). Chakram put-away playtested 2026-12-28. Details and order: Claude Doc "Class animation plan" (https://claude.ai/artifact/Xoj3zzfNbxbPqtPpvLtNDj). Per weapon: preview video, plan, yes, then build.
 - Full skill/weapon reference: Google Doc "Classes and Subclass Info" in the user's Drive.
 - Rarity: Common, Uncommon, Rare, Unique, Legendary. Currencies: gold (lost on death), Memoria (meta).
 - **Run rules (baseline for rooms, encounters, rewards, progression; user rule 2026-12-24):** https://claude.ai/artifact/KUCMgHa3k6V6LPLtEvWCqY.
@@ -194,7 +210,8 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 
 ## Chests, health shards, room rewards (built 2026-12-22)
 
-Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets rules and the pact idea).
+Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km.
+Pacts (not built): rules in `Docs/PactMechanic.md` (Claude Doc https://claude.ai/artifact/FWrPCMWjkLXmatKtzYL2Mp).
 
 - **Every number that may need tweaking belongs in a data table** (user rule). `DT_ChestsCPP` (a row per chest type: weight,
   gold cost, health cost, accessories shown, low health deal, Blueprint), `DT_RoomRewardsCPP` (row `Default`, plus an optional
@@ -208,14 +225,14 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 - Blood chest: costs part of max health, Rare or better. With less health than the cost it leaves the player at 1 health and
   uses the `Blood_LowHealth` odds (Unique or better). `AccessoriesShown` (normal price)
   and `LowHealthAccessoriesShown` (1 health deal): 1 = random accessory, 3 = the player chooses. Which one is to be playtested.
-- Miser's Tooth (`Acc_Relic_MisersTooth`): secret-only accessory, damage from unspent gold.
+- Miser's Tooth (`Acc_Relic_MisersTooth`): accessory, damage from unspent gold. Chests and the shop don't offer it, so only the console command gives it; where it drops is not decided.
 - Room cleared sound: Project Settings → Game → Room Flow → Sounds (no sound chosen yet).
 - Accessory table fixed 2026-12-25: a row that adds to Crit Rate, Crit Damage or Cooldown Reduction must use **Flat** (Percent multiplies the base, and base Cooldown Reduction is 0).
   The stats page shows accessory bonuses correctly (checked in a hidden game run); its Accessories column also counts subclass bonuses and temporary buffs. User rule (2026-12-25): percentages may show decimals, health, damage and other plain numbers are rounded (stats page `w_statrow`, checked in game 2026-12-25; damage on `W_WeaponCard`, not checked in game). Kaelith's Charm and Heartwood Totem are out of chests until their effects exist. Two accessory documents (user rule, 2026-12-25): ideas in "Accessories Brainstorm" (https://claude.ai/artifact/96E9RbSypdjUeU3GkD2E9v), everything built in "Established Accessories" (https://claude.ai/artifact/HnpzkKWcu3ubJcNkcop4Xx: effects, numbers, status). When one is built, mark it "built" in the first and add it to the second.
-- **Accessories that react to hits, kills and dashes (16, built 2026-12-25, in the table and in chests; automatic tests pass except the Choker step of `PathfinderAccessories.Effects`, a mistake in the test that is fixed in the code and needs the next build; Choker itself was checked in a hidden game; not playtested; numbers are first guesses, no icons yet, placeholder effects):** `Accessory/AccessoryEffects_Damage`, `_Kill`, `_Dash`, `_Hit`; every number is a table column.
+- **Accessories that react to hits, kills and dashes (16, built 2026-12-25, in the table and in chests; automatic tests pass except the Choker step of `PathfinderAccessories.Effects`, a mistake in the test that is fixed in the code and in the build of 2026-12-29, no rerun noted yet; Choker itself was checked in a hidden game; not playtested; numbers are first guesses, no icons yet, placeholder effects):** `Accessory/AccessoryEffects_Damage`, `_Kill`, `_Dash`, `_Hit`; every number is a table column.
   `UHealthComponent::TakeDamage` asks the attacker's accessories before a hit and reports hits and kills afterwards. "+X% damage" bonuses add up; only Glass Pact multiplies. Each hit has a Source (melee, ranged, skill, accessory);
   accessory damage never sets off other accessories' hit effects. Timed stat buffs wait for a dash to end, because Charge restores the walk speed it started with. Tests: `Pathfinder.Accessories.*`, `PathfinderAccessories.Effects` (game mode). `PathfinderRewards`, `PathfinderRun` and `PathfinderStory` need `-RenderOffscreen`: with `-nullrhi` screens never finish fading and they fail.
-- `BP_BasicChest` is the old chest, only in old Forest maps. Not built: real chest models, secrets.
+- `BP_BasicChest` is the old chest, only in old Forest maps. Not built: real chest models.
 
 ## Run-end screen (built 2026-12-23)
 
@@ -235,7 +252,7 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
   Memoria. It sets itself up: never call an Initialize on it. The same item again raises the count on its line.
   Never for gold, it has its counter (user rule, 2026-12-24).
 - `W_AccessoryAcquired` (parent `UPathfinderAccessoryPopup`) is the card a chest shows. Both chest types call its C++ `SetUp`.
-- `GI_RogueliteGame` → `LoadRunState` uses **Restore Accessory**, so held accessories aren't listed again in the next room.
+- Run state is in C++: `UPathfinderRunSubsystem` (Save Player / Restore Player) carries accessories and health between rooms; only `URoomFlowSubsystem` resets run data. Restored accessories aren't listed again in the next room.
 - After changing Class Defaults of a widget placed in `W_MasterHUD`, check the placed copy too: it can keep its old value
   (Line Class stayed None there and no lines showed, although everything compiled).
 - Tested in Play In Editor through console commands. Not tested: lines for materials and Memoria.
@@ -243,7 +260,7 @@ Full write-up: https://claude.ai/artifact/3FuLRN8iWkC4X9RF8wE2Km (also secrets r
 ## Compass, exit symbols, hit arrow (built 2026-12-23)
 
 Status, rules and what is left: `Docs/Guidance.md`. Numbers: `DT_GuidanceCPP`; pictures and colors: Project Settings → Game → Guidance.
-User rules: secrets never show on the compass; ONE red arrow, only after a hit from off screen, pointing to where it came from.
+User rules: ONE red arrow, only after a hit from off screen, pointing to where it came from.
 
 ## Starseed origins (built 2026-12-24; table active and automatic tests pass 2026-12-25, not playtested)
 
@@ -321,7 +338,7 @@ User's guide to the common ones (Claude Doc "Console commands"): https://claude.
 `Run.StartAtStage <N>`, `Run.ReturnToCamp` (counts as giving up: no run-end screen), `Run.ShowSummary [Won]` (sample numbers), `Subclass.Set <name>` (any subclass, anywhere, also in camp; sets the base class too; tested by the user 2026-12-27), `Subclass.Reset`, `Meta.ResetSave`, `Meta.GiveMemoria`,
 `Meta.GiveCurrency`, `Meta.GiveMaterial`, `Pathfinder.DebugDamage 1`, `Difficulty.Print`.
 Dash: `Dash.DebugAssist 1` draws the enemy a dash bends toward.
-Camera: the main camera is the Returnal view (user's pick, 2026-12-26), set on `CameraBoom` / `FollowCamera` in `BP_PlayerCharacter`: Distance 340, Side 60 (right), Height 85 above the capsule's middle, FOV 90. Test views in `Core/CameraViewSubsystem` stay in the project (user wants to compare as the game grows): `Camera.View.<Current|Original|ROR2|Returnal|GodOfWar|EldenRing|Wide|High>` (Current = main camera, Original = the old centered one: 410 / 0 / 112 / 90), `Camera.Swap`, `Camera.Set <Distance|Side|Height|FOV> <n>`, `Camera.Print`. Views tested in play; `Original` and Swap on Current are written but not built yet.
+Camera: the main camera is the Returnal view (user's pick, 2026-12-26), set on `CameraBoom` / `FollowCamera` in `BP_PlayerCharacter`: Distance 340, Side 60 (right), Height 85 above the capsule's middle, FOV 90. Test views in `Core/CameraViewSubsystem` stay in the project (user wants to compare as the game grows): `Camera.View.<Current|Original|ROR2|Returnal|GodOfWar|EldenRing|Wide|High>` (Current = main camera, Original = the old centered one: 410 / 0 / 112 / 90), `Camera.Swap`, `Camera.Set <Distance|Side|Height|FOV> <n>`, `Camera.Print`. Views tested in play; `Original` and Swap on Current are in the build of 2026-12-29, no test noted yet.
 Cave: `Rooms.ForceCave <1 open|2 blocked|0 normal>` (before entering the cave entrance room).
 Fights: `Waves.ForceCombatRoom <N>` (next room fights like the stage's Nth combat room), `Waves.ForceChampion 1` (both:
 0 = normal), `Room.KillEnemies`.

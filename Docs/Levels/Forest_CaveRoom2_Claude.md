@@ -28,7 +28,7 @@ Angles are measured from +X (entry direction) toward +Y (the player's right).
 | Flooded low area | -3 m | Far right, under the opening, 16 m deep, from 2 to 72 degrees. About 15% of the floor. Curved ramps at both ends |
 | Shallow pool | Bed -0.4 m, water -0.14 m | Middle of the arena, about 18 m long. Walkable |
 | Stream and waterfall | Same as the pool | From the side grotto into the pool, then over the ledge into the low area at about 31 to 44 degrees |
-| Side grotto | About 0 m | Dark cave on the right, x -18..-8, y 26..40. For a cursed chest or a secret |
+| Side grotto | About 0 m | Dark cave on the right, x -18..-8, y 26..40. No use decided (was meant for the cursed chest, dropped 2026-12-22) |
 | Exit A, lower | -3 m, passage down to -5.5 m | Far side (29.6, 6), from the low area. Passage sidesteps and ends at x 60 |
 | Exit B, upper | +3.5 m, passage down to 0 m | Left side (0, -30.6), from the shelf. Passage turns toward +X and ends at x 26 |
 | Roof | About 13 to 16 m, lower at the edges | |

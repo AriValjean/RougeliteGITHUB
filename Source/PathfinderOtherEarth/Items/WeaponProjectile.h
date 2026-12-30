@@ -23,6 +23,12 @@
 // plays Catch Montage (the yank). After Pull Delay the enemy is dragged to a spot Pull Stop Distance in front of the
 // character over Pull Duration, then stays staggered briefly. Elites / bosses (Immune To Displacement) are only staggered.
 // The next shot waits until the chain is back. The row's Knockback is ignored while Pull Target is on.
+// MELEE SPELLS (the Wizard's star crescents, M2): sent by the "Weapon Projectile" notify through AWeaponBase::CastMeleeProjectile.
+// Projectile Cast says how one cast differs from the slot: roll, size, damage, knockback.
+// RETURN (the Crossbowman's chakrams): tick Return To Owner. At its max distance, or at a wall, the projectile turns around and
+// flies back to the hand that threw it, through walls. It can hit each enemy once on the way out and once on the way back.
+// The weapon hides that hand's mesh until it's back, and calls it back early for a melee swing (see Thrown weapons in WeaponBase.h).
+// Speed goes up with the Attack Speed stat, so it is always back in time for that hand's next throw.
 // Chain FX (optional): a beam from the throwing hand to the projectile, updated every frame until the pull is over.
 //
 // Drop into: Source/PathfinderOtherEarth/Items/WeaponProjectile.h
@@ -43,6 +49,29 @@ class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
 
+/** How one cast differs from its slot's numbers. The defaults change nothing. */
+USTRUCT(BlueprintType)
+struct FProjectileCast
+{
+	GENERATED_BODY()
+
+	/** x the slot's Damage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile Cast", meta = (ClampMin = "0.0"))
+	float DamageMultiplier = 1.f;
+
+	/** x the slot's Knockback. 0 = this cast doesn't push. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile Cast", meta = (ClampMin = "0.0"))
+	float KnockbackMultiplier = 1.f;
+
+	/** x the projectile's look and Target Radius. Hit Radius (walls) stays the same. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile Cast", meta = (ClampMin = "0.1"))
+	float SizeMultiplier = 1.f;
+
+	/** Tilts the projectile around its flight direction. 0 = flat, positive = its right side down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile Cast", meta = (ClampMin = "-180.0", ClampMax = "180.0", Units = "deg"))
+	float Roll = 0.f;
+};
+
 UCLASS(Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponProjectile : public AActor
 {
@@ -55,7 +84,8 @@ public:
 	 * Called by the weapon before the projectile finishes spawning. Stores the slot data; the projectile
 	 * launches in Begin Play. You normally never call this yourself (Spawn Attack Projectile does).
 	 */
-	void InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection, bool bInFromMeleeSlot = false);
+	void InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection, bool bInFromMeleeSlot = false,
+		const FProjectileCast& InCast = FProjectileCast());
 
 	// ------------------------------------------------------------------
 	// Tuning (Class Defaults of each projectile Blueprint)
@@ -126,6 +156,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Pull")
 	TObjectPtr<UNiagaraSystem> ChainFX;
 
+	/** Come back to the hand that threw it, instead of ending at max distance or at a wall (chakram). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Return")
+	bool bReturnToOwner = false;
+
+	/** The last part of the way out where it slows down before turning around (0.15 = the last 15%). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile|Return", meta = (EditCondition = "bReturnToOwner", ClampMin = "0.0", ClampMax = "0.5"))
+	float TurnSlowdown = 0.15f;
+
+	/** Spins the Mesh around the projectile's up axis. Tilt the Mesh component so it lies the way it should spin. 0 = no spin. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Projectile", meta = (Units = "deg/s"))
+	float SpinSpeed = 0.f;
+
 	// ------------------------------------------------------------------
 	// Blueprint hooks (FX / sounds)
 	// ------------------------------------------------------------------
@@ -134,7 +176,7 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
 	void OnHitTarget(AActor* HitActor, float FinalDamage, bool bIsCritical);
 
-	/** Stopped: hit an enemy (non-pierce) or a wall. Hit Actor is None for walls. Spawn impact FX here. */
+	/** Stopped: hit an enemy (non-pierce) or a wall. Hit Actor is None for walls. Spawn impact FX here. Return To Owner: it turns around here. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
 	void OnImpact(FVector ImpactLocation, AActor* HitActor);
 
@@ -145,9 +187,12 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
 	void OnPullTarget(AActor* PulledActor, FVector Destination, bool bPulled);
 
-	/** Reached its max distance without stopping (e.g. fade the sword wave out). */
+	/** Reached its max distance without stopping (e.g. fade the sword wave out). Not used with Return To Owner. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon Projectile")
 	void OnExpired();
+
+	/** Internal (Weapon Base): it's back in the hand now, wherever it was. */
+	void FinishReturn();
 
 protected:
 	virtual void PostInitializeComponents() override;
@@ -194,14 +239,34 @@ private:
 
 	void UpdateChainFX();
 
+	/** Return To Owner: slows down toward the end of the way out, and turns around there. */
+	void TickWayOut();
+
+	/** Return To Owner: turn around. Everyone can be hit once more. */
+	void BeginReturn();
+
+	/** Return To Owner: fly to the hand, wherever it is now. */
+	void TickReturn(float DeltaSeconds);
+
 	TWeakObjectPtr<AWeaponBase> Weapon;
 	FAttackSlot SlotData;
+	FProjectileCast CastSettings;
 	FVector Direction = FVector::ForwardVector;
 	bool bFromMeleeSlot = false;
 	bool bInitialized = false;
 	bool bFinished = false;
 
-	/** Where the projectile started, and where the last Target Radius sweep ended. */
+	/** Return To Owner: on the way back, for this long. Flight Speed and Flight Range are this shot's own values. */
+	bool bReturning = false;
+	float ReturnTime = 0.f;
+	float FlightSpeed = 0.f;
+	float FlightRange = 0.f;
+
+	/** Spin Speed: how the Mesh sits without the spin, and how far it has spun. */
+	FQuat MeshBaseRotation = FQuat::Identity;
+	float SpinAngle = 0.f;
+
+	/** Where the projectile (or its way back) started, and where the last Target Radius sweep ended. */
 	FVector StartLocation = FVector::ZeroVector;
 	FVector LastSweepLocation = FVector::ZeroVector;
 

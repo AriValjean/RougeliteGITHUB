@@ -26,7 +26,7 @@ Angles are measured from +X (entry direction) toward +Y (the player's right).
 | Entrance balcony | +3 m | x -44..-34, y -6..6. Ramp 6 m wide down to x -24.5 |
 | Raised terrace | +3.5 m | Far side, 9 m deep, from -58 to 2 degrees. About 8% of the floor. Curved ramps at both ends |
 | Sunken hollow | -3 m | Right side, 15 m deep, from 60 to 130 degrees. About 16% of the floor. Curved ramps at both ends |
-| Side home | 0 m | Carved room on the left, x -11..-4, y -39..-30. For a cursed chest or a secret |
+| Side home | 0 m | Carved room on the left, x -11..-4, y -39..-30. No use decided (was meant for the cursed chest, dropped 2026-12-22) |
 | Exit A, lower | -3 m, passage down to -5.5 m | Right side (0, 30), from the hollow. Passage turns toward +X and ends at x 26 |
 | Exit B, upper | +3.5 m, passage down to -2 m | Far side (29.6, -10), from the terrace. Passage sidesteps and ends at x 60 |
 | Roof | About 14 m in the middle, a bit over 11 m at the edges | Opening about 22 x 19 m, centered on (2, -4) |

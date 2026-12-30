@@ -38,7 +38,7 @@ painted in bands across Y: forest grass, mixed grass and sand, then sand, with w
 | Bluff ramps | 19 and 21 degrees, 7 m wide | West: x 6..16, y 20.5..27.5. South: x 19.5..26.5, y 10..18 |
 | Tidal channel (low) | -3.2 m, about 3 m below the floor | x -24..0, y 14..31, then rises gently (10 degrees) onto the beach by y 41. Three tide pools (thin water, no collision) |
 | Channel slopes | 21 degrees, 7 m wide | Both on its north side: x -20..-13 and x -8..-1, y 6..14 |
-| Side pocket | -3.2 m | x -34..-24, y 19..29, at the channel's west end. Planned spot for a cursed chest or secret |
+| Side pocket | -3.2 m | x -34..-24, y 19..29, at the channel's west end. No use decided (was meant for the cursed chest, dropped 2026-12-22) |
 | Beach strip (playable) | -0.9 m at y 31 down to -2.6 m at y 44 | Along the whole coast side, 15 degrees at most |
 | Worn path | Pale groove | Entrance to a fork at (0, -2), then to each exit |
 | Exit A, shore | Doorway -0.5 m | Far side (31, 8). Passage turns toward the coast, then forward; ends at x 58 |
@@ -108,6 +108,6 @@ Imported meshes in `/Game/Blockout/Beach/` (source files in `SourceArt/Meshes/Be
 ## Open points
 
 - None from the blockout: playtested and fixed by the user on 2026-12-21.
-- Later build steps, not part of the blockout: main chest, health shard and secret spots; trees into foliage in the art pass.
+- Later build steps, not part of the blockout: main chest and health shard spots; trees into foliage in the art pass.
 
 **Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

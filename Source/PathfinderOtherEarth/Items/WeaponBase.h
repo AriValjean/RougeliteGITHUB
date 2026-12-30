@@ -38,6 +38,9 @@
 //   AREA BURST (Battle Mage melee spell): Delivery = AreaBurst. A "Weapon Burst" notify in the attack montage calls
 //   Perform Area Burst: every enemy within the slot's Burst Radius and Burst Angle in front of the character (and in
 //   line of sight) takes one Apply Weapon Hit. On Area Burst fires for the cone VFX.
+//   MELEE SPELL (Wizard M2, melee slot Delivery = Projectile with a Projectile Class): the combo works like any other, but nothing is
+//   swung at an enemy. A "Weapon Projectile" notify in each montage calls Cast Melee Projectile. No soft lock and no lunge: the
+//   character faces the crosshair (Aim Stance) and can keep walking if the montages are on the UpperBody slot.
 //   STRIKE (Paladin M1, Delivery = Strike): Fire calls Perform Strike. Lightning drops on the enemy nearest the
 //   crosshair (within Strike Lock Angle and the slot's Trace Range, in line of sight; no enemy = left click does nothing)
 //   after Strike Delay, hitting every enemy within the slot's Burst Radius once. On Strike Telegraph (warning circle)
@@ -50,6 +53,12 @@
 //   KICKS (any weapon): a hit bar with Hand = Right Foot / Left Foot follows the character's leg, knee to toes.
 //   NO RANGED MESH (thrown knife that only exists as the projectile): leave the ranged mesh None. Projectiles
 //   and tracers then leave from the ranged slot's Draw Socket on the character (e.g. hand_L_Weapon).
+//   ONE WEAPON PER HAND FOR BOTH CLICKS (Crossbowman's chakrams): Set Weapon Meshes with the right mesh twice, Set Off Hand Meshes
+//   with the left mesh twice. The melee slot's sockets win, the ranged slot's are the fallback.
+//   THROWN WEAPONS (chakrams): a ranged projectile with Return To Owner IS the weapon. The hand that threw it is empty (mesh and aura
+//   hidden) until it's back. A melee swing, or another throw from that hand, puts it back in the hand right away.
+//   HOVER WEAPONS (Warrior's flying blades): add a Hover Weapons component to the class weapon Blueprint. The ranged slot's Weapon Mesh
+//   then floats behind the character instead of being in a hand, and every shot takes the next one off (see HoverWeaponsComponent.h).
 //   One Weapon In Hand (Class Defaults): only the slot being used is in the hand, the other stays
 //   holstered (Ranger: firing = bow in hand + dagger holstered, swinging = dagger in hand + bow on the back).
 //
@@ -110,6 +119,9 @@ class UStaticMesh;
 class USkillComponent;
 class UAnimMontage;
 class UPrimitiveComponent;
+struct FProjectileCast;
+class AWeaponProjectile;
+class UHoverWeaponsComponent;
 
 UCLASS(Abstract, Blueprintable)
 class PATHFINDEROTHEREARTH_API AWeaponBase : public AActor
@@ -285,6 +297,17 @@ public:
 	AActor* SpawnAttackProjectile(bool bMelee = false);
 
 	/**
+	 * Sends the melee slot's Projectile Class from the character's chest toward the crosshair (a staff's tip is over a meter ahead:
+	 * from there it would miss an enemy standing right next to the caster). Trace Range x Melee Range Multiplier.
+	 * Called by the "Weapon Projectile" notify. Nothing happens if the swing was already cut short.
+	 */
+	void CastMeleeProjectile(const FProjectileCast& CastSettings);
+
+	/** The melee slot sends a projectile (spell) instead of swinging: Delivery = Projectile, and a Projectile Class is set. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
+	bool IsMeleeSpell() const;
+
+	/**
 	 * World point under the crosshair: a living enemy, solid scenery, or the point at Range if there is nothing.
 	 * Things beside or behind the player are skipped (see Get Aim Ray).
 	 */
@@ -330,8 +353,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Animation")
 	void LinkClassAnimLayers();
 
-	/** Internal (AnimNotify_HolsterWeapon): the put-away montage reached the frame where the weapon goes on the back. */
-	void NotifyHolsterPoint();
+	/**
+	 * Internal (AnimNotify_HolsterWeapon): the put-away montage reached the frame where the weapon goes on the back.
+	 * Glide Time > 0: it flies there from the hand instead of snapping, bent out behind the character by Glide Arc (cm).
+	 */
+	void NotifyHolsterPoint(float GlideTime = 0.f, float GlideArc = 0.f);
+
+	/** Internal (AnimNotify_FoldWeapon): the hand flicks the weapon shut. It shows its Holstered Mesh until it is put away, or opens again if that is cut short. */
+	void NotifyFoldPoint();
 
 	/**
 	 * Puts the weapon away NOW with the Holster Montage (e.g. when sprinting starts), at Quick Holster Play Rate:
@@ -362,6 +391,11 @@ public:
 	/** Internal (Weapon Projectile): where the ranged attack comes from right now, the muzzle or the throwing hand. */
 	FVector GetRangedHandLocation() const { return GetSlotMuzzleLocation(false); }
 
+	/** Internal (Weapon Projectile, Return To Owner): the weapon left the hand of this shot / is back / where that hand is now. */
+	void NotifyThrownWeaponOut(AWeaponProjectile* Projectile);
+	void NotifyThrownWeaponBack(const AWeaponProjectile* Projectile);
+	FVector GetThrownWeaponHome(const AWeaponProjectile* Projectile) const;
+
 	/** Internal (Combo Window notify state). */
 	void OpenComboWindow();
 	void CloseComboWindow();
@@ -387,15 +421,23 @@ public:
 	 * on hit, On Weapon Hit / On Weapon Kill). Use it in the melee trace and hitscan instead of building the
 	 * damage by hand. Returns false if Target can't be damaged (no health, dead, invincible).
 	 * Damage Multiplier: this hit's damage compared to the slot's Damage (1 = normal), before the damage range and crit.
+	 * Knockback Multiplier: this hit's push compared to the slot's Knockback (0 = no push).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Damage", meta = (ReturnDisplayName = "Was Damaged"))
-	bool ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical, float DamageMultiplier = 1.f);
+	bool ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical, float DamageMultiplier = 1.f,
+		float KnockbackMultiplier = 1.f);
 
 	/**
-	 * A new hit starts: every enemy can be hit again, for Damage Multiplier x the melee slot's Damage. Called by the
-	 * Hit Window notify state when its bar starts, so an attack with two bars (a double flip) hits twice.
+	 * A new hit starts: every enemy can be hit again, for Damage Multiplier x the melee slot's Damage and
+	 * Knockback Multiplier x its Knockback. Called by the Hit Window notify state when its bar starts, so an attack with two bars (a double flip) hits twice.
 	 */
-	void BeginMeleeHitWindow(float DamageMultiplier = 1.f);
+	void BeginMeleeHitWindow(float DamageMultiplier = 1.f, float KnockbackMultiplier = 1.f);
+
+	/**
+	 * The melee weapon (both blades for dual wield) grows or shrinks to Size x its normal size over Blend Time, which gets shorter
+	 * with attack speed. Its hits and trail follow. Called by the "Weapon Size" notify; 1 = back to normal.
+	 */
+	void SetMeleeWeaponSize(float Size, float BlendTime);
 
 	/**
 	 * The swing's hit detection in C++: sphere trace from the melee mesh's HiltSocket to BladeTipSocket (reach x
@@ -882,6 +924,23 @@ private:
 	bool bIsDrawn = false;
 	bool bRangedSlotOut = false; // that slot's weapon is in the hand right now (picks Weapon Mesh or Holstered Mesh)
 	bool bMeleeSlotOut = false;
+	bool bFoldedInHand = false; // Fold Weapon: still in the hand, but already showing the Holstered Mesh
+	void UnfoldWeapon();
+
+	/** One mesh on its way from the hand to its holster. All in the space of the holster socket, so it moves along with the body. */
+	struct FHolsterGlide
+	{
+		TWeakObjectPtr<USceneComponent> Mesh;
+		FVector StartLocation = FVector::ZeroVector;
+		FQuat StartRotation = FQuat::Identity;
+		FVector Arc = FVector::ZeroVector;
+	};
+	TArray<FHolsterGlide> HolsterGlides;
+	FTimerHandle HolsterGlideTimer;
+	double HolsterGlideStartTime = 0.0;
+	float HolsterGlideDuration = 0.f;
+	void TickHolsterGlide();
+	void StopHolsterGlide(); // whatever still flies lands in its holster right away
 	bool bMeleeInHand = false; // last slot used: which one Draw brings out (One Weapon In Hand) and whose Holster Montage plays
 
 	// Ranged
@@ -908,6 +967,17 @@ private:
 	int32 RangedComboCount = 1;
 	int32 RangedComboIndex = 0;
 	double LastRangedFireTime = -1.0;
+
+	// Thrown weapons: what is in the air from each hand (0 = main hand, 1 = off hand)
+	/** Everything that's in the air is back in the hands now. */
+	void RecallThrownWeapons();
+	/** Shows or hides the ranged slot's mesh in one hand, with its aura. */
+	void ShowThrownWeaponMesh(int32 HandIndex, bool bShow);
+	TWeakObjectPtr<AWeaponProjectile> ThrownWeapons[2];
+
+	/** The Blueprint's Hover Weapons component: the ranged slot's weapons float behind the character. None for most weapons. */
+	UPROPERTY(Transient)
+	TObjectPtr<UHoverWeaponsComponent> HoverWeapons;
 
 	// Melee
 	void StartSwing(bool bContinueCombo);
@@ -956,6 +1026,10 @@ private:
 	/** The current put-away request came from Put Away Weapon (may cut a ranged shot, plays faster). */
 	bool bQuickHolster = false;
 
+	/** Spawns a slot's projectile at Start (moved to the chest if cover blocks it), aimed at the crosshair. */
+	AActor* SpawnProjectileFrom(const FVector& Start, TSubclassOf<AActor> ProjectileClass, const FAttackSlot& Slot, bool bMelee,
+		const FProjectileCast& CastSettings);
+
 	/** Turns the owner toward the best target and lunges at it (start of each swing). */
 	void ApplyMeleeMagnetism();
 	void RestoreOrientAfterLunge();
@@ -986,4 +1060,17 @@ private:
 
 	/** The current hit window's damage, compared to the melee slot's Damage (back to 1 when a swing starts). */
 	float MeleeHitWindowMultiplier = 1.f;
+
+	/** The current hit window's push, compared to the melee slot's Knockback. */
+	float MeleeHitWindowKnockback = 1.f;
+
+	// Weapon Size: how big the melee weapon is now, compared to normal, and the change that is running
+	void TickMeleeWeaponSize();
+	void ApplyMeleeWeaponSize(float Size);
+	FTimerHandle WeaponSizeTimer;
+	float MeleeWeaponSize = 1.f;
+	float WeaponSizeFrom = 1.f;
+	float WeaponSizeTarget = 1.f;
+	double WeaponSizeStartTime = 0.0;
+	float WeaponSizeBlendTime = 0.f;
 };

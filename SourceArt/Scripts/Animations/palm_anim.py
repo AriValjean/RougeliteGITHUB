@@ -19,6 +19,9 @@ FPS = 60
 NUM = dict(syaw=0, spit=0, srol=0, hyaw=0, hpit=0, pz=-3, pyaw=0)
 # Only used with legs=1 (a full-body stance): hips forward / tilt, and per foot where it stands (x left, y forward, z up, yaw, p = heel lift). The hands then move with the hips.
 NUM.update(legs=0, py=0, px=0, ppit=0, lfx=11, lfy=0, lfz=0, lfyaw=8, lfp=0, rfx=-11, rfy=0, rfz=0, rfyaw=-12, rfp=0)
+# ext > 0: the arm reaches from the shoulder in direction (az, el), ext of its full length, instead of to a spot around the hips.
+# auto=1: the hands follow the forearms with a straight wrist, tw = turned palm (+ = palm up), wb = wrist bent. turn = whole body turned left (a spin), wx / wy = body moved over the floor; the feet don't move with these.
+NUM.update(lel=0, rel=0, lext=0, rext=0, auto=0, turn=0, wx=0, wy=0, ltw=0, rtw=0, lwb=0, rwb=0)
 for s in 'lr': NUM.update({s + 'az': 0, s + 'r': 40, s + 'h': 110, s + 'curl': .2})
 DIR = [s + k for s in 'lr' for k in ('f', 'p', 'e')]      # each hand: finger direction, palm direction, elbow direction
 
@@ -41,11 +44,14 @@ def poses_at(keys):
 
 def legs(rig, c, R, P, put, info):
     P0 = rig.P0
+    if c['turn'] or c['wx'] or c['wy']:
+        T = RZ(c['turn']); mid = Vector((0, P0['pelvis'].y, 0)); go = Vector((c['wx'], -c['wy'], 0))
+        for b in P: P[b] = T @ (P[b] - mid) + mid + go; R[b] = T @ R[b]
     for s in 'rl':
         th, ca, fo, ba = ('%s_%s' % (x, s) for x in ('thigh', 'calf', 'foot', 'ball')); put(th); S = P[th]; yaw = c[s + 'fyaw']
         Fr = RZ(yaw) @ RX(c[s + 'fp']); off = P0[ba] - P0[fo]; W = Vector((c[s + 'fx'], -c[s + 'fy'] + off.y, P0[ba].z + c[s + 'fz'])) - Fr @ off      # the heel lifts around the ball
         a, b = (P0[ca] - P0[th]).length, (P0[fo] - P0[ca]).length; v = W - S; dist = v.length; dd = min(dist, (a + b) * .998); v.normalize(); info['leg_' + s] = dist - dd
-        fw = RZ(yaw * .8 + c['pyaw'] * .2) @ Vector((0, -1, .15)); pv = (fw - v * fw.dot(v)).normalized(); co = (a*a + dd*dd - b*b) / (2*a*dd)
+        fw = RZ(yaw * .8 + (c['pyaw'] + c['turn']) * .2) @ Vector((0, -1, .15)); pv = (fw - v * fw.dot(v)).normalized(); co = (a*a + dd*dd - b*b) / (2*a*dd)
         K = S + v * a * co + pv * a * math.sqrt(max(0, 1 - co*co)); W = S + v * dd; lat = Vector((1, 0, 0)); n = pv.cross(v).normalized()
         put(th, frame(K - S, n) @ frame(P0[ca] - P0[th], lat).transposed()); put(ca, frame(W - K, n) @ frame(P0[fo] - P0[ca], lat).transposed(), K); put(fo, Fr, W); put(ba, RZ(yaw))
 
@@ -69,11 +75,14 @@ def solve(rig, c, info):
         W = Vector((math.sin(a) * c[s + 'r'], -math.cos(a) * c[s + 'r'], c[s + 'h'])) + org
         put(cl); want = W - P['spine_05'] - chest @ (P0[u] - P0['spine_05']); rest = R[cl] @ (P0[h] - P0[u])
         put(cl, Quaternion().slerp(rest.rotation_difference(want), .16).to_matrix() @ R[cl]); put(u); S = P[u]
-        A, B = (P0[l] - P0[u]).length, (P0[h] - P0[l]).length; v = W - S; dd = min(v.length, (A + B) * .985); info['short_' + s] = v.length - dd; v.normalize()
+        A, B = (P0[l] - P0[u]).length, (P0[h] - P0[l]).length
+        if c[s + 'ext']: W = S + cs(c[s + 'az'], c[s + 'el']) * (A + B) * min(.985, c[s + 'ext'])
+        v = W - S; dd = min(v.length, (A + B) * .985); info['short_' + s] = v.length - dd; v.normalize()
         pole = c[s + 'e']; pv = (pole - v * pole.dot(v)).normalized(); ca = (A*A + dd*dd - B*B) / (2*A*dd); W = S + v * dd
         E = S + v * A * ca + pv * A * math.sqrt(max(0, 1 - ca*ca)); u0, l0 = P0[l] - P0[u], P0[h] - P0[l]
         n0 = u0.cross(l0).normalized(); n = (E - S).cross(W - E).normalized()
         put(u, frame(E - S, n) @ frame(u0, n0).transposed()); put(l, frame(W - E, n) @ frame(l0, n0).transposed(), E); put(h, H @ R0[h].transposed(), W)
+        if c['auto']: R[h] = R[l] @ Quaternion(l0.normalized(), math.radians(c[s + 'tw']) * sg).to_matrix() @ Quaternion(R0[h].col[2], math.radians(c[s + 'wb'])).to_matrix(); f = R[l] @ l0
         info['wrist_' + s] = math.degrees((W - E).angle(f))
         def twist(base, tip, bone, src, ref):
             ax = (P0[tip] - P0[base]).normalized(); dq = (R[ref].transposed() @ R[src]).to_quaternion(); an = 2 * math.atan2(Vector((dq.x, dq.y, dq.z)).dot(ax), dq.w)

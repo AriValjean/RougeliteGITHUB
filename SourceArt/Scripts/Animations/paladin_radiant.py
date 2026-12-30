@@ -1,4 +1,4 @@
-"""Poses for palm_anim.py: the Paladin's Radiant Strike cast (AS_Paladin_Radiant_Strike). Same keys as monk_palms.py; release = when the strike starts (Release Shot notify, Off Hand).
+"""Poses for palm_anim.py: the Paladin's Radiant Strike cast (AS_Paladin_Ranged_01). Same keys as monk_palms.py; release = when the strike starts (Release Shot notify, Off Hand).
 The LEFT hand goes to the sky as the warning circle appears, then the fist comes down as the lightning hits: Strike Delay on the weapon (0.25 s) after the release. Change that delay and HIT must follow.
 The hammer trails behind her right side: held up or on the shoulder it covers the crosshair."""
 from monk_palms import REST
@@ -11,5 +11,5 @@ UP = dict(HALF, syaw=-14, spit=-7, hpit=-4, laz=40, lr=32, lh=189, lf=(0, 82), l
 DOWN = dict(HALF, syaw=20, spit=10, hpit=2, laz=6, lr=54, lh=118, lf=(0, -12), lp=(-20, -75), le=(120, -45), lcurl=.95)
 HOLD = dict(DOWN, syaw=17, spit=7, lh=115)
 EASE = dict(DOWN, syaw=8, spit=4, laz=24, lr=44, lh=116, lcurl=.6)
-CLIPS = {'AS_Paladin_Radiant_Strike': dict(length=1.3, release=RELEASE, sheet=(0, .05, RELEASE, .2, .28, HIT, .5, .8, 1.05, 1.3),
+CLIPS = {'AS_Paladin_Ranged_01': dict(length=1.3, release=RELEASE, sheet=(0, .05, RELEASE, .2, .28, HIT, .5, .8, 1.05, 1.3),
          keys=[(0, HALF), (RELEASE, UP), (RELEASE + .05, dict(UP, spit=-8)), (HIT - .02, DOWN), (HIT + .10, HOLD), (.80, EASE), (1.3, dict(REST, rcurl=.92))])}

@@ -38,7 +38,7 @@ the side pocket lies beyond it. The left wall holds the two outcrops with the st
 | Outcrop B (raised) | +3.6 m, about 3 m above the floor | x 15..25, y -28..-18, merged into the left wall. Ramps 7 m wide: west to x 7 (20 degrees), north to y -10 (21 degrees) |
 | Stream (low) | Bed -3.3 m, 6 m wide, 3 to 3.6 m below the banks | From the pool (-12, 38) through (-3, 21.5), (4, 20), (14, 21), (24, 23) and out of the room past (32, 26). Steep rock banks except three gentle banks (18 degrees, about 8 m long): arena side at x -3 and x 20, pocket side at x 20 (a ford) |
 | Pool (low) | Bed -3.5 m, radius 6.5 m | (-12, 38), under the waterfall |
-| Side pocket | About -0.6 m | x -4..30, y 25..41, across the stream. Reached by the bridge or the ford. Planned spot for a cursed chest or secret |
+| Side pocket | About -0.6 m | x -4..30, y 25..41, across the stream. Reached by the bridge or the ford. No use decided (was meant for the cursed chest, dropped 2026-12-22) |
 | Worn path | Dirt | Terrace ramp to a fork at (2, -2), then to each exit; a faint branch to the bridge |
 | Exit A, far side | Doorway about 0 m | (30.5, 2). Passage goes forward, bends right, then forward; ends at (55, 8) |
 | Exit B, left side | Doorway +0.4 m | (4, -30), between the stump and outcrop B. Passage goes left, then bends forward; ends at (31, -43) |
@@ -111,7 +111,7 @@ Imported meshes in `/Game/Blockout/Falls/` (sources in `SourceArt/Meshes/Falls/`
 - DT_RoomsCPP refers to this map (seen in the table file, 2026-12-24). Its row settings were not checked.
 - From the player start one big tree trunk hides the top of outcrop B for a moment; the waterfall is seen from the
   terrace front, not from the start.
-- Chests, health shards and secret spots are later build steps; the side pocket is empty.
+- Chests and health shards are later build steps; the side pocket is empty.
 - Trees are separate actors; turn them into foliage in the art pass.
 
 **Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

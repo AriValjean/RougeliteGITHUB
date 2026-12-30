@@ -8,6 +8,7 @@
 #include "Combat/HealthComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/OutlineSubsystem.h"
 #include "Currency/CurrencyManagerComponent.h"
 #include "Currency/CurrencyStatics.h"
 #include "Engine/DataTable.h"
@@ -68,6 +69,7 @@ APathfinderChest::APathfinderChest()
 void APathfinderChest::BeginPlay()
 {
 	Super::BeginPlay();
+	UOutlineSubsystem::MarkActor(this, EOutlineKind::Loot);
 
 	const UPathfinderRoomRewardSettings* Settings = UPathfinderRoomRewardSettings::Get();
 	KeptLoaded = { Settings->ChestTable.LoadSynchronous(), Settings->RarityTable.LoadSynchronous(), Settings->AccessoryPopupClass.LoadSynchronous(),

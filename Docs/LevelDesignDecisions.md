@@ -1,4 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions" (rev 130, Dec 23, 2026). The Claude Doc is the source of truth. Do not edit this copy.
+> Snapshot of the Claude Doc "Level design decisions" (rev 195, Dec 30, 2026). The Claude Doc is the source of truth. Do not edit this copy.
 
 # Level design decisions
 
@@ -11,16 +11,30 @@ This is the source of truth for how levels are designed in Pathfinder: Other Ear
 - **Open** means a question that still needs an answer.
 - If work starts to drift from something marked Decided, it gets flagged first. Either the work changes back, or the decision is changed here and recorded in the decision log.
 
-**Current scope (Dec 17, 2026):** only the Forest stage is being worked on. Pantheon, Astoria and the fourth stage wait until Forest feels right. Jungle is only a placeholder name.
+**Current scope (Dec 17, 2026):** only the Forest stage is being worked on. Pantheon, Astoria and the fourth stage wait until Forest feels right. The fourth stage is called Eden for now; the name is not final.
 
 ## Art direction
 
-**Decided (Dec 18, 2026):** the game is 3D stylized, with an overall anime and fantasy theme. Every room, prop and effect is built to fit that look.
+**Decided (Dec 18, 2026):** the game is 3D stylized, with an overall anime and cosmic fantasy theme. Every room, prop and effect is built to fit that look.
 
 - **Style:** 3D stylized, not realistic. DragonSword: Awakening and Genshin Impact are the references for the overall look.
-- **Theme:** anime and fantasy, which matches the game’s isekai story and its item names.
+- **Theme:** anime and cosmic fantasy (Dec 30, 2026): starry skies, nebula colors and huge structures that feel out of this world. It matches the game’s isekai story and its item names.
 - **Never pixel art.** All assets are 3D stylized, or 2D stylized for icons and UI.
 - **Using references:** a reference image gives its shape, color palette and shading, not its rendering style. A realistic photo, such as the Malta and Cappadocia caves, or a pixel-art image still becomes a 3D stylized asset.
+
+### Color, outlines and time of day
+
+**Decided (Dec 30, 2026):** highly saturated color, thin character outlines, and stages that move from day to night. Every setting is explained in the [Aesthetic guide](https://claude.ai/artifact/JhQ5jgu7CDSidg7x2EwHBL). The example is the art test, `L_ArtTest_Day` and `L_ArtTest_Night` in `Content/Levels/ArtTest`.
+
+- **Color:** highly saturated. Shadows lean violet and blue, never gray.
+- **Outlines:** thin, on characters, including the player. The setting is `MI_PP_Outline_Thin`. Foliage and scenery get no outlines.
+- **Day and night:** both are used. Some rooms are day, some are night.
+- **Time moves forward within each stage:** every stage starts in day, turns to night at its 4th room, and its boss is always at night. The room can be set per stage. The change happens while the next room loads. Caves keep their own dark look.
+- **One set of assets:** the same meshes work in both. Only the lighting, sky and material instances change.
+- **Outline colors:** weapons share the player’s dark line, enemies, elites and bosses get dark red, chests and health shards get gold. One shared outline system turns it on in every level, so rooms need no setup of their own.
+- **Possibility:** one day over the whole run instead: stage 1 in day, stages 2 and 3 in afternoon and dusk, stage 4 at night. Both options are compared in the [Aesthetic guide](https://claude.ai/artifact/JhQ5jgu7CDSidg7x2EwHBL).
+- **One preset per mood:** each look is one asset shared by every room that uses it, so no room has its own lighting to keep up.
+- **Character shading:** toon, with a hard step between light and a violet shadow. The settings are in `TP_Char_Soft`. It gets tested on one real character with a face before it goes on everyone.
 
 | Section | Status |
 | --- | --- |
@@ -40,7 +54,7 @@ This is the source of truth for how levels are designed in Pathfinder: Other Ear
 
 Order of work, large to small:
 
-1. **Lighting and atmosphere:** sky, sun, fog and post-processing. They set the colors everything else is judged against. Keep them grouped for the shared stage lighting level.
+1. **Lighting and atmosphere:** sky, sun, fog and post-processing. They set the colors everything else is judged against. Keep them grouped for the shared day and night look presets.
 2. **Ground:** a Landscape material with paint layers (dirt, grass, sand, rock), painted in Landscape mode → Paint. The blockout’s painted color map shows where the bands go.
 3. **Large shapes:** cliffs, banks and hero pieces. Art collision stays close to the blockout shapes, so walls, ramps and the nav mesh do not change.
 4. **Medium scatter:** trees and boulders, placed with the Foliage tool or PCG. Both use instancing: cheap to draw, and each instance can still be edited.
@@ -93,9 +107,9 @@ Every choice in this section comes from these four preferences:
 
 ### Anatomy of a combat room
 
-1. **Entrance:** a short, safe spot that overlooks the arena. The player gets about 3 to 5 seconds to read the space.
+1. **Entrance:** a short, safe spot next to the arena. The player gets about 3 to 5 seconds to read the space. The starting height varies from room to room: above the arena, level with it, or below it with a climb up (decided Dec 25, 2026).
 2. **Arena:** one main fighting space. Crossing into it starts the waves.
-3. **Side pockets:** zero to two small detours for a secret. Each takes 20 seconds or less.
+3. **Side pockets:** zero to two small detours. Each takes 20 seconds or less.
 4. **One to three exits:** visible from the arena, closed during the fight, and open once the room is cleared. Each exit should feel like it leads somewhere different, and where they sit changes from room to room. Usually they are on different sides, and with three exits there is usually one on each side (left, far and right). Two exits on the same side are fine when they are far apart (about 30 meters or more) or at clearly different heights, such as one heading down toward a cave and one climbing toward the surface. They are never close together at the same height.
 5. **Passage:** a short walk to the next room.
 
@@ -146,7 +160,7 @@ Portals stay in two places: leaving camp, and moving to the next stage after a b
 - Waves must start from an arena trigger, not on load.
 - Enemies must be able to navigate in a room that was streamed in. This is the biggest technical risk, so it gets tested first.
 - Saving and restoring run state at each portal must be revisited, because the player is no longer destroyed between rooms.
-- Sky and lighting must come from one shared place per stage.
+- Sky and lighting must come from one shared place per stage, with a day and a night version.
 
 ### Rules for building rooms
 
@@ -155,7 +169,7 @@ Portals stay in two places: leaving camp, and moving to the next stage after a b
 - Entrances and exits all use one standard doorway size.
 - Walls, cliffs, trees or fog block the view past the edge of a room.
 - No gameplay logic goes in the Level Blueprint.
-- Sky, sun, fog and post-processing stay grouped together, so they can move to a shared stage lighting level.
+- Sky, sun, fog and post-processing stay grouped together, so one Look Director can replace them with the stage’s shared day and night look presets.
 - No World Partition in rooms. It is meant for very large maps.
 
 ### Number of rooms
@@ -173,10 +187,10 @@ All eight playable Forest maps, including Forest\_Room1, appear to have World Pa
 
 ## 2. Level design philosophy
 
-**Decided (Dec 16, 2026):** combat comes first, and secrets come second. When two goals conflict, the one higher on this list wins.
+**Decided (Dec 16, 2026):** combat comes first, and risk comes second. When two goals conflict, the one higher on this list wins.
 
 1. **Combat:** the fight is fun, fair and easy to read for every class.
-2. **Secrets and risk:** there is always something worth looking for.
+2. **Risk and reward:** there is always something worth looking for.
 3. **Variety between runs:** the same room can still surprise the player.
 4. **Beauty and atmosphere:** rooms look lush and alive.
 5. **Environmental storytelling:** the world hints at the story without stopping the player.
@@ -187,24 +201,15 @@ All eight playable Forest maps, including Forest\_Room1, appear to have World Pa
 | --- | --- |
 | Combat encounters | If a prop, slope or effect makes a fight worse, it moves or goes. |
 | Navigation and readability | The player can always see enemies, attacks and exits. This counts as part of combat. |
-| Exploration | Secrets are small and close by, never a long detour. |
+| Exploration | Side pockets are small and close by, never a long detour. |
 | Risk and reward | The best rewards ask for a price. |
 | Verticality | Every arena has several height levels. High ground helps but is never required. |
-| Roguelite progression | Rooms stay the same shape, while secrets, enemies and rewards change. |
-| Environmental storytelling | Told through scenery and secrets. Full conversations stay with NPCs. |
-
-### Secrets
-
-A secret in a fixed place is only a surprise once, and players will see the same rooms over many runs.
-
-- Each combat room has three or four hand-placed secret spots.
-- Each run activates zero to two of them, which matches the side pocket limit in section 1.
-- Every active secret has a visible clue, such as a gap in the trees, an odd light or a strange landmark.
-- Skipping every secret never makes a run unwinnable.
+| Roguelite progression | Rooms stay the same shape, while enemies and rewards change. |
+| Environmental storytelling | Told through scenery. Full conversations stay with NPCs. |
 
 ### Risk
 
-- The price is gold, or health for the Blood chest (section 7). A pact, still an idea, would cost a temporary handicap.
+- The price is gold, or health for the Blood chest (section 7). A pact costs a temporary handicap (rules: Pact mechanic doc).
 - The player always sees the price before paying, and can always walk away.
 - Paying a price can never kill the player.
 
@@ -344,7 +349,7 @@ Most rooms are clearings, so each one needs its own identity. No two clearings i
 - Nothing hangs lower than 6 meters over the arena floor, including bridges.
 - Solid objects keep their spacing near the arena edge, so the camera is not squeezed between a rock and the wall.
 - Every arena is checked by playing it with the real camera, not from the editor’s top view.
-- **Check:** the camera sits 3.4 meters behind the player and 0.6 meters to the right (over the shoulder, Target Arm Length 340, since Dec 26, 2026). Test walls on the player's right side too. Solid objects stay at least 4 meters from each other and from the arena wall, so it fits behind the player. If the player can zoom out further, test the gaps at the furthest zoom.
+- **Check:** the camera sits 3.4 meters behind the player and 0.6 meters to the right (over the shoulder, Target Arm Length 340, since Dec 26, 2026). Test walls on the player’s right side too. Solid objects stay at least 4 meters from each other and from the arena wall, so it fits behind the player. If the player can zoom out further, test the gaps at the furthest zoom.
 
 ### Spawn points and enemy movement
 
@@ -545,7 +550,7 @@ This section covers Forest. Later stages get their own look once Forest works.
 
 ### What the player sees on arrival
 
-The entrance overlooks the arena, and from there the player can see four things:
+The player does not have to start on high ground. From the entrance, or from the top of the climb when a room starts below the arena, the player can see four things:
 
 1. The whole arena floor.
 2. One large landmark.
@@ -558,7 +563,6 @@ Each room has one landmark that no other Forest room uses, such as a giant stump
 
 - The arena is the brightest area, and the forest around it is darker.
 - Open exits are brighter than anything near them.
-- A secret’s clue is a small light or shape that looks slightly out of place.
 
 ### Color language
 
@@ -584,9 +588,9 @@ Each meaning has one color and one shape. Forest scenery stays in greens, browns
 
 ### Attacks from off screen
 
-- A red arrow appears at the screen edge when an enemy the player cannot see is about to attack. It points toward that enemy.
-- It shows about one second before the hit, or as soon as the attack starts if that is shorter.
-- It only appears for attacks, not for every enemy nearby. At most three show at once.
+- After the player is hit by an attack from off screen, a red arrow at the screen edge points to where that attack came from.
+- Only one arrow shows at a time. A newer hit from off screen takes it over.
+- It does not warn before the hit, and it does not appear for enemies the player can see.
 
 ### Compass
 
@@ -597,17 +601,16 @@ Each meaning has one color and one shape. Forest scenery stays in greens, browns
 | Chest | Gold chest icon | From arrival until it is opened, dimmed during the fight |
 | Exit | The same symbol that floats above the exit | Once the room is cleared |
 | Enemy | Small red dot | During the fight |
-| Secret | No marker | Never, the player finds it from its clue in the world |
 
 - The bar is a thin white line with small tick marks. Icons slide along it as the camera turns.
 - The middle of the bar is straight ahead. Anything behind the player waits at the nearer end of the bar, which shows the shorter way to turn.
 - Icons grow slightly as the player gets closer. There are no distance numbers.
 - Enemy dots also make the last enemy of a fight easy to find.
-- The red screen-edge arrow is separate. The compass shows where enemies are, and the arrow warns that one is about to hit.
+- The red screen-edge arrow is separate. The compass shows where enemies are, and the arrow shows where the last off-screen hit came from.
 
 **Elite and boss rooms (decided Dec 23, 2026):** the compass is hidden, and the enemy’s large health bar takes its place at the top center. The compass comes back when the elite or boss is defeated. Champions in normal rooms don’t change the compass.
 
-**Chests and secrets are different things.** A normal chest is always on the compass. A secret is never on it, so finding one still feels like a discovery.
+A normal chest is always on the compass.
 
 ### Camera check for every room
 
@@ -621,7 +624,7 @@ Each of these is checked by playing the room with the real camera:
 
 ## 7. Exploration and rewards
 
-**Decided (Dec 17, 2026):** the player gets about one new accessory per combat room, always knows where the chests are, and finds secrets by paying attention.
+**Decided (Dec 17, 2026):** the player gets about one new accessory per combat room and always knows where the chests are.
 
 All numbers below are starting points to confirm in playtests.
 
@@ -630,10 +633,9 @@ All numbers below are starting points to confirm in playtests.
 | Source | How often | Accessories per run |
 | --- | --- | --- |
 | Main chest | One or two in most combat rooms, rarely none | About 12 |
-| Strange accessory from a secret | About once per run | 0 to 1 |
 | Shop | Guaranteed before each boss | Depends on gold left over |
 
-Chests and secrets together give about 12 to 15 accessories in a run.
+Chests give about 12 accessories in a run.
 
 ### Chest types
 
@@ -642,7 +644,6 @@ Chests and secrets together give about 12 to 15 accessories in a run.
 | Basic | One random accessory | Gold | 60% | Built |
 | Enchanted | One random accessory, never Common | More gold | 20% | Built |
 | Choice | Shows three accessories, and the player takes one | 1.5 times a Basic chest | 20% | New |
-| Cursed | Rare or better | A curse, no gold | None | Dropped, becomes a pact |
 | Blood | Rare or better. With less health than the price, the player can still open it: that leaves 1 health and gives Unique or better | 25% of max health, never kills | About 10% | New |
 
 - Every chest shows its price before it is opened, and the player can always walk away.
@@ -655,35 +656,19 @@ Chests and secrets together give about 12 to 15 accessories in a run.
 - Main chests sit at the edge of the arena, never in the middle of the fight.
 - Only combat rooms have chests. Shops, bosses and elites do not.
 
-### Curses
+### Pacts
 
-**Changed (Dec 22, 2026):** there is no Cursed chest. The idea continues as a pact, like Chaos in Hades: a handicap for three combats, then a reward. How the player gets one is still open. The rules below were written for the chest.
+There is no Cursed chest. Pacts replace the idea and are not chests. Their rules are in the [Pact mechanic](https://claude.ai/artifact/FWrPCMWjkLXmatKtzYL2Mp) doc.
 
-- A curse lasts for the next three fights, including elites and bosses.
-- The player sees the exact curse before opening the chest.
-- Only one curse can be active at a time. Another cursed chest cannot be opened until it ends.
-- An icon on screen shows the curse and how many fights are left.
+### Story pieces and strange accessories
 
-First three curses:
-
-| Curse | Effect |
-| --- | --- |
-| Frail | 25% less maximum health |
-| Heavy | Dash takes 50% longer to recharge |
-| Hunted | Every normal fight includes a champion |
-
-### Secrets
-
-- About every second combat room has one active secret, so a run has about six.
-- Most secrets hold a short piece of the story and a little gold. It can be read in about five seconds. Until story pieces are made, these secrets hold only gold.
-- About one secret per run holds a strange accessory that chests and the shop never offer. It changes how the player fights, instead of just raising a stat.
-- A secret can also hold crafting materials. It can only be picked up after the room is cleared.
-- Story pieces are kept after death and never repeat until all of them have been found.
+- Chests and the shop never offer strange accessories. A strange accessory changes how the player fights, instead of just raising a stat. Where they are found: not decided.
+- A story piece can be read in about five seconds. Story pieces are kept after death and never repeat until all of them have been found.
 - Forest starts with ten story pieces and three strange accessories.
 
 ### Left out for now
 
-- **Crafting materials** are not placed openly in rooms until crafting has a purpose. Secrets can hold them. Boss material drops are not changed by this.
+- **Crafting materials** are not placed in rooms until crafting has a purpose. Boss material drops are not changed by this.
 - **Puzzles** are not planned for Forest.
 - **Optional bosses** are already covered by elite rooms.
 - **Blood chest rules** are decided and built (Dec 22, 2026). Still to playtest: whether it gives a random accessory or a choice of three.
@@ -692,8 +677,7 @@ First three curses:
 
 - Built (Dec 22, 2026): the Basic, Enchanted, Choice and Blood chests, random chest spots, and locking until the room is cleared. Not playtested yet.
 - Chest and health shard spots placed by hand in every combat room, and real models for the new chests.
-- Pacts, once it is decided how the player gets one.
-- A separate accessory pool for secrets.
+- Pacts and Pact Gates, following the Pact mechanic doc.
 - Story pieces, and a place at camp to read them again.
 - **To check:** real gold per room compared with the current Basic chest price.
 
@@ -717,11 +701,10 @@ All numbers below are starting points to confirm in playtests.
 | Step | Room | Intensity |
 | --- | --- | --- |
 | 1 | Start room | Low |
-| 2 | First combat room | High |
-| 3 | Second combat room | High |
-| 4 | Third combat room | Higher |
-| 5 | Shop, offered next to the boss exit | Low |
-| 6 | Forest boss | Peak |
+| 2 | First and second room | High |
+| 3 | Third to sixth room | Higher |
+| 4 | Shop, its only exit leads to the boss | Low |
+| 5 | Forest boss | Peak |
 
 Elite rooms and the quiet room are optional exits along the way. An elite adds a spike, and the quiet room adds a break.
 
@@ -729,11 +712,14 @@ Elite rooms and the quiet room are optional exits along the way. An elite adds a
 
 Each room rolls its strength as a wave budget. All three waves in the room use the same budget, so pressure stays steady.
 
-| Combat room in Forest | Budget per wave | Average |
+| Room in Forest | Budget per wave | Average |
 | --- | --- | --- |
 | First | 55 to 65 | 60 |
-| Second | 60 to 80 | 70 |
-| Third | 70 to 90 | 80 |
+| Second | 60 to 75 | 68 |
+| Third | 65 to 80 | 73 |
+| Fourth | 70 to 85 | 78 |
+| Fifth | 70 to 90 | 80 |
+| Sixth and later | 75 to 95 | 85 |
 
 - The ranges overlap, so a second room can be harder than a third one. The average still climbs.
 - A higher budget buys tougher enemies, not more of them (section 5).
@@ -744,7 +730,7 @@ Each room rolls its strength as a wave budget. All three waves in the room use t
 
 - New players are expected to die in Forest several times. Waking up again fits the death loop in the story.
 - Forest uses rushers and shooters from the very first fight.
-- Every death should have a clear cause. Attacks are always warned, on screen or at the screen edge.
+- Every death should have a clear cause. Every attack has a visible wind-up, and an arrow shows where a hit from off screen came from.
 - Getting from death back into a Forest fight takes under 30 seconds, not counting time spent at camp by choice.
 
 ### Healing
@@ -762,17 +748,16 @@ Each room rolls its strength as a wave budget. All three waves in the room use t
 
 ### Quiet moments
 
-- **The shop** is always offered before the boss, and sometimes earlier.
+- **The shop** always comes right before the boss, and sometimes earlier too.
 - **The quiet room** is a new room type with a rest spot. Forest needs only one map for it.
 - **A character** visits the quiet room about half the time, with something to say about the run or the story.
-- **Story pieces** are found through secrets. They will be added later.
+- **Story pieces** will be added later. Where they are found is not decided.
 
 The quiet room is offered at most once per stage, as one of the exits. It does not count toward the rooms needed to reach the boss, so it is a break and not a shortcut.
 
 At the rest spot, the player picks one:
 
 - Recover 40% health.
-- Remove a curse.
 - Gain a small bonus for the rest of the run, such as more attack damage.
 
 ### Shop room
@@ -795,19 +780,21 @@ At the rest spot, the player picks one:
 
 **Decided (Dec 18, 2026):** Forest has an optional branch of underground cave rooms with harder fights and better rewards. The player always knows when they are choosing it.
 
+**Updated Dec 24, 2026:** cave rooms only appear after the player walks through the cave mouth. All path rules and numbers are in [Run rules](https://claude.ai/artifact/KUCMgHa3k6V6LPLtEvWCqY).
+
 **How it is reached**
 
 - Forest\_Cave\_Entrance is a surface combat room in the normal random pool, so it does not appear in every run.
-- One of its exits is the cave entrance. It sits lower than the other exits and looks like a cave mouth, so the player can tell it apart before choosing. The other exits lead to normal surface rooms.
+- One of its three exits is the cave entrance. It is open half the time, and otherwise blocked by fallen rocks. It sits lower than the other exits and looks like a cave mouth, so the player can tell it apart before choosing. The other exits lead to normal surface rooms.
 - The passage behind the cave exit warns that the caves are harder.
 
 **Inside the caves**
 
-- Cave levels 1 to 3 are random cave rooms that never repeat in a run. All of their exits lead deeper into the caves.
-- Cave level 4 is also a fight. Once it is cleared, one exit leads back to the surface Forest and the other leads to the elite cave room.
-- The elite cave room leads back to the surface once it is cleared.
+- Cave levels 1 to 3 are random cave rooms that never repeat in a run. All of their exits lead deeper into the caves, except those of the third fight.
+- Once the third cave fight is cleared, the upper exit leads out and the lower one leads to the elite cave room.
+- Both ways out lead to the cave exit room, an enemy room that looks like walking out of the cave. At least one more Forest room follows before the shop that leads to the boss.
 - There is no way back to the surface before level 4.
-- Cave rooms count toward the rooms needed to reach the boss, so taking the caves does not make a run longer.
+- Cave rooms count toward the rooms needed to reach the boss. A cave visit can still make the stage longer: up to 11 rooms instead of 6.
 - Exits inside the caves show the room type as usual: combat, a treasure chamber, a rest spot or a shop. Sometimes every exit is combat, as in Hades.
 - Caves get extra healing: more health shards, or a cave shop room. Which one is still open.
 
@@ -818,12 +805,12 @@ The references are the cave dwellings of Għar il-Kbir in Malta and the carved r
 - Fights happen in large carved chambers that follow section 3: about 60 meters across, three height levels and no narrow passes. Tunnels are used only for the passages between rooms.
 - The ceiling over the fighting floor is about 12 to 15 meters high, and never lower than 6 meters anywhere over it.
 - Raised areas are rock-cut terraces and balconies, joined by ramps at least 4 meters wide. There are no stairs or ladders that need jumping.
-- Each chamber has a collapsed opening in the roof above its center, like Għar il-Kbir. A shaft of sunlight makes the arena the brightest area, while the carved dwellings around the edge stay darker and can hold secrets.
+- Each chamber has a collapsed opening in the roof above its center, like Għar il-Kbir. A shaft of sunlight makes the arena the brightest area, while the carved dwellings around the edge stay darker.
 - Each cave room has its own landmark, like every Forest room.
 
 **Number of maps**
 
-Rooms never repeat in a run, and one visit uses four cave rooms plus the elite. The first build is three cave rooms, a level 4 room and the elite room, to prove the loop works. Five or six cave rooms are the target after that, so the caves can still surprise the player.
+Rooms never repeat in a run, and one visit uses three cave rooms, plus the elite if the player chooses it. Five or six cave rooms are the target after that, so the caves can still surprise the player.
 
 **Still open:** what the better rewards are, how much harder cave fights are, and whether extra healing comes from shards or a cave shop.
 
@@ -883,14 +870,14 @@ This puts the work from every section into one order. Each step is finished befo
 7. **Finding your way:** compass, exit symbols and the screen-edge attack arrow.
 8. **Basic rewards:** chest and health shard spots in every combat room (the chests and shards are built), and the shop potion.
 9. **The rest of Forest:** the other three combat rooms, with the tank, bomber and champions.
-10. **Extras:** exploding plants, the quiet room, secrets and pacts.
+10. **Extras:** exploding plants, the quiet room and pacts.
 11. **Art pass:** foliage, ground painting, lighting and enemy highlights across all Forest rooms.
 
 The enemy highlight can move earlier if enemies are hard to see in step 5.
 
 ### Still open
 
-- [ ] Whether the Blood chest gives a random accessory or a choice of three, and how the player gets a pact
+- [ ] Whether the Blood chest gives a random accessory or a choice of three
 - [ ] Whether a cleared room earns enough gold for a Basic chest at current prices
 - [ ] Whether streaming works with enemy navigation, or the portal fallback is needed
 - [ ] Final name for champions
@@ -908,7 +895,7 @@ Every map with Claude in its name is a blockout made by Claude Code. Each map al
 | `Forest_BeachClaude` | Combat room where the forest turns into a beach | None yet (picture below) |
 | `Forest_Shop_Claude` | Shop room with the merchant’s camp | None yet (picture below) |
 | `Forest_Boss_Claude` | 70 m boss arena, mainly flat | None yet (picture below) |
-| `Forest_CaveEntrance_Claude` | Combat room with one exit into the caves, carved cliff landmark | [Forest cave entrance](https://claude.ai/artifact/9gM8JJRYC7y8FxFGcGUMM3) |
+| `Forest_CaveEntrance_Claude` | Combat room with two forest exits and the cave mouth, which is open or blocked by fallen rocks. Rebuilt 2026-12-24 | [Forest cave entrance, 3D preview](https://claude.ai/artifact/UE4VhJbiXvrW5R15317cQE) |
 | `Forest_CaveRoom1_Claude` | Cave room 1, the Sunken Village | [Sunken Village](https://claude.ai/artifact/1d2Ueqei9MdgmWKF4BguDM) |
 | `Forest_CaveRoom2_Claude` | Cave room 2, the Mirror Cavern | [Mirror Cavern](https://claude.ai/artifact/BSQgEDwn8gcFJ8c7Po6wgg) |
 | `Forest_CaveRoom3_Claude` | Cave room 3, the Sunken Shrine | [Sunken Shrine](https://claude.ai/artifact/P1Sutn8Nk7CihcLsDE8TJ4) |
@@ -919,8 +906,9 @@ Every map with Claude in its name is a blockout made by Claude Code. Each map al
 | `Forest_Start_Claude` | Start room, the Fallen Warden: stone ring on a knoll at dawn, a fallen stone giant and his planted sword, one carved gate. No enemies | [The Fallen Warden](https://claude.ai/artifact/PobTpBidpEGgLRFoRPiYeB) |
 | `Forest_Elite_Claude` | Elite room, the Spore Hollow: round 60 m clearing in a mushroom forest, murky bog bowl, two root mounds, the Mother Cap (a 30 m giant mushroom) as landmark, three exits. Replaces Forest\_EliteRoom1 once approved | None (no preview, picture below) |
 | `Forest_Marsh_Claude` | Combat room (rocks and trees), the Drowned Grove: 62 m marsh hollow with a shallow walkable mere, nine drowned silver trunks and four boulders as cover, a granite and a peat knoll, an ancient weeping willow on a lake island as landmark, three exits. Mostly low vegetation: reeds, sedge, lily pads, lilac | None (no preview, picture below) |
+| `Forest_CaveExit_Claude` | Combat room (wide clearing), First Light: the way out of the caves. The player starts inside a cave, 3.2 m below the arena, and climbs into daylight. 62 x 58 m clearing with a rock slab, a dell, a 27 m natural stone arch as landmark and three exits. Built Dec 25, 2026, not played by hand yet | [Forest cave exit, 3D preview](https://claude.ai/artifact/CGfXLb7j7WAKtqY6KkbMr2) |
 
-None of these maps has a row in DT\_RoomsCPP yet, so a run never picks them, and pressing Play in them spawns no waves.
+All of these maps have a row in DT\_RoomsCPP. A run only picks rows with a Weight above 0.
 
 ### Reference pictures
 
@@ -956,7 +944,9 @@ Editor screenshots from Dec 19 and 20, 2026. The left half is the view from the 
 
 #### Forest cave entrance: `Forest_CaveEntrance_Claude`
 
-*Image: Forest cave entrance: tall carved cliff with windows and a lit cave mouth*
+*Image: Forest cave entrance from above: carved cliff with the open cave mouth, ledge with a stone gate on the left, root arch exit on the right*
+
+*Image: The open cave mouth: carved gateway, skull posts and two braziers*
 
 #### Cave room 1, Sunken Village: `Forest_CaveRoom1_Claude`
 
@@ -998,6 +988,10 @@ Editor screenshots from Dec 19 and 20, 2026. The left half is the view from the 
 
 *Image: Forest\_Marsh\_Claude overview from behind the entrance: drowned silver trunks around a shallow mere, forked dirt paths, granite knoll on the left, peat knoll on the right, the weeping willow on its island beyond the far wall*
 
+#### First Light: `Forest_CaveExit_Claude`
+
+*Image: Forest\_CaveExit\_Claude: left, the view from the player start inside the dark cave to the clearing, the root arch of exit A and the tall stone arch behind it; right, the whole room from above and behind the cave*
+
 ## Future ideas
 
 Ideas here are not scheduled. They are recorded so that current work does not block them.
@@ -1020,7 +1014,15 @@ Fairness rules:
 - The passage always warns the player before the fight.
 - Events stay rare. A starting chance of 10% per combat room gives about one event per run, based on 12 combat rooms.
 
-**What keeps this possible:** shared sky and lighting per stage, and waves that start at the arena. The main new piece would be an event table listing each event’s enemies, lighting, music and rewards.
+**What keeps this possible:** shared day and night lighting per stage, and waves that start at the arena. The main new piece would be an event table listing each event’s enemies, lighting, music and rewards.
+
+### Stargazing
+
+Spots throughout the level let the player sit down, rest and stargaze.
+
+- A spot becomes available only after all enemies are defeated.
+- If there is a constellation in the night sky, the player gets a reward based on which one they see.
+- A constellation is not guaranteed every time the player stargazes.
 
 ## Decision log
 
@@ -1028,13 +1030,21 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 
 | Date | Decision |
 | --- | --- |
+| Dec 30, 2026 | Day turns to night within each stage, at its 4th room, and every boss is at night. One look preset per mood is shared by all rooms, instead of separate lighting levels |
+| Dec 30, 2026 | Weapons, enemies and loot get thin outlines too: dark for weapons, dark red for enemies, gold for chests and health shards |
+| Dec 30, 2026 | Characters use toon shading: a hard step between light and a violet shadow. Tested on one real character with a face first |
+| Dec 30, 2026 | Replaced in part (now within each stage): time moves forward during a run: early rooms are day, later rooms are night. The change happens out of sight, in a cave or through a portal |
+| Dec 30, 2026 | Characters, including the player, get thin outlines. Foliage and scenery get none |
+| Dec 30, 2026 | The theme is cosmic fantasy, with highly saturated color. Adds to the Dec 18 art direction |
+| Dec 23, 2026 | One red arrow at the screen edge shows where the last off-screen hit came from. It no longer warns before the hit |
+| Dec 25, 2026 | Rooms no longer have to start on high ground. The start can be above, level with or below the arena, so rooms feel different. Raised areas inside the room stay. Replaces the rule that every entrance overlooks the arena |
+| Dec 24, 2026 | Room path rules: cave rooms only after the cave mouth (open 50% of the time), three cave fights, then the elite or the way out, then a cave exit room with enemies. Forest needs six rooms before the boss, and the boss only opens from a shop. The Run rules document is the baseline for rooms, encounters, rewards and progression |
 | Dec 23, 2026 | In elite and boss rooms, the enemy’s large health bar replaces the compass until the elite or boss is defeated |
 | Dec 22, 2026 | The Blood chest costs part of max health for Rare or better. It never kills: with too little health it leaves the player at 1 and gives Unique or better |
-| Dec 22, 2026 | The Cursed chest is dropped. Its idea becomes a pact: a handicap for three combats, then a reward |
+| Dec 22, 2026 | The Cursed chest is dropped. Its idea becomes a Pact (rules: Pact mechanic doc) |
 | Dec 22, 2026 | Every number that may need tuning is editable in a data table |
 | Dec 22, 2026 | Combat rooms get one or two chests, never two of the same type, in four possible spots. Rarely a room has none. Shops, bosses and elites never have chests |
 | Dec 22, 2026 | A room has at most one health shard, small or large. The player uses it with the interact key, and it heals at once without slowing them |
-| Dec 22, 2026 | Secrets can hold special accessories, lore items and crafting materials, are hinted at by the room, and can only be picked up after it is cleared |
 | Dec 22, 2026 | A sound plays when a room is cleared |
 | Dec 20, 2026 | The Mountain Lake room is about 70 meters across, as an exception. The 60 meter baseline for combat rooms does not change |
 | Dec 19, 2026 | A cleared room can offer one to three exits, not always two, and a single exit is used only where the run needs it. Proposed: every room map has three doorway spots, and unused ones stay sealed |
@@ -1056,12 +1066,11 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Dec 17, 2026 | A Blood chest joins the chest types, with its rules left open for now |
 | Dec 17, 2026 | Replaced: every combat room has one main chest, for 12 to 15 accessories in a run. Combat rooms now get one or two chests |
 | Dec 17, 2026 | Replaced in part: new chests are the Choice chest (pick one of three) and the Cursed chest (great loot for a temporary curse). The Cursed chest is dropped |
-| Dec 17, 2026 | Secrets hold story pieces, and about once per run a strange accessory found nowhere else |
-| Dec 17, 2026 | Replaced in part: crafting materials stay out of rooms until crafting has a purpose. Secrets can now hold them |
+| Dec 17, 2026 | Replaced: crafting materials stay out of rooms until crafting has a purpose |
 | Dec 17, 2026 | Only Forest is being worked on until it feels right |
-| Dec 17, 2026 | There is no map. A compass at the top of the screen points to chests, exits and enemies, but never to secrets. |
+| Dec 17, 2026 | There is no map. A compass at the top of the screen points to chests, exits and enemies. |
 | Dec 17, 2026 | A floating symbol above each exit shows the room type |
-| Dec 17, 2026 | Red arrows at the screen edge warn about attacks from off screen |
+| Dec 17, 2026 | Red arrows at the screen edge warn about attacks from off screen (replaced Dec 23, 2026: one arrow, after the hit) |
 | Dec 16, 2026 | Waves have 6 to 8 enemies with at most 10 alive, for the whole run |
 | Dec 16, 2026 | Pressure stays steady: three equal waves, with the next starting at about half left |
 | Dec 16, 2026 | New enemies are built in this order: rusher, shooter, tank, bomber, champions |
@@ -1074,9 +1083,8 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Dec 16, 2026 | Replaced: normal arenas are about 35 to 40 meters across. They are now about 60 meters, and boss arenas about 70 |
 | Dec 16, 2026 | Hazards are only set off by the player and hurt enemies only, starting with exploding plants |
 | Dec 16, 2026 | Forest\_Room1 is a wide clearing |
-| Dec 16, 2026 | Priority order is combat, secrets and risk, variety, beauty, then storytelling |
-| Dec 16, 2026 | Each combat room has three or four secret spots, with zero to two active per run |
-| Dec 16, 2026 | The best rewards cost gold or a curse, and the price is always shown first |
+| Dec 16, 2026 | Priority order is combat, risk and reward, variety, beauty, then storytelling |
+| Dec 16, 2026 | The best rewards cost gold or a handicap, and the price is always shown first |
 | Dec 16, 2026 | Replaced in part: arenas use ramps and low ledges. Every arena now has three height levels, still with no required jumping and no deadly falls |
 | Dec 16, 2026 | Scenery stays thick, and enemies are highlighted so they stand out |
 | Dec 16, 2026 | Levels are connected handcrafted rooms, not one large map |
@@ -1084,7 +1092,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Dec 16, 2026 | Waves start when the player enters the arena |
 | Dec 16, 2026 | A winning run takes 30 to 45 minutes, and a combat room takes 1.5 to 2 minutes |
 | Dec 16, 2026 | The target is five combat rooms per stage, starting with Forest |
-| Dec 16, 2026 | World 1 runs Forest → Pantheon → Astoria → Jungle |
+| Dec 16, 2026 | World 1 runs Forest → Pantheon → Astoria → Eden (name not final) |
 | Dec 16, 2026 | The first arena draft is built in Forest\_Room1 |
 | Nov 2026 | Replaced: waves begin as soon as the room loads. They now start at the arena. |
 | Nov 2026 | Replaced in part: a cleared room offers two portals. It now offers two passage exits. |

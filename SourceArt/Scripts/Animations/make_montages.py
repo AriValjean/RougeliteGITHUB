@@ -1,7 +1,7 @@
 """Creates animation montages from animation clips, like right-click > Create > Create AnimMontage. Runs INSIDE Unreal, not in a terminal.
 
 Run: in the Cmd box at the bottom of the editor:  py "<project folder>/SourceArt/Scripts/Animations/make_montages.py"
-What to make: montages.json (same folder), "new montage path": "clip path". Melee attacks ("_Melee_" in the name), put-aways ("_Holster_") and everything else (ranged attacks) get the settings every class uses (SETTINGS). The weapon table is set afterwards.
+What to make: montages.json (same folder), "new montage path": "clip path". Melee attacks ("_Melee_" in the name), put-aways ("_Holster") and everything else (ranged attacks) get the settings every class uses (SETTINGS). Write {"clip": "clip path", "slot": "UpperBody"} instead of the path to choose the slot (the Wizard's right click is a spell: the legs keep walking). The weapon table is set afterwards.
 Safe to run again: a montage that already exists is skipped, never replaced. The whole list is checked before anything is made.
 Why not copy an old montage: a copy keeps the old length and cuts the new clip short.
 Results: Output Log, lines with "make_montages".
@@ -12,13 +12,15 @@ import unreal
 HERE = os.path.dirname(os.path.abspath(__file__))
 EAL = unreal.EditorAssetLibrary
 # Blend times in seconds (Unreal's own 0.25 blurs the start of every swing). slot UpperBody = the legs keep walking
-SETTINGS = {'_Melee_': dict(blend_in=.08, blend_out=.2, slot='DefaultSlot'), '_Holster_': dict(blend_in=.2, blend_out=.2, slot='UpperBody'),
+SETTINGS = {'_Holster': dict(blend_in=.2, blend_out=.2, slot='UpperBody'), '_Melee_': dict(blend_in=.08, blend_out=.2, slot='DefaultSlot'),
             '': dict(blend_in=.08, blend_out=.2, slot='UpperBody')}      # '' = every other name, keep it last
 
 
 def main():
     with open(os.path.join(HERE, 'montages.json'), encoding='utf-8') as f:
         todo = json.load(f)
+    slots = {p: v['slot'] for p, v in todo.items() if isinstance(v, dict)}
+    todo = {p: v['clip'] if isinstance(v, dict) else v for p, v in todo.items()}
     clips, bad = {}, []
     for path, clip in todo.items():
         clips[path] = unreal.load_asset(clip) if EAL.does_asset_exist(clip) else None
@@ -41,7 +43,8 @@ def main():
         if not montage:
             unreal.log_error('make_montages: Unreal did not create %s' % path)
             continue
-        settings = next(s for part, s in SETTINGS.items() if part in name)
+        settings = dict(next(s for part, s in SETTINGS.items() if part in name))
+        settings['slot'] = slots.get(path, settings['slot'])
         for key in ('blend_in', 'blend_out'):
             blend = montage.get_editor_property(key)
             blend.set_editor_property('blend_time', settings[key])

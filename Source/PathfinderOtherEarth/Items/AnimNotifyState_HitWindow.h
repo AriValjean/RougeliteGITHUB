@@ -5,6 +5,7 @@
 // a two-sweep swing) gets one bar per hit, each with its own Damage Multiplier.
 // Don't overlap bars: starting one clears the list of enemies already hit. To hit with both blades at the same
 // time, use one bar with Hand = Both Hands.
+// Knockback Multiplier lets one hit of a combo push (a finisher) while the others don't.
 //
 // Damage range and crit are rolled again for every hit (AWeaponBase::ComputeHitDamage).
 // Characters without an AWeaponBase (enemies, the editor preview) are ignored.
@@ -35,6 +36,10 @@ public:
 	/** This hit's damage, compared to the weapon's Damage: 0.5 = half, 1 = normal, 1.5 = 50% more. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit Window", meta = (ClampMin = "0.0"))
 	float DamageMultiplier = 1.f;
+
+	/** This hit's push, compared to the weapon's Knockback: 0 = no push, 1 = normal. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit Window", meta = (ClampMin = "0.0"))
+	float KnockbackMultiplier = 1.f;
 
 	/** What hits: Main Hand (single weapons, right-hand slash, right fist), Off Hand (left), Both Hands, or a foot for a kick. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit Window")

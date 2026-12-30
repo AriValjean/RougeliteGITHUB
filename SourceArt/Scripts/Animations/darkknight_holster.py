@@ -9,4 +9,4 @@ ROUND = dict(LEFT, syaw=-12, spit=4, hyaw=-2, hpit=3, raz=-112, rr=36, rh=134, r
 OVER = dict(LEFT, syaw=-15, spit=5, hyaw=2, hpit=4, raz=-126, rr=33, rh=127, rf=(72, -20), rp=(160, -2), re=(-125, 10), rcurl=.9)
 SEAT = dict(LEFT, syaw=-16, spit=7, hyaw=6, hpit=5, raz=-131.1, rr=29.9, rh=97.2, rf=(96.2, -20.9), rp=(-176.5, 7.1), re=(-140, 10), rcurl=.9)
 LET = dict(LEFT, syaw=-8, spit=5, hpit=3, raz=-118, rr=33, rh=98, rf=(60, -60), rp=(140, -10), re=(-130, 0), rcurl=.35)
-CLIPS = {'AS_Darkknight_Holster_Scythe': dict(length=1.10, notify=8 / 15, sheet=(0, .16, .28, .36, .42, .47, .52, .74), keys=[(0, READY), (.17, UP), (.31, ROUND), (.41, OVER), (.52, SEAT), (.58, SEAT), (.76, LET), (1.10, REST)])}
+CLIPS = {'AS_Darkknight_Holster': dict(length=1.10, notify=8 / 15, sheet=(0, .16, .28, .36, .42, .47, .52, .74), keys=[(0, READY), (.17, UP), (.31, ROUND), (.41, OVER), (.52, SEAT), (.58, SEAT), (.76, LET), (1.10, REST)])}

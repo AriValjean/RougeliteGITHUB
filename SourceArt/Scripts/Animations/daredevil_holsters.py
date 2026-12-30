@@ -26,6 +26,6 @@ BACK = dict(LEFT, syaw=-14, spit=5, hyaw=8, hpit=10, raz=-141.5, rr=29.0, rh=155
 LET = dict(LEFT, syaw=-8, spit=3, raz=-85, rr=32, rh=158, rf=(40, 60), rp=(20, -10), re=(-75, -10), rcurl=.3)
 
 CLIPS = {
-    'AS_Daredevil_Holster_Pistols': dict(length=.90, notify=.35, sheet=(0, .13, .25, .34, .55), keys=[(0, PULL), (.13, TURN), (.25, ABOVE), (.34, SEAT), (.42, SEAT), (.60, RELAX), (.90, REST)]),
-    'AS_Daredevil_Holster_Greatsword': dict(length=1.10, notify=8 / 15, sheet=(0, .2, .36, .52, .72), keys=[(0, GUARD), (.2, LIFT), (.36, OVER), (.52, BACK), (.60, BACK), (.76, LET), (1.10, REST)]),
+    'AS_Daredevil_Holster_Ranged': dict(length=.90, notify=.35, sheet=(0, .13, .25, .34, .55), keys=[(0, PULL), (.13, TURN), (.25, ABOVE), (.34, SEAT), (.42, SEAT), (.60, RELAX), (.90, REST)]),
+    'AS_Daredevil_Holster_Melee': dict(length=1.10, notify=8 / 15, sheet=(0, .2, .36, .52, .72), keys=[(0, GUARD), (.2, LIFT), (.36, OVER), (.52, BACK), (.60, BACK), (.76, LET), (1.10, REST)]),
 }

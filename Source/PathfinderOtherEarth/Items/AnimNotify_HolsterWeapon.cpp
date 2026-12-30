@@ -20,7 +20,7 @@ void UAnimNotify_HolsterWeapon::Notify(USkeletalMeshComponent* MeshComp, UAnimSe
 	// The montage editor preview has no weapon, so this simply does nothing there.
 	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
-		Weapon->NotifyHolsterPoint();
+		Weapon->NotifyHolsterPoint(GlideTime, GlideArc);
 	}
 }
 

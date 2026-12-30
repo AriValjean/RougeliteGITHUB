@@ -22,8 +22,8 @@ LEFT = [(0, dict(WIND, syaw=34, laz=66, lr=33, lh=120)), (.08, WIND), (.15, OUT)
 GATHER = dict(syaw=0, spit=-9, srol=0, hyaw=0, hpit=2, laz=42, lr=26, lh=150, lf=(15, 65), lp=(0, -20), le=(120, -45), lcurl=.12, raz=-42, rr=26, rh=150, rf=(-15, 65), rp=(0, -20), re=(-120, -45), rcurl=.12)
 PUSH = dict(syaw=0, spit=15, srol=0, hyaw=0, hpit=2, laz=10, lr=60, lh=134, lf=(-22, 68), lp=(0, -14), le=(110, -50), lcurl=.05, raz=-10, rr=60, rh=134, rf=(22, 68), rp=(0, -14), re=(-110, -50), rcurl=.05)
 CLIPS = {
-    'AS_Monk_Palm_Left': dict(length=1.05, release=.15, sheet=(0, .15, .66, .9), keys=LEFT),
-    'AS_Monk_Palm_Right': dict(length=1.05, release=.15, sheet=(0, .15, .66, .9), keys=[(t, mirror(p)) for t, p in LEFT]),
+    'AS_Monk_Ranged_01': dict(length=1.05, release=.15, sheet=(0, .15, .66, .9), keys=LEFT),
+    'AS_Monk_Ranged_02': dict(length=1.05, release=.15, sheet=(0, .15, .66, .9), keys=[(t, mirror(p)) for t, p in LEFT]),
     'AS_Monk_Palm_Both': dict(length=.80, release=.18, sheet=(.1, .18, .4, .65), keys=[
         (0, dict(REST, spit=0, lh=112, rh=112)), (.10, GATHER), (.18, PUSH), (.22, dict(PUSH, spit=17)), (.46, dict(PUSH, spit=13, lr=57, rr=57)), (.80, REST)]),
 }

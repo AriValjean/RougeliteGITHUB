@@ -93,7 +93,7 @@ Imported meshes in `/Game/Blockout/Mill/` (source files in `SourceArt/Meshes/Mil
 
 - Listed in DT_RoomsCPP since 2026-12-24 (commit `00bc8282`), so runs can pick it.
 - Only slimes were tested. Nav mesh coverage was not checked point by point, and nobody has fought here yet.
-- Main chest spots, health shard spots and secret spots are not placed yet.
+- Main chest spots and health shard spots are not placed yet.
 - Trees are separate actors; turn them into foliage in the art pass.
 
 **Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

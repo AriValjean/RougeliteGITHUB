@@ -14,6 +14,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Look/LookDirector.h"
+#include "Look/LookPreset.h"
 #include "Enemies/EnemyInfoComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
 
@@ -22,6 +24,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogRoomFlow, Log, All);
 static TAutoConsoleVariable<int32> CVarForceCave(
 	TEXT("Rooms.ForceCave"), 0,
 	TEXT("Cave entrance room, testing: 1 = the cave mouth is always open, 2 = always blocked. 0 = normal. Set it before entering the room."), ECVF_Cheat);
+
+static TAutoConsoleVariable<int32> CVarForceTime(
+	TEXT("Rooms.ForceTime"), 0,
+	TEXT("Testing: 1 = every room is day, 2 = every room is night. 0 = normal. Caves and rooms with their own look don't change. Set it before entering the room."), ECVF_Cheat);
 
 namespace RoomFlow
 {
@@ -259,6 +265,7 @@ void URoomFlowSubsystem::NotifyRoomEntered()
 	{
 		return;
 	}
+	ALookDirector::RefreshAll(GetGameInstance()->GetWorld()); // a debug run only starts here, after the level's own Begin Play
 
 	int32 MinRooms = 0;
 	if (UDataTable* StagesTable = RoomFlow::Stages())
@@ -473,6 +480,24 @@ void URoomFlowSubsystem::EnterRoom(const FPortalOption& Via)
 	bCurrentRoomCleared = false;
 	PortalOptions.Reset();
 	ShowState();
+	PickLook();
+}
+
+void URoomFlowSubsystem::PickLook()
+{
+	CurrentLook = nullptr;
+	FStageRow Stage;
+	FRoomRow Room;
+	if (!GetStageData(GetStageIdAt(CurrentStageIndex), Stage) || !GetRoomData(CurrentRoomId, Room))
+	{
+		return;
+	}
+	const int32 Force = CVarForceTime.GetValueOnGameThread();
+	if (Force > 0)
+	{
+		Stage.NightFromRoom = Force == 2 ? 1 : 0;
+	}
+	CurrentLook = Stage.PickLook(Room, RoomsCompletedThisStage).LoadSynchronous();
 }
 
 void URoomFlowSubsystem::ShowState()

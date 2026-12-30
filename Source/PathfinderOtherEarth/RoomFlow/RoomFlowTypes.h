@@ -10,7 +10,9 @@
 #include "Waves/WaveTypes.h"
 #include "RoomFlowTypes.generated.h"
 
+class ULookPreset;
 class UWorld;
+struct FRoomRow;
 
 /** What happens when the player arrives in a room. New values are only ever added at the END (saved tables keep working). */
 UENUM(BlueprintType)
@@ -187,6 +189,33 @@ struct PATHFINDEROTHEREARTH_API FStageRow : public FTableRowBase
 	/** Combat rooms that must be cleared in this stage before Champions can appear (1 = from the second one). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Waves", meta = (ClampMin = "0"))
 	int32 ChampionMinRoom = 1;
+
+	// ---------- Look (Claude Doc "Aesthetic guide") ----------
+
+	/** Sky, light and colors of the stage's first rooms. Empty = every room keeps the Look of its own Look Director. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Look")
+	TSoftObjectPtr<ULookPreset> DayLook;
+
+	/** From Night From Room on. Empty = the stage stays day. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Look")
+	TSoftObjectPtr<ULookPreset> NightLook;
+
+	/** Cave rooms, by day and by night. Empty = they look like the other rooms. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Look")
+	TSoftObjectPtr<ULookPreset> CaveLook;
+
+	/** The first night room: 4 = day until three rooms are cleared (the start room doesn't count). The boss is always at night. 0 = never night. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage|Look", meta = (ClampMin = "0"))
+	int32 NightFromRoom = 4;
+
+	/** RoomsCleared = rooms cleared in this stage when the player enters. */
+	bool IsNight(ERoomType RoomType, int32 RoomsCleared) const
+	{
+		return NightFromRoom > 0 && (RoomType == ERoomType::Boss || RoomsCleared + 1 >= NightFromRoom);
+	}
+
+	/** The look a room gets: its own, else the cave's, else day or night. */
+	inline TSoftObjectPtr<ULookPreset> PickLook(const FRoomRow& Room, int32 RoomsCleared) const;
 };
 
 /** One handcrafted room map. Row name = Room ID, e.g. Forest_Beach. */
@@ -226,6 +255,10 @@ struct PATHFINDEROTHEREARTH_API FRoomRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Room|Encounter")
 	TSoftObjectPtr<UTexture2D> EncounterIcon;
 
+	/** Only for a room that should not follow its stage's day and night. Empty = follow the stage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Room")
+	TSoftObjectPtr<ULookPreset> Look;
+
 	// ---------- Waves (Combat rooms only) ----------
 
 	/** How this Combat room fills with enemies. Other room types always use their placed enemies. */
@@ -240,3 +273,16 @@ struct PATHFINDEROTHEREARTH_API FRoomRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Room|Waves", meta = (ClampMin = "0.1", EditCondition = "RoomType == ERoomType::Combat && EncounterMode == EEncounterMode::Generated", EditConditionHides))
 	float BudgetMultiplier = 1.f;
 };
+
+inline TSoftObjectPtr<ULookPreset> FStageRow::PickLook(const FRoomRow& Room, int32 RoomsCleared) const
+{
+	if (!Room.Look.IsNull())
+	{
+		return Room.Look;
+	}
+	if (Room.Area == ERoomArea::Cave && !CaveLook.IsNull())
+	{
+		return CaveLook;
+	}
+	return !NightLook.IsNull() && IsNight(Room.RoomType, RoomsCleared) ? NightLook : DayLook;
+}

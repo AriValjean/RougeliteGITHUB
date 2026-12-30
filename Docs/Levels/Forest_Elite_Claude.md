@@ -34,7 +34,7 @@ Angles and sides as in `Docs/Levels/README.md`: the player enters from -X, +Y is
 | Root mound A (raised) | +3.6 m | Left far, x 12..22, y -24..-14. Ramps 7 m wide toward the center (to x 5) and toward the middle (to y -6), about 27 degrees |
 | Root mound B (raised) | +3.8 m | Left near, x -22..-12, y -24..-14. Ramps 7 m wide to x -5 and to y -6, about 28 degrees |
 | Spore bog (low) | Bed -2.8 m | Right side, bowl centered at (10, 16): flat murky water 13 m across, gentle sides (26 degrees) all round, about 25 m across in total |
-| Side pocket (secret) | -0.5 m | (19, 31), 12 x 7 m, reached past the bog. Holds a fairy ring of 16 lilac mushrooms |
+| Side pocket | -0.5 m | (19, 31), 12 x 7 m, reached past the bog. Holds a fairy ring of 16 lilac mushrooms |
 
 Raised areas are about 9% of the floor. The largest drop inside the walls is 3.5 m. Walk check: PASS, 99.2% of the
 playable area reachable from the player start with a 30 degree limit; all exits, portals, mounds, bog and pocket reached.
@@ -117,7 +117,7 @@ the symbol point hits the root arch 1 m short of it.
 ## Guesses
 
 - The look of the mushroom forest, the colors, sizes and amount of mushrooms.
-- The fairy ring as the clue for the secret, and the pocket past the bog.
+- The fairy ring and the pocket past the bog.
 - That an elite fight wants a round arena with the bog and mounds as the height levels.
 - The Mother Cap as the elite's home; the elite itself ("Cthulu") is not designed.
 
@@ -127,4 +127,3 @@ the symbol point hits the root arch 1 m short of it.
 - Rebuild and check the nav mesh (P in the viewport), then playtest with all four classes.
 - The mushrooms don't glow yet: glowing caps (soft violet) are for the art pass, not white or cyan.
 - The Mother Cap's skirt is a thin ring for now.
-- The secret has no reward yet.

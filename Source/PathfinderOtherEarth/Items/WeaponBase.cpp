@@ -6,6 +6,7 @@
 #include "Stats/StatsManagerComponent.h"
 #include "Skills/SkillComponent.h"
 #include "Combat/DamageDebug.h"
+#include "Core/OutlineSubsystem.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -15,10 +16,12 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Items/WeaponProjectile.h"
+#include "Items/HoverWeaponsComponent.h"
 #include "Items/AnimNotify_ReleaseShot.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Balance/WeaponBalance.h"
+#include "Combat/AimStanceComponent.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/StatusEffectComponent.h"
 #include "Sound/SoundBase.h"
@@ -93,6 +96,7 @@ void AWeaponBase::BeginPlay()
 {
 	Super::BeginPlay();
 	LinkClassAnimLayers();
+	UOutlineSubsystem::MarkActor(this, EOutlineKind::Hero); // row meshes are shown on these same components
 
 	// Strike target marker (player weapons only; the check itself skips non-Strike slots).
 	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
@@ -127,9 +131,12 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		LungeWorld->GetTimerManager().ClearTimer(LungeOrientTimer);
 		LungeWorld->GetTimerManager().ClearTimer(LungeTickTimer);
+		LungeWorld->GetTimerManager().ClearTimer(WeaponSizeTimer);
+		LungeWorld->GetTimerManager().ClearTimer(HolsterGlideTimer);
 	}
 	RestoreOrientAfterLunge();
 	EndWeaponTrail();
+	RecallThrownWeapons();
 	StopAuras();
 
 	// Take this class's idle / run layers back out (unless the next weapon already brought the same ones).
@@ -216,6 +223,7 @@ void AWeaponBase::CancelAutoHolster()
 		{
 			Anim->Montage_Stop(0.1f, PlayingHolsterMontage);
 		}
+		UnfoldWeapon();
 	}
 }
 
@@ -320,12 +328,118 @@ void AWeaponBase::TryAutoHolster()
 	Anim->Montage_SetBlendingOutDelegate(BlendingOut, Montage);
 }
 
-void AWeaponBase::NotifyHolsterPoint()
+void AWeaponBase::NotifyHolsterPoint(float GlideTime, float GlideArc)
 {
-	if (bHolsterPending)
+	if (!bHolsterPending)
 	{
-		bHolsterPending = false;
+		return;
+	}
+	bHolsterPending = false;
+
+	UWorld* World = GetWorld();
+	if (!World || GlideTime <= 0.f)
+	{
 		Holster();
+		return;
+	}
+
+	// Glide: remember where every mesh is, holster as always, then let each one travel from the old spot to the new one.
+	TArray<TPair<USceneComponent*, FTransform>> Before;
+	for (USceneComponent* Mesh : { RangedMesh.Get(), MeleeMesh.Get(), RangedOffHandMesh.Get(), MeleeOffHandMesh.Get() })
+	{
+		if (Mesh && !Before.ContainsByPredicate([Mesh](const TPair<USceneComponent*, FTransform>& Entry) { return Entry.Key == Mesh; }))
+		{
+			Before.Emplace(Mesh, Mesh->GetComponentTransform());
+		}
+	}
+	Holster();
+
+	const FVector Behind = GetOwner() ? -GetOwner()->GetActorForwardVector() : FVector::ZeroVector;
+	for (const TPair<USceneComponent*, FTransform>& Entry : Before)
+	{
+		const USceneComponent* Parent = Entry.Key->GetAttachParent();
+		if (!Parent)
+		{
+			continue;
+		}
+		const FTransform Socket = Parent->GetSocketTransform(Entry.Key->GetAttachSocketName());
+		FHolsterGlide Glide;
+		Glide.Mesh = Entry.Key;
+		Glide.StartLocation = Socket.InverseTransformPosition(Entry.Value.GetLocation());
+		Glide.StartRotation = Socket.InverseTransformRotation(Entry.Value.GetRotation());
+		Glide.Arc = Socket.InverseTransformVectorNoScale(Behind) * GlideArc;
+		if (Glide.StartLocation.SizeSquared() > 1.f) // not the ones that were in their holster already
+		{
+			HolsterGlides.Add(Glide);
+		}
+	}
+	if (HolsterGlides.IsEmpty())
+	{
+		return;
+	}
+
+	// The quick put-away (sprint) plays faster, so the glide does too.
+	const UAnimInstance* Anim = GetOwnerAnimInstance();
+	const float PlayRate = Anim && PlayingHolsterMontage ? Anim->Montage_GetPlayRate(PlayingHolsterMontage) : 1.f;
+	HolsterGlideDuration = GlideTime / FMath::Max(0.1f, PlayRate);
+	HolsterGlideStartTime = World->GetTimeSeconds();
+	World->GetTimerManager().SetTimer(HolsterGlideTimer, this, &AWeaponBase::TickHolsterGlide, 0.008f, true);
+	TickHolsterGlide(); // back to the hand's spot this very frame
+}
+
+void AWeaponBase::TickHolsterGlide()
+{
+	const UWorld* World = GetWorld();
+	const float Time = World && HolsterGlideDuration > 0.f
+		? static_cast<float>(World->GetTimeSeconds() - HolsterGlideStartTime) / HolsterGlideDuration : 1.f;
+	if (Time >= 1.f)
+	{
+		StopHolsterGlide();
+		return;
+	}
+	const float Alpha = FMath::SmoothStep(0.f, 1.f, Time);
+	for (const FHolsterGlide& Glide : HolsterGlides)
+	{
+		if (USceneComponent* Mesh = Glide.Mesh.Get())
+		{
+			Mesh->SetRelativeLocationAndRotation(
+				Glide.StartLocation * (1.f - Alpha) + Glide.Arc * FMath::Sin(UE_PI * Alpha),
+				FQuat::Slerp(Glide.StartRotation, FQuat::Identity, Alpha));
+		}
+	}
+}
+
+void AWeaponBase::StopHolsterGlide()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(HolsterGlideTimer);
+	}
+	for (const FHolsterGlide& Glide : HolsterGlides)
+	{
+		if (USceneComponent* Mesh = Glide.Mesh.Get())
+		{
+			Mesh->SetRelativeLocationAndRotation(FVector::ZeroVector, FQuat::Identity);
+		}
+	}
+	HolsterGlides.Reset();
+}
+
+void AWeaponBase::NotifyFoldPoint()
+{
+	if (bHolsterPending && !bFoldedInHand && (RangedHolsteredRowMesh || MeleeHolsteredRowMesh))
+	{
+		bFoldedInHand = true;
+		ApplyRowMeshes();
+	}
+}
+
+void AWeaponBase::UnfoldWeapon()
+{
+	if (bFoldedInHand)
+	{
+		bFoldedInHand = false;
+		ApplyRowMeshes();
 	}
 }
 
@@ -340,6 +454,10 @@ void AWeaponBase::OnHolsterMontageBlendingOut(UAnimMontage* Montage, bool bInter
 	if (!bInterrupted)
 	{
 		Holster();
+	}
+	else
+	{
+		UnfoldWeapon();
 	}
 }
 
@@ -382,6 +500,15 @@ void AWeaponBase::SetAttackSlots(const FAttackSlot& InRangedSlot, const FAttackS
 	MeleeOffHandRowMesh = InMeleeSlot.OffHandMesh.LoadSynchronous();
 	RangedHolsteredRowMesh = InRangedSlot.HolsteredMesh.LoadSynchronous();
 	MeleeHolsteredRowMesh = InMeleeSlot.HolsteredMesh.LoadSynchronous();
+
+	// Hover weapons: the ranged mesh floats behind the character, so it never goes on a hand's mesh component.
+	HoverWeapons = FindComponentByClass<UHoverWeaponsComponent>();
+	if (HoverWeapons)
+	{
+		HoverWeapons->Setup(RangedRowMesh, InRangedSlot);
+		HoverWeapons->OnChanged.BindUObject(this, &AWeaponBase::UpdateAuras); // each floating weapon has its own aura
+		RangedRowMesh = nullptr;
+	}
 	ApplyRowMeshes();
 
 	LoadedSlotAssets.Reset();
@@ -632,7 +759,6 @@ bool AWeaponBase::IsRangedShotBlocked() const
 
 AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 {
-	UWorld* World = GetWorld();
 	TSubclassOf<AActor> ProjectileClass = GetProjectileClass(bMelee);
 	FAttackSlot Slot = bMelee ? MeleeSlotData : RangedSlotData;
 
@@ -650,13 +776,36 @@ AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 		}
 	}
 
+	// Muzzle: the slot mesh's "Muzzle" socket, else the mesh, else (no mesh: thrown knife) the slot's hand.
+	return SpawnProjectileFrom(GetSlotMuzzleLocation(bMelee), ProjectileClass, Slot, bMelee, FProjectileCast());
+}
+
+bool AWeaponBase::IsMeleeSpell() const
+{
+	return MeleeSlotData.Delivery == EAttackDelivery::Projectile && GetProjectileClass(true) != nullptr;
+}
+
+void AWeaponBase::CastMeleeProjectile(const FProjectileCast& CastSettings)
+{
+	const AActor* Shooter = GetOwner();
+	if (!Shooter || !bMeleeBusy || AreAttacksBlocked())
+	{
+		return;
+	}
+	FAttackSlot Slot = MeleeSlotData;
+	Slot.TraceRange *= GetMeleeRangeMultiplier();
+	SpawnProjectileFrom(GetShotOrigin(Shooter), GetProjectileClass(true), Slot, /*bMelee*/ true, CastSettings);
+}
+
+AActor* AWeaponBase::SpawnProjectileFrom(const FVector& Start, TSubclassOf<AActor> ProjectileClass, const FAttackSlot& Slot,
+	bool bMelee, const FProjectileCast& CastSettings)
+{
+	UWorld* World = GetWorld();
 	if (!World || !ProjectileClass)
 	{
 		return nullptr;
 	}
-
-	// Muzzle: the slot mesh's "Muzzle" socket, else the mesh, else (no mesh: thrown knife) the slot's hand.
-	FVector Muzzle = GetSlotMuzzleLocation(bMelee);
+	FVector Muzzle = Start;
 
 	// Aim at whatever is under the crosshair, so shots land where the player points even though they
 	// leave from the weapon. If the aim point is behind / on top of the muzzle, fly along the camera instead.
@@ -704,7 +853,7 @@ AActor* AWeaponBase::SpawnAttackProjectile(bool bMelee)
 		{
 			return nullptr;
 		}
-		Projectile->InitFromWeapon(this, Slot, Direction, bMelee);
+		Projectile->InitFromWeapon(this, Slot, Direction, bMelee, CastSettings);
 		UGameplayStatics::FinishSpawningActor(Projectile, SpawnTransform);
 		return Projectile;
 	}
@@ -805,22 +954,27 @@ void AWeaponBase::ApplyRowMeshes()
 		{
 			MeshComponent->SetStaticMesh(Mesh);
 			// Row meshes are sized in the asset (Build Scale), so drop the Blueprint component's scale.
-			MeshComponent->SetRelativeScale3D(FVector::OneVector);
+			// The melee weapon keeps its Weapon Size: put away while it still shrinks, the new mesh finishes the shrink from the same size.
+			const bool bIsMeleeWeapon = Component == MeleeMesh.Get() || Component == MeleeOffHandMesh.Get();
+			MeshComponent->SetRelativeScale3D(FVector(bIsMeleeWeapon ? MeleeWeaponSize : 1.f));
 		}
 	};
 
 	// Holstered slots show their Holstered Mesh, if the row has one (closed book); otherwise the Weapon Mesh.
-	UStaticMesh* RangedLook = !bRangedSlotOut && RangedHolsteredRowMesh ? RangedHolsteredRowMesh.Get() : RangedRowMesh.Get();
-	UStaticMesh* MeleeLook = !bMeleeSlotOut && MeleeHolsteredRowMesh ? MeleeHolsteredRowMesh.Get() : MeleeRowMesh.Get();
+	// Fold Weapon: closed already, though still in the hand.
+	UStaticMesh* RangedLook = (!bRangedSlotOut || bFoldedInHand) && RangedHolsteredRowMesh ? RangedHolsteredRowMesh.Get() : RangedRowMesh.Get();
+	UStaticMesh* MeleeLook = (!bMeleeSlotOut || bFoldedInHand) && MeleeHolsteredRowMesh ? MeleeHolsteredRowMesh.Get() : MeleeRowMesh.Get();
 
 	// One weapon for both slots (staff, greatsword): the melee slot's mesh wins, ranged as fallback.
 	if (RangedMesh && RangedMesh == MeleeMesh)
 	{
 		ApplyOne(MeleeMesh, MeleeLook ? MeleeLook : RangedLook, TEXT("shared"));
-		return;
 	}
-	ApplyOne(RangedMesh, RangedLook, TEXT("ranged"));
-	ApplyOne(MeleeMesh, MeleeLook, TEXT("melee"));
+	else
+	{
+		ApplyOne(RangedMesh, RangedLook, TEXT("ranged"));
+		ApplyOne(MeleeMesh, MeleeLook, TEXT("melee"));
+	}
 	// Off hand: the slot's own Off Hand Mesh (shield), else the same mesh as the main hand (dual wield).
 	ApplyOne(RangedOffHandMesh, RangedOffHandRowMesh ? RangedOffHandRowMesh.Get() : RangedLook, TEXT("ranged off-hand"));
 	ApplyOne(MeleeOffHandMesh, MeleeOffHandRowMesh ? MeleeOffHandRowMesh.Get() : MeleeLook, TEXT("melee off-hand"));
@@ -834,17 +988,31 @@ void AWeaponBase::ApplyRowMeshes()
 	{
 		MeleeOffHandMesh->SetVisibility(!MeleeOffHandDrawSocket.IsNone(), /*bPropagateToChildren*/ true);
 	}
+
+	// Still in the air: that hand stays empty.
+	for (int32 HandIndex = 0; HandIndex < 2; ++HandIndex)
+	{
+		if (USceneComponent* Thrown = HandIndex == 1 ? RangedOffHandMesh.Get() : RangedMesh.Get(); Thrown && ThrownWeapons[HandIndex].IsValid())
+		{
+			Thrown->SetVisibility(false, /*bPropagateToChildren*/ true);
+		}
+	}
 }
 
 void AWeaponBase::SetSlotsInHand(bool bRanged, bool bMelee)
 {
 	bRangedSlotOut = bRanged;
 	bMeleeSlotOut = bMelee;
+	bFoldedInHand = false; // drawn is open, holstered is closed anyway
 
 	// Rows without a Holstered Mesh never change look, so leave their meshes alone.
 	if (RangedHolsteredRowMesh || MeleeHolsteredRowMesh)
 	{
 		ApplyRowMeshes();
+	}
+	if (HoverWeapons)
+	{
+		HoverWeapons->SetShown(bRanged);
 	}
 	UpdateAuras(); // after the meshes, so an aura starts on the drawn look (open book)
 }
@@ -867,6 +1035,7 @@ void AWeaponBase::DrawSlot(bool bMelee)
 	{
 		return;
 	}
+	StopHolsterGlide(); // drawn again while it was still flying
 	bIsDrawn = true;
 	bMeleeInHand = bMelee;
 
@@ -885,6 +1054,8 @@ void AWeaponBase::DrawSlot(bool bMelee)
 	{
 		SetSlotsInHand(true, true);
 		AttachOne(MeleeMesh, MeleeDrawSocket.IsNone() ? RangedDrawSocket : MeleeDrawSocket);
+		AttachOne(RangedOffHandMesh, RangedOffHandDrawSocket); // one per hand (chakrams): the off hand comes along
+		AttachOne(MeleeOffHandMesh, MeleeOffHandDrawSocket);
 		return;
 	}
 
@@ -922,6 +1093,7 @@ void AWeaponBase::AttachMeshesToSockets(bool bToHands)
 	{
 		return;
 	}
+	StopHolsterGlide();
 	bIsDrawn = bToHands;
 	SetSlotsInHand(bToHands, bToHands); // open or close weapons that have a Holstered Mesh
 
@@ -952,10 +1124,12 @@ void AWeaponBase::AttachMeshesToSockets(bool bToHands)
 	{
 		// One weapon for both slots (staff, greatsword): the melee slot's sockets win, ranged as fallback.
 		AttachOne(MeleeMesh, MeleeSocket.IsNone() ? RangedSocket : MeleeSocket);
-		return;
 	}
-	AttachOne(RangedMesh, RangedSocket);
-	AttachOne(MeleeMesh, MeleeSocket);
+	else
+	{
+		AttachOne(RangedMesh, RangedSocket);
+		AttachOne(MeleeMesh, MeleeSocket);
+	}
 
 	// Dual wield off-hand meshes, same rule: no off-hand holster socket = stays in the off hand.
 	const FName RangedOffSocket = bToHands || RangedOffHandHolsterSocket.IsNone() ? RangedOffHandDrawSocket : RangedOffHandHolsterSocket;
@@ -1070,6 +1244,10 @@ void AWeaponBase::PerformFire()
 	const bool bKeptFiring = RangedComboCount > 1 && LastRangedFireTime >= 0.0
 		&& (Now - LastRangedFireTime) <= ShotInterval + RangedComboResetTime;
 	RangedComboIndex = bKeptFiring ? (RangedComboIndex + 1) % RangedComboCount : 0;
+	if (HoverWeapons)
+	{
+		RangedComboIndex = HoverWeapons->GetNextIndex() % RangedComboCount; // the gesture belongs to the weapon that leaves
+	}
 	LastRangedFireTime = Now;
 
 	RestartAutoHolsterTimer(); // back in combat: put-away happens Auto Holster Delay after the last attack
@@ -1093,6 +1271,10 @@ void AWeaponBase::PerformFire()
 	ShotReleaseReadyTime = Now;
 	ShotHand = EWeaponHand::MainHand;
 	PendingShotMontage = bHasReleaseNotify ? Montage : nullptr;
+	if (HoverWeapons)
+	{
+		HoverWeapons->SetAiming(true); // the next one tips toward the aim until the shot leaves
+	}
 	TryReleaseShot();
 }
 
@@ -1193,6 +1375,10 @@ void AWeaponBase::ReleaseShotNow()
 	}
 	PlayMuzzleFX();
 	ReleaseShot();
+	if (HoverWeapons)
+	{
+		HoverWeapons->TakeNext(GetAttackPlayRate(false)); // after Release Shot: the projectile starts where it floats
+	}
 	NotifySkillsOfAttack(false);
 }
 
@@ -1204,6 +1390,63 @@ void AWeaponBase::CancelPendingShot()
 	{
 		World->GetTimerManager().ClearTimer(ShotFacingTimer);
 		RangedReadyTime = World->GetTimeSeconds();
+	}
+	if (HoverWeapons)
+	{
+		HoverWeapons->SetAiming(false); // it stays on her back
+	}
+}
+
+// ----------------------------------------------------------------------
+// Thrown weapons (a ranged projectile with Return To Owner)
+// ----------------------------------------------------------------------
+
+void AWeaponBase::NotifyThrownWeaponOut(AWeaponProjectile* Projectile)
+{
+	const int32 HandIndex = ShotHand == EWeaponHand::OffHand && RangedOffHandMesh ? 1 : 0;
+	if (AWeaponProjectile* Previous = ThrownWeapons[HandIndex].Get(); Previous && Previous != Projectile)
+	{
+		Previous->FinishReturn(); // this hand's last throw isn't back yet (it had a long way): there is only one weapon
+	}
+	ThrownWeapons[HandIndex] = Projectile;
+	ShowThrownWeaponMesh(HandIndex, false);
+}
+
+void AWeaponBase::NotifyThrownWeaponBack(const AWeaponProjectile* Projectile)
+{
+	for (int32 HandIndex = 0; HandIndex < 2; ++HandIndex)
+	{
+		// The projectile is being destroyed right now, so plain Get() could already say None.
+		if (Projectile && ThrownWeapons[HandIndex].GetEvenIfUnreachable() == Projectile)
+		{
+			ThrownWeapons[HandIndex].Reset();
+			ShowThrownWeaponMesh(HandIndex, true);
+		}
+	}
+}
+
+FVector AWeaponBase::GetThrownWeaponHome(const AWeaponProjectile* Projectile) const
+{
+	return GetHandMuzzleLocation(false, Projectile && ThrownWeapons[1].Get() == Projectile);
+}
+
+void AWeaponBase::RecallThrownWeapons()
+{
+	for (TWeakObjectPtr<AWeaponProjectile>& Thrown : ThrownWeapons)
+	{
+		if (AWeaponProjectile* Projectile = Thrown.Get())
+		{
+			Projectile->FinishReturn(); // calls Notify Thrown Weapon Back
+		}
+	}
+}
+
+void AWeaponBase::ShowThrownWeaponMesh(int32 HandIndex, bool bShow)
+{
+	if (USceneComponent* HandMesh = HandIndex == 1 ? RangedOffHandMesh.Get() : RangedMesh.Get())
+	{
+		HandMesh->SetVisibility(bShow, /*bPropagateToChildren*/ true);
+		UpdateAuras(); // the aura leaves and comes back with it
 	}
 }
 
@@ -1275,6 +1518,8 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 	BindAnimEvents();
 	RestartAutoHolsterTimer();
 
+	RecallThrownWeapons(); // chakrams: never swing an empty hand
+
 	bMeleeInHand = true; // last weapon used (picks the Holster Montage)
 	if (bOneWeaponInHand)
 	{
@@ -1283,8 +1528,16 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 
 	// The Blueprint plays the montage inside Swing. The previous swing's montage blending out because of
 	// it is expected, so ignore that event while starting.
-	// Soft lock: face the best enemy in front and lunge toward it before the swing plays.
-	ApplyMeleeMagnetism();
+	UAimStanceComponent* AimStance = IsMeleeSpell() && GetOwner() ? GetOwner()->FindComponentByClass<UAimStanceComponent>() : nullptr;
+	if (AimStance)
+	{
+		AimStance->BeginAimStance(); // a spell: face the crosshair and keep walking, like a ranged shot
+	}
+	else
+	{
+		// Soft lock: face the best enemy in front and lunge toward it before the swing plays.
+		ApplyMeleeMagnetism();
+	}
 
 	bStartingSwing = true;
 	Swing();
@@ -1469,7 +1722,8 @@ float AWeaponBase::GetMeleeRangeMultiplier() const
 	return Skills ? FMath::Max(0.1f, Skills->GetWeaponEmpowerment().MeleeRangeMultiplier) : 1.f;
 }
 
-bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical, float DamageMultiplier)
+bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage, bool& bIsCritical, float DamageMultiplier,
+	float KnockbackMultiplier)
 {
 	FinalDamage = 0.f;
 	bIsCritical = false;
@@ -1524,7 +1778,8 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	PlayImpactFX(this, Slot, bIsCritical, ImpactLocation, ToAttacker);
 
 	// The slot's knockback, pushed away from the attacker (elites / bosses resist on their own).
-	if (Slot.Knockback > 0.f && !Health->IsDead())
+	const float Knockback = Slot.Knockback * FMath::Max(0.f, KnockbackMultiplier);
+	if (Knockback > 0.f && !Health->IsDead())
 	{
 		if (UStatusEffectComponent* Status = UStatusEffectComponent::FindStatusEffects(Target))
 		{
@@ -1534,7 +1789,7 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 			{
 				Away = GetActorForwardVector().GetSafeNormal2D();
 			}
-			Status->ApplyKnockback(Target->GetActorLocation() - Away * 100.f, Slot.Knockback, Slot.Knockback * 0.25f);
+			Status->ApplyKnockback(Target->GetActorLocation() - Away * 100.f, Knockback, Knockback * 0.25f);
 		}
 	}
 
@@ -1813,6 +2068,10 @@ FVector AWeaponBase::GetSlotMuzzleLocation(bool bMelee) const
 
 FVector AWeaponBase::GetHandMuzzleLocation(bool bMelee, bool bOffHand) const
 {
+	if (!bMelee && HoverWeapons)
+	{
+		return HoverWeapons->GetNextLocation(); // the one that leaves next
+	}
 	static const FName MuzzleSocket(TEXT("Muzzle"));
 	const USceneComponent* OffHandMesh = bMelee ? MeleeOffHandMesh.Get() : RangedOffHandMesh.Get();
 	const USceneComponent* MainMesh = bMelee ? MeleeMesh.Get() : RangedMesh.Get();
@@ -1931,7 +2190,12 @@ void AWeaponBase::UpdateAuras()
 		// One weapon for both slots (staff, book): one aura, the melee slot's wins, ranged as fallback.
 		if (bRangedSlotOut || bMeleeSlotOut)
 		{
-			AddMesh(MeleeMesh, MeleeSlotData.AuraFX.IsNull() ? RangedSlotData : MeleeSlotData);
+			const FAttackSlot& AuraSlot = MeleeSlotData.AuraFX.IsNull() ? RangedSlotData : MeleeSlotData;
+			AddMesh(MeleeMesh, AuraSlot);
+			if (MeleeOffHandMesh && MeleeOffHandMesh == RangedOffHandMesh)
+			{
+				AddMesh(MeleeOffHandMesh, AuraSlot); // one per hand (chakrams)
+			}
 		}
 	}
 	else
@@ -1945,6 +2209,15 @@ void AWeaponBase::UpdateAuras()
 		{
 			AddMesh(MeleeMesh, MeleeSlotData);
 			AddMesh(MeleeOffHandMesh, MeleeSlotData);
+		}
+	}
+
+	// Floating behind the character: one aura each. The ones that were thrown are hidden, so they have none.
+	if (HoverWeapons && bRangedSlotOut)
+	{
+		for (UStaticMeshComponent* Floating : HoverWeapons->GetMeshes())
+		{
+			AddMesh(Floating, RangedSlotData);
 		}
 	}
 
@@ -2057,6 +2330,12 @@ void AWeaponBase::BeginWeaponTrail(EWeaponHand Hand)
 			if (BladeLength > 0.f)
 			{
 				Trail->SetVariableFloat(BladeLengthParameter, BladeLength);
+			}
+			if (!FMath::IsNearlyEqual(MeleeWeaponSize, 1.f))
+			{
+				// Weapon Size: Blade Length is already measured on the bigger weapon, so the effect must not grow with it a second time.
+				Trail->SetUsingAbsoluteScale(true);
+				Trail->SetWorldScale3D(FVector::OneVector);
 			}
 			ActiveTrails.Add(Trail);
 		}
@@ -2525,11 +2804,64 @@ int32 AWeaponBase::PerformAreaBurst(bool bMelee)
 	return Hits;
 }
 
-void AWeaponBase::BeginMeleeHitWindow(float DamageMultiplier)
+void AWeaponBase::BeginMeleeHitWindow(float DamageMultiplier, float KnockbackMultiplier)
 {
 	MeleeHitActorsThisWindow.Reset(); // every hit window can hit each enemy once
 	LastMeleeSegments.Reset();        // the blade wasn't "live" before this window
 	MeleeHitWindowMultiplier = FMath::Max(0.f, DamageMultiplier);
+	MeleeHitWindowKnockback = FMath::Max(0.f, KnockbackMultiplier);
+}
+
+// ----------------------------------------------------------------------
+// Weapon Size (the "Weapon Size" notify)
+// ----------------------------------------------------------------------
+
+void AWeaponBase::SetMeleeWeaponSize(float Size, float BlendTime)
+{
+	UWorld* World = GetWorld();
+	if (!World || !MeleeMesh)
+	{
+		return;
+	}
+	WeaponSizeFrom = MeleeWeaponSize;
+	WeaponSizeTarget = FMath::Max(0.1f, Size);
+	WeaponSizeStartTime = World->GetTimeSeconds();
+	WeaponSizeBlendTime = BlendTime / FMath::Max(0.1f, GetAttackPlayRate(true)); // the montage plays at attack speed, so this does too
+
+	if (WeaponSizeBlendTime <= 0.f)
+	{
+		World->GetTimerManager().ClearTimer(WeaponSizeTimer);
+		ApplyMeleeWeaponSize(WeaponSizeTarget);
+		return;
+	}
+	World->GetTimerManager().SetTimer(WeaponSizeTimer, this, &AWeaponBase::TickMeleeWeaponSize, 0.008f, true);
+}
+
+void AWeaponBase::TickMeleeWeaponSize()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const float Alpha = FMath::Clamp(static_cast<float>(World->GetTimeSeconds() - WeaponSizeStartTime) / WeaponSizeBlendTime, 0.f, 1.f);
+	ApplyMeleeWeaponSize(FMath::InterpEaseInOut(WeaponSizeFrom, WeaponSizeTarget, Alpha, 2.f));
+	if (Alpha >= 1.f)
+	{
+		World->GetTimerManager().ClearTimer(WeaponSizeTimer);
+	}
+}
+
+void AWeaponBase::ApplyMeleeWeaponSize(float Size)
+{
+	// Relative to the size it has now, so a Blueprint that scales its mesh component keeps its own scale.
+	const float Change = Size / MeleeWeaponSize;
+	MeleeWeaponSize = Size;
+	MeleeMesh->SetRelativeScale3D(MeleeMesh->GetRelativeScale3D() * Change);
+	if (MeleeOffHandMesh && MeleeOffHandMesh != MeleeMesh)
+	{
+		MeleeOffHandMesh->SetRelativeScale3D(MeleeOffHandMesh->GetRelativeScale3D() * Change);
+	}
 }
 
 int32 AWeaponBase::MeleeTraceAndDamage(float TraceRadius, EWeaponHand Hand)
@@ -2720,7 +3052,7 @@ int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& En
 
 		float FinalDamage = 0.f;
 		bool bCrit = false;
-		if (ApplyWeaponHit(Target, /*bMelee*/ true, FinalDamage, bCrit, MeleeHitWindowMultiplier))
+		if (ApplyWeaponHit(Target, /*bMelee*/ true, FinalDamage, bCrit, MeleeHitWindowMultiplier, MeleeHitWindowKnockback))
 		{
 			++NewHits;
 		}

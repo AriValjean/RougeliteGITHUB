@@ -15,6 +15,7 @@
 #include "Currency/CurrencyStatics.h"
 #include "RoomFlow/RoomFlowSubsystem.h"
 #include "Combat/HealthComponent.h"
+#include "Core/OutlineSubsystem.h"
 #include "Stats/StatsManagerComponent.h"
 #include "Difficulty/DifficultySubsystem.h"
 #include "AIController.h"
@@ -64,6 +65,7 @@ void AEnemyCharacterBase::BeginPlay()
 {
 	// Components' own BeginPlay (stats load, health init) runs inside Super.
 	Super::BeginPlay();
+	UOutlineSubsystem::MarkActor(this, EOutlineKind::Enemy);
 
 	Health = UHealthComponent::FindHealthComponent(this);
 	Stats = FindComponentByClass<UStatsManagerComponent>();

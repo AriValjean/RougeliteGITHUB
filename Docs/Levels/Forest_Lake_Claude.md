@@ -99,7 +99,7 @@ Imported meshes in `/Game/Blockout/Lake/` (source files in `SourceArt/Meshes/Lak
 
 - Listed in DT_RoomsCPP since 2026-12-24 (commit `00bc8282`), so runs can pick it.
 - Only slimes were tested. The invisible wall at the beach has not been tried with the player.
-- Main chest spots, health shard spots and secret spots are not placed yet. The beach is a good candidate for one.
+- Main chest spots and health shard spots are not placed yet. The beach is a good candidate for one.
 - Trees are separate actors; turn them into foliage in the art pass.
 
 **Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

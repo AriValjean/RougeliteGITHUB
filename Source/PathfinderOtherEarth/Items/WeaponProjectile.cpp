@@ -24,7 +24,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogWeaponProjectile, Log, All);
 
 AWeaponProjectile::AWeaponProjectile()
 {
-	// Only ticks when it has a Target Radius or a Chain FX (turned on in Begin Play).
+	// Only ticks when it has a Target Radius, a Chain FX, a spin or a way back (turned on in Begin Play).
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
@@ -53,10 +53,14 @@ AWeaponProjectile::AWeaponProjectile()
 	Movement->bAutoActivate = false;          // launched in Begin Play once the weapon has set it up
 }
 
-void AWeaponProjectile::InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection, bool bInFromMeleeSlot)
+void AWeaponProjectile::InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot& InSlot, const FVector& InDirection, bool bInFromMeleeSlot,
+	const FProjectileCast& InCast)
 {
 	Weapon = InWeapon;
 	SlotData = InSlot;
+	CastSettings = InCast;
+	SlotData.Damage *= CastSettings.DamageMultiplier;
+	SlotData.Knockback *= CastSettings.KnockbackMultiplier;
 	bFromMeleeSlot = bInFromMeleeSlot;
 	Direction = InDirection.GetSafeNormal();
 	if (Direction.IsNearlyZero())
@@ -86,7 +90,11 @@ void AWeaponProjectile::BeginPlay()
 		return;
 	}
 
-	Collision->SetSphereRadius(HitRadius);
+	// Size: the whole actor scales (mesh, effects), and so does the hit size for enemies. The wall size stays Hit Radius.
+	const float Size = FMath::Max(0.1f, CastSettings.SizeMultiplier);
+	SetActorScale3D(GetActorScale3D() * Size);
+	TargetRadius *= Size;
+	Collision->SetSphereRadius(HitRadius / Size);
 
 	// Only the Collision sphere may collide. Any mesh / FX component added on the Blueprint is visual only,
 	// otherwise it can bump the player or block the shot (an added Static Mesh defaults to Block All Dynamic).
@@ -117,24 +125,45 @@ void AWeaponProjectile::BeginPlay()
 		}
 	}
 
-	const float SafeSpeed = FMath::Max(1.f, Speed);
+	float SafeSpeed = FMath::Max(1.f, Speed);
 	const float Range = SlotData.TraceRange > 0.f ? SlotData.TraceRange : DefaultRange;
+	AWeaponBase* ThrownBy = bReturnToOwner && !bFromMeleeSlot ? Weapon.Get() : nullptr;
+	if (ThrownBy)
+	{
+		SafeSpeed *= FMath::Max(0.1f, ThrownBy->GetAttackPlayRate(false)); // back in time for this hand's next throw
+	}
+	FlightSpeed = SafeSpeed;
+	FlightRange = Range;
+	MeshBaseRotation = Mesh->GetRelativeRotation().Quaternion();
 
 	// Despawn once it has travelled its range (On Expired fires first). Set before launching, so a
 	// projectile can never be left behind in the world.
-	SetLifeSpan(FMath::Max(0.05f, Range / SafeSpeed));
+	// Return To Owner ends in the hand instead; its time limit is only a safety net.
+	SetLifeSpan(bReturnToOwner ? 2.f + 4.f * Range / SafeSpeed : FMath::Max(0.05f, Range / SafeSpeed));
 
-	SetActorRotation(Direction.Rotation());
+	FRotator FlightRotation = Direction.Rotation();
+	FlightRotation.Roll = CastSettings.Roll;
+	SetActorRotation(FlightRotation);
+	if (!FMath::IsNearlyZero(CastSettings.Roll))
+	{
+		Movement->bRotationFollowsVelocity = false; // it would undo the roll, and the flight is a straight line anyway
+	}
 	Movement->InitialSpeed = SafeSpeed;
 	Movement->MaxSpeed = SafeSpeed;
 	Movement->Velocity = Direction * SafeSpeed;
 	Movement->Activate(true);
 
 	StartLocation = LastSweepLocation = GetActorLocation();
-	if (TargetRadius > HitRadius || ChainFX)
+	if (TargetRadius > HitRadius || ChainFX || bReturnToOwner || !FMath::IsNearlyZero(SpinSpeed))
 	{
 		AddTickPrerequisiteComponent(Movement); // look for enemies along the path we just flew
 		SetActorTickEnabled(true);
+	}
+
+	// The weapon itself is flying now: that hand is empty until it's back.
+	if (ThrownBy)
+	{
+		ThrownBy->NotifyThrownWeaponOut(this);
 	}
 
 	// One chain, one throw: the next shot waits while this one is out (longer if it catches something, see Hook Into).
@@ -185,6 +214,13 @@ void AWeaponProjectile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Chain->Deactivate();
 	}
 	ChainComponent = nullptr;
+	if (bReturnToOwner)
+	{
+		if (AWeaponBase* SourceWeapon = Weapon.Get())
+		{
+			SourceWeapon->NotifyThrownWeaponBack(this); // however it ended, the hand gets its weapon back
+		}
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -192,14 +228,108 @@ void AWeaponProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (!bFinished)
+	if (bReturning)
+	{
+		TickReturn(DeltaSeconds); // moves, looks for enemies, and ends in the hand
+	}
+	else if (!bFinished)
 	{
 		SweepForTargets(GetActorLocation());
+		if (bReturnToOwner && !bFinished && !bReturning)
+		{
+			TickWayOut();
+		}
 	}
 	if (!IsActorBeingDestroyed())
 	{
+		if (!FMath::IsNearlyZero(SpinSpeed))
+		{
+			SpinAngle = FMath::Fmod(SpinAngle + SpinSpeed * DeltaSeconds, 360.f);
+			Mesh->SetRelativeRotation(FQuat(FVector::UpVector, FMath::DegreesToRadians(SpinAngle)) * MeshBaseRotation);
+		}
 		UpdateChainFX();
 	}
+}
+
+// ----------------------------------------------------------------------
+// Return To Owner
+// ----------------------------------------------------------------------
+
+namespace
+{
+	/** Slowest part of the turn, compared to the full speed. */
+	constexpr float TurnSpeedScale = 0.2f;
+
+	/** How long it takes to get back to full speed after the turn. */
+	constexpr float ReturnSpeedUpTime = 0.12f;
+}
+
+void AWeaponProjectile::TickWayOut()
+{
+	const float Left = FlightRange - FVector::DotProduct(GetActorLocation() - StartLocation, Direction);
+	const float SlowdownDistance = FlightRange * TurnSlowdown;
+	if (Left <= FMath::Max(10.f, SlowdownDistance * TurnSpeedScale))
+	{
+		BeginReturn();
+		return;
+	}
+	const float Scale = SlowdownDistance > 1.f ? FMath::Clamp(Left / SlowdownDistance, TurnSpeedScale, 1.f) : 1.f;
+	Movement->Velocity = Direction * FlightSpeed * Scale;
+}
+
+void AWeaponProjectile::BeginReturn()
+{
+	if (bReturning || bFinished)
+	{
+		return;
+	}
+	bReturning = true;
+	ReturnTime = 0.f;
+
+	// From here Tick moves it, straight through walls, so it can never get stuck. Enemies are found by Sweep For Targets.
+	Movement->StopMovementImmediately();
+	Movement->Deactivate();
+	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	HitActors.Reset(); // the way back is a new cut
+	StartLocation = LastSweepLocation = GetActorLocation();
+}
+
+void AWeaponProjectile::TickReturn(float DeltaSeconds)
+{
+	const AWeaponBase* SourceWeapon = Weapon.Get();
+	const AActor* Thrower = GetOwner();
+	if (!SourceWeapon || !Thrower)
+	{
+		FinishReturn(); // nobody to come back to
+		return;
+	}
+
+	ReturnTime += DeltaSeconds;
+	const FVector Hand = SourceWeapon->GetThrownWeaponHome(this);
+	const FVector Location = GetActorLocation();
+	const float Scale = FMath::Lerp(TurnSpeedScale, 1.f, FMath::Clamp(ReturnTime / ReturnSpeedUpTime, 0.f, 1.f));
+	const FVector NewLocation = FMath::VInterpConstantTo(Location, Hand, DeltaSeconds, FlightSpeed * Scale);
+
+	const FVector ToHand = Hand - Location;
+	if (!ToHand.IsNearlyZero())
+	{
+		Direction = ToHand.GetSafeNormal();
+		SetActorRotation(FRotator(0.f, (-Direction).Rotation().Yaw, CastSettings.Roll)); // stays level, no flip at the turn
+	}
+	SetActorLocation(NewLocation);
+	SweepForTargets(NewLocation);
+
+	if (FVector::DistSquared(NewLocation, Hand) < FMath::Square(15.f))
+	{
+		FinishReturn();
+	}
+}
+
+void AWeaponProjectile::FinishReturn()
+{
+	bFinished = true;
+	Destroy(); // End Play tells the weapon
 }
 
 void AWeaponProjectile::UpdateChainFX()
@@ -259,6 +389,15 @@ void AWeaponProjectile::HitTarget(AActor* Target)
 	{
 		return;
 	}
+	if (bReturnToOwner)
+	{
+		if (!bReturning)
+		{
+			OnImpact(GetActorLocation(), Target);
+			BeginReturn(); // turns around here. On the way back nothing stops it
+		}
+		return;
+	}
 	bFinished = true;
 	OnImpact(GetActorLocation(), Target);
 
@@ -276,16 +415,17 @@ void AWeaponProjectile::SweepForTargets(const FVector& End)
 	const FVector Start = LastSweepLocation;
 	LastSweepLocation = End;
 	UWorld* World = GetWorld();
-	if (!World || !bInitialized || TargetRadius <= HitRadius)
+	if (!World || !bInitialized || (TargetRadius <= HitRadius && !bReturning))
 	{
-		return; // the Collision sphere's own overlap is enough
+		return; // the Collision sphere's own overlap is enough (it's off on the way back)
 	}
+	const bool bWasReturning = bReturning;
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponProjectileTargets), false, this);
 	Params.AddIgnoredActor(GetOwner());
 	TArray<FHitResult> Hits;
 	World->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeSphere(TargetRadius), Params);
+		FCollisionShape::MakeSphere(FMath::Max(TargetRadius, HitRadius)), Params);
 
 	for (const FHitResult& Hit : Hits) // nearest first
 	{
@@ -311,7 +451,7 @@ void AWeaponProjectile::SweepForTargets(const FVector& End)
 		}
 
 		// A fast shot has already flown past it this frame: go back to the enemy's front, where the hit belongs.
-		if (!bPierceTargets)
+		if (!bPierceTargets && !bReturning)
 		{
 			const float ToFront = FVector::DotProduct(EnemyLocation - StartLocation, Direction) - Enemy->GetSimpleCollisionRadius();
 			Collision->SetGenerateOverlapEvents(false);
@@ -319,9 +459,9 @@ void AWeaponProjectile::SweepForTargets(const FVector& End)
 		}
 
 		HitTarget(Enemy);
-		if (bFinished)
+		if (bFinished || bReturning != bWasReturning)
 		{
-			return;
+			return; // ended, or turned around at this enemy
 		}
 	}
 }
@@ -335,7 +475,7 @@ void AWeaponProjectile::HandleStop(const FHitResult& ImpactResult)
 
 	// Enemies right in front of the wall: the last bit of the flight hasn't been swept yet.
 	SweepForTargets(ImpactResult.Location);
-	if (bFinished)
+	if (bFinished || bReturning)
 	{
 		return;
 	}
@@ -356,6 +496,16 @@ void AWeaponProjectile::HandleStop(const FHitResult& ImpactResult)
 	if (Target && !HitActors.Contains(Target) && bPullTarget)
 	{
 		HitTarget(Target); // hooked by its shield: pull it in like any other hit
+		return;
+	}
+	if (bReturnToOwner)
+	{
+		if (Target && !HitActors.Contains(Target))
+		{
+			DamageTarget(Target);
+		}
+		OnImpact(ImpactResult.ImpactPoint, Target);
+		BeginReturn(); // a wall ends the way out early
 		return;
 	}
 	bFinished = true;
@@ -409,8 +559,20 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 	// The slot's hit sound + effect, where the projectile struck (effect faces back along its flight).
 	if (bDamaged)
 	{
-		AWeaponBase::PlayImpactSound(this, SlotData, bIsCritical, GetActorLocation());
-		AWeaponBase::PlayImpactFX(this, SlotData, bIsCritical, GetActorLocation(), -GetVelocity().GetSafeNormal());
+		FVector ImpactLocation = GetActorLocation();
+		if (bPierceTargets && TargetRadius > HitRadius)
+		{
+			// A wide wave: its middle can be a meter beside the enemy, so the hit goes on the enemy's front.
+			float EnemyRadius = 0.f;
+			float EnemyHalfHeight = 0.f;
+			Target->GetSimpleCollisionCylinder(EnemyRadius, EnemyHalfHeight);
+			const FVector EnemyLocation = Target->GetActorLocation();
+			const float WaveHeight = ImpactLocation.Z;
+			ImpactLocation = EnemyLocation - Direction * EnemyRadius;
+			ImpactLocation.Z = FMath::Clamp(WaveHeight, EnemyLocation.Z - EnemyHalfHeight, EnemyLocation.Z + EnemyHalfHeight);
+		}
+		AWeaponBase::PlayImpactSound(this, SlotData, bIsCritical, ImpactLocation);
+		AWeaponBase::PlayImpactFX(this, SlotData, bIsCritical, ImpactLocation, -Direction);
 	}
 
 	// Shared on-hit rules (Armor Break from Enlightenment, On Weapon Hit / On Weapon Kill).

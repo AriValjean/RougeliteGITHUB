@@ -4,7 +4,6 @@ Started 2026-12-23. The decisions are in "Level design decisions", section 6. Th
 
 ## User decisions (2026-12-23)
 
-- Secrets never show on the compass. Idea for later: an upgrade that shows them when the player is close.
 - Attack arrow: at most ONE, only after the player was hit by an attack from off screen, pointing to where the last such attack
   came from. It replaces the older plan (up to three arrows, one second before the hit).
 - Symbols are simple one-color shapes, not painted like the item icons. The looks are not final.

@@ -37,7 +37,7 @@ Angles and sides as in `Docs/Levels/README.md`: the player enters from -X, +Y is
 | Channel (low) | Bed -2.4 m | From the deep end past the far-right wall into the lake. A ford with gentle banks at x 22; steep banks with rock elsewhere |
 | Reed pond (low) | Bed -2.4 m | Near left, (-14.5, -19), about 10 m of water, gentle shore |
 | Willow lake | Bed -3.6 m | Beyond the far-right wall (kit key `OPEN_WATER`); inside the walls it only makes walkable shallows |
-| Side pocket (secret) | 0 m | Spring nook behind peat knoll B, (-22, 29), 10 x 8 m, reached between the knoll and the right wall |
+| Side pocket | 0 m | Spring nook behind peat knoll B, (-22, 29), 10 x 8 m, reached between the knoll and the right wall |
 
 About 4,300 m2 playable: 15% low (12% under water), 10% raised. Water everywhere in the room is 0.3 m deep and walkable;
 deep water is only beyond the walls. Largest drop inside the walls 3.8 m. Walk check: PASS, 98.9% of the playable area
@@ -130,7 +130,7 @@ branches too, so it reports the line as blocked by the near trunks' crowns).
 - Bare drowned trunks with small tufts as the cover, after the first build had full leafy crowns that made the arena feel
   like woodland rather than marsh.
 - That wading in 0.3 m of water has no effect on movement (no slow); if water should slow the player, that is new code.
-- The spring nook behind the peat knoll as the secret spot; two more candidate spots for later: the willow-facing shore
+- The spring nook behind the peat knoll as a side pocket; two more candidate spots for later: the willow-facing shore
   at the channel ford and the reed pond.
 
 ## Open points

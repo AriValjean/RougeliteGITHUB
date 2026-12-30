@@ -10,7 +10,7 @@ status (what is built, what isn't, the Forest build plan). The decisions themsel
 the live Claude Doc "Level design decisions" (https://claude.ai/artifact/QUfErq71pvYdXoJkLUMdQ8), which is the source of
 truth. Don't edit the copy. All nine sections are decided; what follows here is only a summary. If a request goes against these decisions, tell the user first.
 
-- CURRENT SCOPE: only the Forest stage. Other stages wait until Forest feels right; "Jungle" is a placeholder name.
+- CURRENT SCOPE: only the Forest stage. Other stages wait until Forest feels right; stage 4 is called Eden for now (name not final; its table row and maps still say Jungle).
 - Levels are chains of handcrafted rooms, not one large open map. A winning run takes 30 to 45 minutes.
 - Combat room anatomy: a safe entrance (3 to 5 seconds to look) at a height that varies: above, level with or
   below the arena (decided 2026-12-25, replaces "always overlooking the arena"; the saved copy still has the old text) → one main arena → zero to two
@@ -33,12 +33,14 @@ Room building rules:
   exits use one standard doorway size.
 - Block the view past the room's edge (walls, cliffs, trees or fog).
 - No gameplay logic in the Level Blueprint. No World Partition in room maps (the Forest maps appear to have it on).
-- Keep sky, sun, fog and post-processing grouped together, so they can move to a shared stage lighting level.
+- Keep sky, sun, fog and post-processing grouped together, so a Look Director can replace them with the stage's shared day
+  and night presets. Each stage starts in day, night from its 4th room, boss at night (decided 2026-12-30, look system built, Forest presets linked, no level converted; art test: `Content/Levels/ArtTest`,
+  made by `SourceArt/Scripts/ArtTest`). Characters use toon shading
+  (`TP_Char_Soft`; on the player mannequin). Outlines: `Core/OutlineSubsystem` (C++, built; seen on the player and an enemy dummy).
 
-Philosophy (section 2). When two goals conflict, the higher one wins: combat (including readability) → secrets and
-risk → variety between runs → beauty → environmental storytelling.
+Philosophy (section 2). When two goals conflict, the higher one wins: combat (including readability) → risk and
+reward → variety between runs → beauty → environmental storytelling.
 
-- Secrets: three or four hand-placed spots per combat room, zero to two active per run, each with a visible clue.
 - Risk: the best rewards cost gold, or health for the Blood chest. The price is always shown first, is optional and never kills.
 - Height: every combat arena (not boss arenas or the shop room) has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
   ramps at least 4 m wide and no steeper than about 30 degrees. Every class and melee enemy can reach every level.
@@ -116,7 +118,7 @@ Navigation and readability (section 6), for Forest:
 - Off-screen attacks (changed 2026-12-23): one red arrow at the screen edge AFTER a hit from off screen, pointing to where it came
   from. No warning before the hit.
 - No map. Compass = thin white bar with tick marks at the top center. Chests (gold, until opened, dimmed in fights),
-  exits (their symbol, once open), enemies (red dots, in fights). Secrets are NEVER on it. Things behind the player
+  exits (their symbol, once open), enemies (red dots, in fights). Things behind the player
   wait at the nearer end of the bar. In elite and boss rooms the enemy's large health bar replaces it until the elite or
   boss is defeated (decided 2026-12-23); champions don't change it.
 
@@ -126,13 +128,11 @@ Exploration and rewards (section 7). Numbers are starting points.
 - Chests (changed 2026-12-22, built): see "Chests, health shards, room rewards". Weights Basic 60, Enchanted 20, Choice 20,
   Blood 10, in four hand-placed spots per room. A room's gold should pay for a Basic chest with about a third left over
   (not balanced yet, the user wants to do that later).
-- The Cursed chest is DROPPED. Its idea becomes a "pact" like Chaos in Hades: a handicap for three combats (e.g. one skill
-  silenced), then a reward (e.g. shorter cooldowns). Not a chest; how the player gets one is undecided. Don't build it yet.
-- Secrets: about every second combat room has one. Usually a short story piece; about once per run a strange accessory
-  that chests and the shop never offer.
-- Secrets can also hold lore items and crafting materials, are hinted at by the room, and can only be picked up after it is
-  cleared (2026-12-22). What exactly they hold is still to be defined.
+- The Cursed chest is DROPPED. Pacts replace the idea (Pact Gates, not chests). Rules: `Docs/PactMechanic.md`. Not built yet.
 - Crafting materials are otherwise left out of rooms until crafting has a purpose. No puzzles for now.
+- Stargazing (in the live doc since rev 152, not in the saved copy; not marked decided or proposed there, no date): spots throughout
+  the level where the player can sit down, rest and stargaze. Only after all enemies are defeated. If there is a constellation in the
+  night sky, the player gets a reward based on which one they see. A constellation is not guaranteed. Rewards and odds are not set.
 
 Pacing (section 8). Numbers are starting points.
 
@@ -175,8 +175,8 @@ write-up: https://claude.ai/artifact/W54BmGewG3uwy1ttFxUHAX. The "not built" lis
 Decided but NOT BUILT yet (the code still opens a new map at every portal):
 
 - Shop potion, quiet room.
-- Pacts, secrets and what they hold, story pieces, Reward Spots placed in the Forest rooms.
-- Exploding plants, secret spot activation, enemy highlights and foliage that fades near the camera.
+- Pacts, story pieces, stargazing spots, Reward Spots placed in the Forest rooms.
+- Exploding plants, enemy highlights and foliage that fades near the camera.
 - The next room streams in while the player walks the passage, then the old room unloads. Portals stay only for
   leaving camp and changing stage. Fallback if streaming fails its test: portals with a short effect.
 
@@ -192,9 +192,9 @@ Forest build plan (finish each step before the next):
 7. Compass, exit symbols, hit arrow. (Built, not playtested by hand)
 8. Chests with random spots and health shards (built, spots still to be placed), shop potion.
 9. Other three combat rooms, with tank, bomber and champions. (Enemies and champions built)
-10. Exploding plants, quiet room, secrets, pacts.
+10. Exploding plants, quiet room, pacts.
 11. Art pass: foliage, ground painting, lighting, enemy highlights.
 
 Systems: blockout (CubeGrid), Landscape (sculpting only) and nav mesh now; level streaming next; ground painting, PCG and level instances in the art pass.
 Not used for rooms: World Partition, Data Layers, HLOD. Streamed room maps must be in the packaging map list.
-Still open: gold per room vs chest price, champion name, pact rules.
+Still open: gold per room vs chest price, champion name.

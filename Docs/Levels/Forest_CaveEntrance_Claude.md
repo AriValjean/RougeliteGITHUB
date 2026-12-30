@@ -26,7 +26,7 @@ Cave Portal Index 0.
 | Entrance terrace | +3.0 | center (-38, 0), 16 x 12 m; ramp 8 m wide, x -30 to -21.5 |
 | High ledge | +3.5 | left, center (6, -20), 24 x 11 m, a ramp at each end (6.5 m wide) |
 | Low basin | -3.3 | far right, center (18.5, 11.5), 27 x 22 m, two ramps |
-| Side room | -3.3 | carved room off the basin at (20, 27), for a chest or secret |
+| Side room | -3.3 | carved room off the basin at (20, 27), for a chest |
 | Exit A, cave (index 0) | -3.4 to -6.5 | cave mouth at (32.5, 11), 11 m wide, carved gateway at x 40.5, portal (59, 15) |
 | Exit B, forest (index 1) | +3.5 to +5.0 | stone gate on the ledge at (4, -25.5), portal (30, -39) |
 | Exit C, forest (index 2) | +0.2 to +1.2 | root arch in a gap of the cliff at (-14, 25.5), portal (9, 39.5) |

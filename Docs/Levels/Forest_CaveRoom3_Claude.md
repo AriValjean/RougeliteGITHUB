@@ -25,7 +25,7 @@
 | Entrance balcony | +3 m | x -44..-33.5, y -6..6. Ramp 7 m wide down to x -24 |
 | Sacred pool | -3 m, water about 25 cm deep | x -8.5..16.5, y -17.5..4.5. About 20% of the floor. Walkable. Two ramps 6 m wide: near side (x -16.5..-8.5) and far side (x 16.5..24.5) |
 | Raised gallery | +3.5 m | Along the right wall, x -12..16, y 13.5..24. About 10% of the floor. A ramp at each end, about 10 m wide |
-| Offering room | 0 m | Side pocket on the left wall, x -15..-7, y -37..-24. Altar, jars and candles. For a cursed chest or a secret |
+| Offering room | 0 m | Side pocket on the left wall, x -15..-7, y -37..-24. Altar, jars and candles. No use decided (was meant for the cursed chest, dropped 2026-12-22) |
 | Exit A, lower | 0 m, passage down to -4.2 m | Left wall (10, -24.6). Passage turns toward +X and ends at x 32 |
 | Exit B, upper | +3.5 m, passage down to 0 m | Right wall (2, 24.6), from the gallery. Passage turns toward +X and ends at x 26 |
 | Roof | About 11.6 m at the sides, 13.6 m in the middle | Closed, no opening |

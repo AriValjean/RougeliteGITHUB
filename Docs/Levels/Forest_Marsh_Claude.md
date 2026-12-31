@@ -84,8 +84,7 @@ Models are in `/Game/Blockout/Marsh`; source files in `SourceArt/Meshes/Marsh/*.
 Soft meshes also have their component set to NoCollision. Trees: Lake trees (`/Game/Blockout/Lake/SM_Lake_*`) from
 `Rooms/Forest_Marsh_Claude/trees.json`, none in the water or in the view to the willow.
 
-**Colors:** greens, silver-grey, olive, teal water and lilac. The room uses no red (enemy danger), hot pink (exploding
-plants), gold (rewards), cyan (exits) or glowing white (health shards). Lily flowers are cream, not white.
+**Colors:** greens, silver-grey, olive, teal water and lilac. The room uses no red (enemy danger), gold (rewards), cyan (exits) or glowing white (health shards). Lily flowers are cream, not white.
 
 ## Gameplay actors
 
@@ -138,7 +137,7 @@ branches too, so it reports the line as blocked by the near trunks' crowns).
 - Rebuild and check the nav mesh (P in the viewport), then playtest with all four classes, especially the mere (enemies
   must path through the water) and the ford.
 - Listed in DT_RoomsCPP since 2026-12-24 (commit `00bc8282`), so runs can pick it.
-- No chests, health shard spots or exploding plants yet (systems not built).
+- No chests or health shard spots yet (systems not built).
 - Water is opaque vertex color: reflections and a wading splash are for the art pass.
 
 **Combat test (2026-12-22):** Tested automatically on 2026-12-22 (nav mesh built, every spawn point reaches the arena, all Forest enemy types fight without getting stuck). Not yet playtested by hand.

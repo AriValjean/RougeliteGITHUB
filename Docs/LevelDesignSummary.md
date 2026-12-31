@@ -45,7 +45,7 @@ reward → variety between runs → beauty → environmental storytelling.
 - Height: every combat arena (not boss arenas or the shop room) has at least three levels (low 2 to 4 m below, main floor, raised 2 to 4 m above), joined by
   ramps at least 4 m wide and no steeper than about 30 degrees. Every class and melee enemy can reach every level.
   No required jumping (players can't attack in the air), no spot safe from every enemy, no deadly falls.
-- Scenery stays thick and enemies stand out (outline or glowing eyes in a color the scenery never uses). Attack
+- Scenery stays thick and enemies stand out (glowing eyes or similar in a color the scenery never uses). Attack
   warnings and enemy projectiles must read clearly against grass and leaves.
 - Grass, bushes and leaves never block movement, shots or the camera. Trunks and rocks are solid, placed on purpose as
   cover and spaced for dashing.
@@ -79,7 +79,7 @@ Combat arenas (section 3). All sizes are starting points to confirm in playtests
   Solid objects are at least 2.5 m tall so they clearly block shots. Nothing overhead below 6 m, including bridges.
 - Camera: over the right shoulder, Target Arm Length 340 (3.4 m) and 0.6 m to the right (since 2026-12-26). Keep solid objects at least 4 m from each other and from the arena wall.
 - Spawn points: 10 to 14 around the edge and on raised areas, spread over all sides, some on the far side of the entrance.
-- Hazards: only ones the player sets off, such as exploding plants. They hurt enemies only, and enemies can't trigger them.
+- Hazards: only ones the player sets off. They hurt enemies only, and enemies can't trigger them.
 
 Class fairness (section 4). Speeds and limits are starting points.
 
@@ -111,8 +111,8 @@ Navigation and readability (section 6), for Forest:
 - From the entrance (or the top of the climb, when a room starts below the arena) the player sees the whole arena, one large landmark (unique per room), every exit (usually on
   different sides), and a worn dirt path from the entrance that splits toward each exit.
 - The arena is the brightest area, the surrounding forest is darker, and open exits are the brightest thing near them.
-- Reserved colors, each paired with a shape: red = enemy danger (outline bright with a dark edge, for colorblind
-  players), cyan = exits and interactables, gold = chests and rewards, hot pink = exploding plants.
+- Reserved colors, each paired with a shape: red = enemy danger, cyan = exits and interactables, gold =
+  chests and rewards.
 - Exits are closed and dark during the fight, then light up with a sound. A floating symbol above each shows the room
   type (elites and bosses use their own icon); walking up also shows the name.
 - Off-screen attacks (changed 2026-12-23): one red arrow at the screen edge AFTER a hit from off screen, pointing to where it came
@@ -176,7 +176,7 @@ Decided but NOT BUILT yet (the code still opens a new map at every portal):
 
 - Shop potion, quiet room.
 - Pacts, story pieces, stargazing spots, Reward Spots placed in the Forest rooms.
-- Exploding plants, enemy highlights and foliage that fades near the camera.
+- Enemy highlights and foliage that fades near the camera.
 - The next room streams in while the player walks the passage, then the old room unloads. Portals stay only for
   leaving camp and changing stage. Fallback if streaming fails its test: portals with a short effect.
 
@@ -192,7 +192,7 @@ Forest build plan (finish each step before the next):
 7. Compass, exit symbols, hit arrow. (Built, not playtested by hand)
 8. Chests with random spots and health shards (built, spots still to be placed), shop potion.
 9. Other three combat rooms, with tank, bomber and champions. (Enemies and champions built)
-10. Exploding plants, quiet room, pacts.
+10. Quiet room, pacts.
 11. Art pass: foliage, ground painting, lighting, enemy highlights.
 
 Systems: blockout (CubeGrid), Landscape (sculpting only) and nav mesh now; level streaming next; ground painting, PCG and level instances in the art pass.

@@ -1,4 +1,4 @@
-> Snapshot of the Claude Doc "Level design decisions" (rev 195, Dec 30, 2026). The Claude Doc is the source of truth. Do not edit this copy.
+> Snapshot of the Claude Doc "Level design decisions" (rev 197, Dec 30, 2026). The Claude Doc is the source of truth. Do not edit this copy.
 
 # Level design decisions
 
@@ -31,7 +31,8 @@ This is the source of truth for how levels are designed in Pathfinder: Other Ear
 - **Day and night:** both are used. Some rooms are day, some are night.
 - **Time moves forward within each stage:** every stage starts in day, turns to night at its 4th room, and its boss is always at night. The room can be set per stage. The change happens while the next room loads. Caves keep their own dark look.
 - **One set of assets:** the same meshes work in both. Only the lighting, sky and material instances change.
-- **Outline colors:** weapons share the player’s dark line, enemies, elites and bosses get dark red, chests and health shards get gold. One shared outline system turns it on in every level, so rooms need no setup of their own.
+- **Outline colors:** weapons, enemies, elites and bosses share the player’s dark line, and chests and health shards get gold. One shared outline system turns it on in every level, so rooms need no setup of their own.
+- **Stage themes:** Forest is Earth, Pantheon (desert) is Mars, Astoria is Neptune, and Eden is still being decided. Astoria is a winter wasteland with only very small red and orange parts.
 - **Possibility:** one day over the whole run instead: stage 1 in day, stages 2 and 3 in afternoon and dusk, stage 4 at night. Both options are compared in the [Aesthetic guide](https://claude.ai/artifact/JhQ5jgu7CDSidg7x2EwHBL).
 - **One preset per mood:** each look is one asset shared by every room that uses it, so no room has its own lighting to keep up.
 - **Character shading:** toon, with a hard step between light and a violet shadow. The settings are in `TP_Char_Soft`. It gets tested on one real character with a face before it goes on everyone.
@@ -225,7 +226,7 @@ All eight playable Forest maps, including Forest\_Room1, appear to have World Pa
 
 **Decided:** forests stay thick, and enemies are made to stand out against them.
 
-- Enemies get a highlight, such as an outline or glowing eyes, in a color the scenery never uses.
+- Enemies get a highlight, such as glowing eyes, in a color the scenery never uses.
 - Attack warnings on the ground and enemy projectiles must also show up clearly against grass and leaves.
 - Grass, bushes and leaves are soft. They never block movement, shots or the camera, and they fade when they come between the camera and the player.
 - Tree trunks and rocks are solid, so they are placed on purpose as cover and spaced for dashing.
@@ -333,7 +334,7 @@ Most rooms are clearings, so each one needs its own identity. No two clearings i
 - **Shape:** round, long, crescent or split by a shallow stream.
 - **Ground:** a raised outcrop, a sunken stream bed, a shallow bowl or a ravine edge with a bridge.
 - **Landmark:** one large feature, such as a giant stump, a ruin or a fallen statue.
-- **Twist:** exploding plants, a low mound or a few rocks near the edge.
+- **Twist:** a low mound or a few rocks near the edge.
 
 ### Layout rules
 
@@ -361,10 +362,7 @@ Most rooms are clearings, so each one needs its own identity. No two clearings i
 
 **Decided:** the arena is only dangerous when the player makes it dangerous.
 
-- Exploding plants are the first hazard. The player sets one off by hitting it.
-- Explosions hurt enemies only, and enemies cannot set them off.
-- About half of the rooms have them, with two to four plants in each.
-- Each blast reaches about 4 meters, and the plant glows so it is easy to spot.
+- Hazards are only set off by the player and hurt enemies only. Enemies cannot set them off. No hazard is designed yet.
 
 ## 4. Class-specific considerations
 
@@ -570,13 +568,12 @@ Each meaning has one color and one shape. Forest scenery stays in greens, browns
 
 | Meaning | Color | Shape or effect |
 | --- | --- | --- |
-| Danger from enemies | Red | Outline, glowing eyes, ground marks |
+| Danger from enemies | Red | Glowing eyes, ground marks |
 | Exits and things to interact with | Cyan | Floating symbol |
 | Chests and rewards | Gold | Glow around the object |
-| Exploding plants | Hot pink | Pulsing bulb |
 | Health shards | White | Glowing crystal |
 
-- Red and green are the hardest pair for colorblind players. Enemy outlines are therefore bright with a dark edge, and every color comes with a shape.
+- Red and green are the hardest pair for colorblind players, so every color comes with a shape.
 - Rarity colors stay on items and menus, so they do not compete with this list.
 
 ### Exits
@@ -870,7 +867,7 @@ This puts the work from every section into one order. Each step is finished befo
 7. **Finding your way:** compass, exit symbols and the screen-edge attack arrow.
 8. **Basic rewards:** chest and health shard spots in every combat room (the chests and shards are built), and the shop potion.
 9. **The rest of Forest:** the other three combat rooms, with the tank, bomber and champions.
-10. **Extras:** exploding plants, the quiet room and pacts.
+10. **Extras:** the quiet room and pacts.
 11. **Art pass:** foliage, ground painting, lighting and enemy highlights across all Forest rooms.
 
 The enemy highlight can move earlier if enemies are hard to see in step 5.
@@ -1031,7 +1028,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Date | Decision |
 | --- | --- |
 | Dec 30, 2026 | Day turns to night within each stage, at its 4th room, and every boss is at night. One look preset per mood is shared by all rooms, instead of separate lighting levels |
-| Dec 30, 2026 | Weapons, enemies and loot get thin outlines too: dark for weapons, dark red for enemies, gold for chests and health shards |
+| Dec 30, 2026 | Weapons and loot get thin outlines too: dark for weapons and enemies, gold for chests and health shards |
 | Dec 30, 2026 | Characters use toon shading: a hard step between light and a violet shadow. Tested on one real character with a face first |
 | Dec 30, 2026 | Replaced in part (now within each stage): time moves forward during a run: early rooms are day, later rooms are night. The change happens out of sight, in a cave or through a portal |
 | Dec 30, 2026 | Characters, including the player, get thin outlines. Foliage and scenery get none |
@@ -1081,7 +1078,7 @@ Newest decisions come first. A replaced decision stays in the table and says wha
 | Dec 16, 2026 | Every room is playtested with all four base classes |
 | Dec 16, 2026 | Arenas are 55% wide clearings, 30% rocks and trees, and 15% ledges, with no narrow passes |
 | Dec 16, 2026 | Replaced: normal arenas are about 35 to 40 meters across. They are now about 60 meters, and boss arenas about 70 |
-| Dec 16, 2026 | Hazards are only set off by the player and hurt enemies only, starting with exploding plants |
+| Dec 16, 2026 | Hazards are only set off by the player and hurt enemies only |
 | Dec 16, 2026 | Forest\_Room1 is a wide clearing |
 | Dec 16, 2026 | Priority order is combat, risk and reward, variety, beauty, then storytelling |
 | Dec 16, 2026 | The best rewards cost gold or a handicap, and the price is always shown first |

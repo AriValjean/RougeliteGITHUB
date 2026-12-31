@@ -88,7 +88,7 @@ Exit symbol: BP_ExitSymbol `ExitSymbol_A` at the arch, folder Gameplay/ExitSymbo
 | Passage bends so the player leaves facing +X | Bends left, then forward again |
 | Standard doorway size | 6 x 5 m |
 | Block the view past the edge | Rock walls, thick trees, banks and the cliff band |
-| Reserved colors | Cyan only at the exit; no red, gold or hot pink. Accents are a muted lavender |
+| Reserved colors | Cyan only at the exit; no red or gold. Accents are a muted lavender |
 | Ramps no steeper than about 30 degrees, no required jumping, no deadly falls | Ramp 22 degrees, steepest walkable spot 23 degrees; no drops |
 | No World Partition, no Level Blueprint logic, lighting grouped | Yes |
 | Art direction: 3D stylized, anime/fantasy | Toon-friendly flat colors and vertex colors; no pixel art |

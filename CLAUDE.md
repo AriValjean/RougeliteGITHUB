@@ -11,7 +11,7 @@ meta-progression). Art direction: 3D stylized with an overall anime and cosmic f
 DragonSword: Awakening and Genshin Impact), highly saturated color. Characters: toon shading (`TP_Char_Soft`; setting its values through MCP does
 not refresh the GPU copy, run `r.Substrate.ToonProfile.ForceUpdate 1`, look, then set it back to 0) and thin outlines. No outlines on foliage or scenery.
 Every look setting (toon, outlines, materials, textures, level lighting) is explained in the Claude Doc "Aesthetic guide": https://claude.ai/artifact/JhQ5jgu7CDSidg7x2EwHBL. Update it when one changes.
-Outlines (built 2026-12-30, seen working in Play on the player and an enemy dummy; real enemies, weapons and chests in a combat room not checked yet): `Core/OutlineSubsystem.h` turns the effect on in every level and marks objects; colors and widths in `MI_PP_Outline_Thin`,
+Outlines (built 2026-12-30, seen working in Play on the player and an enemy dummy; real enemies, weapons and chests in a combat room not checked yet): `Core/OutlineSubsystem.h` turns the effect on in every level and marks objects; colors and widths in `MI_PP_Outline_Thin` (enemies use the same dark line as the player; chests and health shards gold),
 Project Settings → Game → Outlines. The player is marked in `BP_PlayerCharacter`. New outlined objects call `UOutlineSubsystem::MarkActor` in Begin Play.
 Every stage starts in day, turns to night at its 4th room, boss always at night (user, 2026-12-30). Code: `Source/.../Look`: `ULookPreset` (one asset per mood),
 `ALookDirector` (one per level), stage looks in `DT_StagesCPP`; `Rooms.ForceTime 1|2` for testing. Built and proven 2026-12-30 in a temporary copy of the art test map. Forest is linked: `DA_Look_Forest_Day/Night/Cave` and `MPC_Look` in `/Game/Materials/Looks`, one set of materials with day and `_Night` colors in `/Game/Materials/Environment/Forest` (`MI_Forest_*`). No level has a Look Director yet (user: no level edits for now), so runs look the same as before. Stage 4 is called Eden for now (user; not final), its table row and maps still say Jungle. All art assets must be 3D stylized (2D stylized for icons/UI), never pixel
@@ -166,8 +166,8 @@ Rider can't see Blueprints, maps, montages or tables, so a clean build proves no
 
 - Classes: Rogue (Daredevil, Assassin), Ranger (Crossbowman, Deadeye), Wizard (Battle Mage, Monk),
   Warrior (Paladin, Dark Knight). M1 = ranged slot (left click, full auto), M2 = melee slot (right click),
-  Shift = Dash, Q = Basic, E = Secondary, R = Ultimate. **Every class has 4 skills** (Dash, Basic, Secondary, Ultimate). The Secondary (E) skills are not made yet (slot and key work; a kit row with None there does nothing for now): list them as "not made yet" in docs, never leave them out. Subclass is picked from the mentor NPC at the start of stage 3 and
-  lasts one run: replaces Basic + Secondary + Ultimate (every class and subclass has its own E, 12 in all), tweaks the dash, swaps the weapon, adds stat modifiers.
+  Shift = Dash, Q = Basic, E = Secondary (a second Basic: Q and E are both basic skills), R = Ultimate. **Every class has 4 skills** (Dash, Basic, Secondary, Ultimate). The Secondary (E) skills are not made yet (slot and key work; a kit row with None there does nothing for now): list them as "not made yet" in docs, never leave them out. Subclass is picked from the mentor NPC at the start of stage 3 and
+  lasts one run: replaces Basic + Secondary + Ultimate (every class and subclass has its own E, 12 in all), tweaks the dash, swaps the weapon. (Design 2026-12-30, NOT built: no extra class/subclass stat bonuses; every class and subclass gets its own passive instead. The build still adds the subclass stat modifiers.)
 - **Every dash has a 1 s cooldown (user, 2026-12-29):** Cooldown column of the 12 `Dash_*` rows in `DT_SkillsCpp`. If the Assassin's stealth or the Paladin's defense bonus turns out too strong, limit that effect, not the dash. The Deadeye too: each dash takes 2 s off Marksman's Shot and gives a full-charge shot, so she can nearly chain them. NOT playtested. Old values: `Saved/CodeBackup_AnimNames/skills_before_dash.json`.
 - **Dash auto-target (Rogue, Daredevil, Assassin; built and switched on 2026-12-26, automatic tests pass, not playtested):** the dash bends toward the closest, most centered enemy near its direction and
   stops in front of it (Daredevil goes through); still 0.2 s, so the invincibility stays the same. In `Skill_Dash`; numbers are the Dash Assist columns of `DT_SkillsCpp` (range 0 = off, first guesses 900 / 25 / 40 / 250
@@ -268,11 +268,25 @@ User rules: ONE red arrow, only after a hit from off screen, pointing to where i
   extra layer. Different character models per origin: decided later, nothing may depend on them.
 - One origin per life: picked on waking up at camp, fixed for the whole run, a new one after dying or winning. **Giving up keeps the
   origin** (user rule, like Hades: it undoes the night); closing the game mid-run counts as giving up. Never the same one twice in a
-  row. Later a meta upgrade lets the player choose (`Set Origin`).
-- An origin = look and story + one small perk, no downside. Class base stats stay. Perk numbers are first guesses.
+  row. Later the **Astral Origin** upgrade lets the player choose at camp while it is equipped (`Set Origin`; Memoria price,
+  capacity cost, rank count and unlock artifact TBD).
+- An origin = look and story + one small perk, no downside. Class base stats stay. The perk gently nudges the player to try
+  other classes. Class affinities are guidance only; any class can use any origin. Tuning values are open.
+- **Perks (user's updated Origin mechanic doc, 2026-12-30; NOT built, the code and table still give the old stat bonuses):**
+  Pleiadian (Warrior, Wizard) Second Breath: at 20% health, a decaying shield of 80% max health, cooldown 10 rooms (provisional).
+  Sirian (Warrior, Ranger) Iron Resolve: after dashing or gaining a barrier, bonus attack damage for a few seconds.
+  Arcturian (Wizard, Rogue) Astral Echo: after the Ultimate, both Basic cooldowns are reduced.
+  Lyran (Rogue, Ranger) Phantom Step: a perfect dash makes the next attack deal bonus damage.
+  Andromedan (Ranger, Wizard) Astral Ingenuity: two different skills on one enemy in a window = more damage against it.
+  Orion (Rogue, Warrior) Astral Focus: after some non-crit hits in a row, the next hit crits.
 - Data: `DT_OriginsCPP` (row struct OriginRow; in `Content/Systems/MetaProgression_System`, imported 2026-12-25 from `SourceArt/Tables/DT_OriginsCPP.csv`). Active: `Config/DefaultGame.ini` points to it.
   Settings: Project Settings → Game → Classes and Origins. The perk counts in the Meta column of the Stats tab (it was a fixed 0 until 2026-12-25; fixed in `w_statrow` → Refresh Row, checked for all six origins).
 - Dialogue: condition **Origin Is** and `{Origin}` in lines. Not built: showing the origin on screen, the meta upgrade.
+
+**Enchantress upgrades (user's Established Meta Progression doc, 2026-12-30; NOT built):** ranks bought with Memoria, equipped at camp within
+capacity points (like Arcana Cards), capacity bought with Memoria, fixed during a run, free full refunds. Death Defiance and Free Reroll are
+starters; artifacts found in levels unlock more. Planned: Restful Stars, Gold Fortune, Blessed Chest, Divine Insight, Astral Origin, Perfect Step,
+Astral Might, Astral Patience, Astral Freedom. Swift Step is off the planned list (still in the build). Perfect dash comes later (all classes).
 
 ## Dialogue and lore (built 2026-12-22)
 

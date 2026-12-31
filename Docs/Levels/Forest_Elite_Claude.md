@@ -76,8 +76,7 @@ use `M_Blockout_VertexColor`.
 
 Trees: 164 Lake trees (`/Game/Blockout/Lake/SM_Lake_*`) from `Rooms/Forest_Elite_Claude/trees.json`.
 
-**Colors:** caps in violet, indigo, lilac and rust with cream stems. The room uses no red (enemy danger), hot pink
-(exploding plants), gold (rewards), cyan (exits) or glowing white (health shards). New kit key `MESH_COLORS` makes the bog
+**Colors:** caps in violet, indigo, lilac and rust with cream stems. The room uses no red (enemy danger), gold (rewards), cyan (exits) or glowing white (health shards). New kit key `MESH_COLORS` makes the bog
 water murky green instead of the kit's cyan water.
 
 ## Gameplay actors

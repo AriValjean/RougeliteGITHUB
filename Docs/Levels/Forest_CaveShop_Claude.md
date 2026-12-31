@@ -88,7 +88,7 @@ No spawn points, arena trigger or nav mesh bounds: nothing fights or walks here.
 | Counts as cleared on arrival, no arena trigger | Yes |
 | Exits on different sides, both visible on arrival | Far and right wall, both visible |
 | Cave exits lead deeper | Yes, both passages slope down |
-| Reserved colors | Crystals are violet: white is for health shards, cyan for exits, pink for exploding plants |
+| Reserved colors | Crystals are violet: white is for health shards, cyan for exits |
 | Standard doorway size, no World Partition, lighting grouped | Yes |
 
 ## Guesses

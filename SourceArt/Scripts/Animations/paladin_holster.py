@@ -11,4 +11,4 @@ BEHIND = dict(LEFT, syaw=-14, spit=2, srol=4, hyaw=2, hpit=5, raz=-122, rr=34, r
 SEAT = dict(LEFT, syaw=-14, spit=6, srol=5, hyaw=5, hpit=5, raz=-140.2, rr=33.7, rh=159, rf=(75.2, 20), rp=(-13.7, -3), re=(-100, 30), rcurl=.92)
 SINK = dict(SEAT, spit=11, syaw=-11, hpit=3, rh=155, rcurl=.7)      # the weight settles on her back
 LET = dict(LEFT, syaw=-5, spit=4, hpit=2, raz=-78, rr=42, rh=132, rf=(25, 40), rp=(60, 0), re=(-110, -25), rcurl=.35)
-CLIPS = {'AS_Paladin_Holster_Hammer': dict(length=1.2, notify=35 / 60, sheet=(0, .12, .25, .37, .43, .49, .54, .60, .66, .85), keys=[(0, READY), (.12, HEAVE), (.25, LIFT), (.37, OVER), (.48, BEHIND), (.57, SEAT), (.60, SEAT), (.68, SINK), (.88, LET), (1.2, REST)])}
+CLIPS = {'AS_Paladin_Holster': dict(length=1.2, notify=35 / 60, sheet=(0, .12, .25, .37, .43, .49, .54, .60, .66, .85), keys=[(0, READY), (.12, HEAVE), (.25, LIFT), (.37, OVER), (.48, BEHIND), (.57, SEAT), (.60, SEAT), (.68, SINK), (.88, LET), (1.2, REST)])}

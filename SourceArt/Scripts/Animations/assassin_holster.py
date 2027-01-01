@@ -7,4 +7,4 @@ ABOVE = both(spit=-1, hpit=4, az=-76, r=41, h=111, f=(98, -4), p=(-170, 0), e=(-
 SEAT = both(spit=8, hpit=9, az=-72.1, r=34.6, h=90.3, f=(104.4, -11.7), p=(-166, 2.1), e=(-140, -20), curl=.9)
 PRESS = dict(SEAT, spit=12, hpit=12)
 RELAX = both(spit=4, hpit=5, az=-66, r=34, h=99, f=(40, -45), p=(120, -10), e=(-135, -30), curl=.4)
-CLIPS = {'AS_Assassin_Holster_Daggers': dict(length=.85, notify=.30, sheet=(0, .08, .17, .29, .42, .62), keys=[(0, READY), (.17, ABOVE), (.28, SEAT), (.34, PRESS), (.54, RELAX), (.85, REST)])}
+CLIPS = {'AS_Assassin_Holster_Melee': dict(length=.85, notify=.30, sheet=(0, .08, .17, .29, .42, .62), keys=[(0, READY), (.17, ABOVE), (.28, SEAT), (.34, PRESS), (.54, RELAX), (.85, REST)])}

@@ -1,6 +1,6 @@
 // Skill_Blink.h
 // Wizard Dash: instant teleport.
-//   TAP shift  : blink a set distance in the direction the character is facing.
+//   TAP shift  : blink toward a camera-centered enemy, otherwise camera-forward or deliberate escape input.
 //   HOLD shift : a circle appears under the crosshair (up to max range). The Wizard can't move but
 //                turns with the mouse. Release = blink to the circle. Right click cancels (no cooldown spent).
 // Never goes through walls (stops just short), always lands on walkable floor, never off a ledge into

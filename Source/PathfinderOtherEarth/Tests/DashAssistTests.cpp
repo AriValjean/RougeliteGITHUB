@@ -27,7 +27,7 @@ namespace
 	{
 		FSkillDefinition Rules;
 		Rules.DashAssistRange = 900.f;
-		Rules.DashAssistAngle = 25.f;
+		Rules.DashAssistAngle = 12.f;
 		Rules.DashAssistStopGap = 40.f;
 		Rules.DashAssistMinDistance = 250.f;
 		return Rules;
@@ -140,14 +140,18 @@ bool FDashAssistRulesTest::RunTest(const FString& Parameters)
 	};
 
 	TestTrue(TEXT("straight ahead counts"), Score(500.f, 0.f) >= 0.f);
-	TestTrue(TEXT("24 degrees to the right counts"), Score(500.f, 24.f) >= 0.f);
-	TestTrue(TEXT("24 degrees to the left counts"), Score(500.f, -24.f) >= 0.f);
-	TestTrue(TEXT("26 degrees doesn't"), Score(500.f, 26.f) < 0.f);
+	TestTrue(TEXT("10 degrees to the right counts"), Score(500.f, 10.f) >= 0.f);
+	TestTrue(TEXT("10 degrees to the left counts"), Score(500.f, -10.f) >= 0.f);
+	TestTrue(TEXT("14 degrees doesn't"), Score(500.f, 14.f) < 0.f);
 	TestTrue(TEXT("behind the player doesn't"), Score(500.f, 180.f) < 0.f);
 	TestTrue(TEXT("too far away doesn't"), Score(901.f, 0.f) < 0.f);
 	TestTrue(TEXT("right next to the player doesn't"), Score(249.f, 0.f) < 0.f);
 	TestTrue(TEXT("closer wins"), Score(400.f, 5.f) < Score(800.f, 5.f));
-	TestTrue(TEXT("more centered wins"), Score(500.f, 2.f) < Score(500.f, 20.f));
+	TestTrue(TEXT("more centered wins"), Score(500.f, 2.f) < Score(500.f, 10.f));
+	TestTrue(TEXT("backward input escapes"), USkill_Dash::IsDashEscapeInput(-Ahead, Ahead));
+	TestTrue(TEXT("side input escapes"), USkill_Dash::IsDashEscapeInput(FVector::RightVector, Ahead));
+	TestFalse(TEXT("forward input may assist"), USkill_Dash::IsDashEscapeInput(Ahead, Ahead));
+	TestFalse(TEXT("neutral input may assist"), USkill_Dash::IsDashEscapeInput(FVector::ZeroVector, Ahead));
 
 	FSkillDefinition Off; // a new row
 	TestTrue(TEXT("off unless the row has a range"), USkill_Dash::ScoreAssistTarget(Off, Ahead, DashAssistPoint(500.f, 0.f), 500.f) < 0.f);
@@ -162,7 +166,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDashAssistDashTest, "Pathfinder.DashAssist.Das
 bool FDashAssistDashTest::RunTest(const FString& Parameters)
 {
 	const FSkillDefinition Rules = MakeDashAssistRules();
-	const FVector EnemySpot = DashAssistPoint(500.f, 15.f);
+	const FVector EnemySpot = DashAssistPoint(500.f, 10.f);
 	{
 		FDashAssistWorld Test;
 		const FVector End = Test.Dash(Rules, false);
@@ -174,14 +178,14 @@ bool FDashAssistDashTest::RunTest(const FString& Parameters)
 		const ACharacter* Enemy = Test.Spawn(EnemySpot);
 		const FVector End = Test.Dash(Rules, false);
 		const float Gap = FVector::Dist2D(End, EnemySpot) - Enemy->GetSimpleCollisionRadius() - Test.Player->GetSimpleCollisionRadius();
-		TestEqual(TEXT("bends toward the enemy"), End.Rotation().Yaw, 15.0, 2.0);
+		TestEqual(TEXT("bends toward the enemy"), End.Rotation().Yaw, 10.0, 2.0);
 		TestEqual(TEXT("stops in front of the enemy"), Gap, 40.f, 25.f);
 	}
 	{
 		FDashAssistWorld Test;
 		Test.Spawn(EnemySpot);
 		const FVector End = Test.Dash(Rules, true);
-		TestEqual(TEXT("through enemies: bends too"), End.Rotation().Yaw, 15.0, 2.0);
+		TestEqual(TEXT("through enemies: bends too"), End.Rotation().Yaw, 10.0, 2.0);
 		TestTrue(TEXT("through enemies: full length"), End.Size2D() > 560.f);
 	}
 	{
@@ -202,7 +206,7 @@ bool FDashAssistDashTest::RunTest(const FString& Parameters)
 	{
 		// The wall only covers the way to the enemy, not the way straight ahead.
 		FDashAssistWorld Test;
-		Test.Spawn(DashAssistPoint(700.f, 20.f));
+		Test.Spawn(DashAssistPoint(700.f, 10.f));
 		Test.SpawnWall(FVector(400.f, 160.f, 0.f), FVector(10.f, 80.f, 200.f));
 		TestEqual(TEXT("enemies behind a wall don't count"), Test.Dash(Rules, true).Y, 0.0, 5.0);
 	}
@@ -217,7 +221,7 @@ bool FDashAssistTableTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	const TSet<FName> WithAutoTarget = { TEXT("Dash_Rogue"), TEXT("Dash_Daredevil"), TEXT("Dash_Assassin"), TEXT("Dash_Warrior"), TEXT("Dash_Darkknight"), TEXT("Dash_Paladin") };
+	const TSet<FName> WithAutoTarget = { TEXT("Dash_Rogue"), TEXT("Dash_Ranger"), TEXT("Dash_Wizard"), TEXT("Dash_Warrior"), TEXT("Dash_Daredevil"), TEXT("Dash_Assassin"), TEXT("Dash_Crossbowman"), TEXT("Dash_Deadeye"), TEXT("Dash_Battlemage"), TEXT("Dash_Monk"), TEXT("Dash_Paladin"), TEXT("Dash_Darkknight") };
 	for (const FName Name : WithAutoTarget)
 	{
 		TestNotNull(Name.ToString() + TEXT(": exists"), Table->FindRow<FSkillDefinition>(Name, TEXT("DashAssistTests"), false));

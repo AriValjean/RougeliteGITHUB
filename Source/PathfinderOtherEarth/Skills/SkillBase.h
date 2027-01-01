@@ -161,6 +161,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skill|Targeting")
 	AActor* FindEnemyNearestCrosshair(float Range, float MaxAngle) const;
 
+	/** True when movement input deliberately asks to dash backward or sideways relative to the camera. */
+	static bool IsDashEscapeInput(const FVector& MovementInput, const FVector& CameraForward);
+
+	/** A living, visible enemy near camera center and within this dash's travel distance. */
+	AActor* FindCameraDashAssistTarget(float MaxTravelDistance, float& OutEdgeDistance) const;
+
 	/** True if nothing solid (level geometry) is between From and the target's center. */
 	bool HasLineOfSight(const FVector& From, const AActor* Target) const;
 

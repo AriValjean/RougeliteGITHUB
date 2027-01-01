@@ -14,6 +14,8 @@
 #include "BrainComponent.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -429,7 +431,11 @@ void UStatusEffectComponent::InterruptCurrentAction(bool bPlayStagger)
 	Character->StopAnimMontage();
 	if (bPlayStagger && StaggerMontage)
 	{
-		Character->PlayAnimMontage(StaggerMontage);
+		const float Result = Character->PlayAnimMontage(StaggerMontage);
+		if (Character->IsA<AEnemyCharacterBase>() && Result <= 0.f)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s rejected stagger %s"), *Character->GetName(), *GetNameSafe(StaggerMontage));
+		}
 	}
 }
 

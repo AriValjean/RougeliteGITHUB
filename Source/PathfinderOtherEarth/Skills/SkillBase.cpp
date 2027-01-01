@@ -543,6 +543,96 @@ AActor* USkillBase::FindEnemyNearestCrosshair(float Range, float MaxAngle) const
 	return nullptr;
 }
 
+bool USkillBase::IsDashEscapeInput(const FVector& MovementInput, const FVector& CameraForward)
+{
+	const FVector FlatInput = MovementInput.GetSafeNormal2D();
+	if (FlatInput.IsNearlyZero())
+	{
+		return false;
+	}
+	const FVector FlatForward = CameraForward.GetSafeNormal2D();
+	if (FlatForward.IsNearlyZero())
+	{
+		return false;
+	}
+	const float Forward = FVector::DotProduct(FlatInput, FlatForward);
+	const float Side = FVector::CrossProduct(FlatForward, FlatInput).Z;
+	return Forward < 0.35f || FMath::Abs(Side) > 0.6f;
+}
+
+AActor* USkillBase::FindCameraDashAssistTarget(float MaxTravelDistance, float& OutEdgeDistance) const
+{
+	OutEdgeDistance = 0.f;
+	const ACharacter* Character = GetOwningCharacter();
+	const UWorld* World = GetWorld();
+	const float Range = FMath::Min(Definition.DashAssistRange, MaxTravelDistance);
+	if (!Character || !World || Range <= 0.f || Definition.DashAssistAngle <= 0.f)
+	{
+		return nullptr;
+	}
+
+	FVector ViewLocation = Character->GetActorLocation();
+	FRotator ViewRotation = Character->GetControlRotation();
+	if (const APlayerController* PC = Cast<APlayerController>(Character->GetController()))
+	{
+		PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	}
+	const FVector ViewForward = ViewRotation.Vector();
+	const FVector Origin = Character->GetActorLocation();
+	float MyRadius = 0.f;
+	float MyHalfHeight = 0.f;
+	Character->GetSimpleCollisionCylinder(MyRadius, MyHalfHeight);
+
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillCameraDashAssist), false, Character);
+	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Range + MyRadius), Params);
+
+	AActor* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Candidate = Overlap.GetActor();
+		if (!Candidate || !IsValidEnemy(Candidate))
+		{
+			continue;
+		}
+		float Radius = 0.f;
+		float HalfHeight = 0.f;
+		Candidate->GetSimpleCollisionCylinder(Radius, HalfHeight);
+		const FVector ToTarget = Candidate->GetActorLocation() - Origin;
+		const float FeetDifference = (ToTarget.Z - HalfHeight) + MyHalfHeight;
+		if (FMath::Abs(FeetDifference) > 250.f)
+		{
+			continue;
+		}
+		const float EdgeDistance = FMath::Max(0.f, ToTarget.Size2D() - Radius - MyRadius);
+		if (EdgeDistance < Definition.DashAssistMinDistance || EdgeDistance > Range)
+		{
+			continue;
+		}
+		const FVector FromView = (Candidate->GetActorLocation() - ViewLocation).GetSafeNormal();
+		if (FromView.IsNearlyZero())
+		{
+			continue;
+		}
+		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(ViewForward, FromView), -1.f, 1.f)));
+		if (Angle > Definition.DashAssistAngle)
+		{
+			continue;
+		}
+		// Center of the view dominates; distance only breaks near ties.
+		const float Score = Angle / Definition.DashAssistAngle + 0.2f * EdgeDistance / Range;
+		if (Score < BestScore && HasLineOfSight(Origin, Candidate))
+		{
+			Best = Candidate;
+			BestScore = Score;
+			OutEdgeDistance = EdgeDistance;
+		}
+	}
+	return Best;
+}
+
 FVector USkillBase::ComputeAimLocation() const
 {
 	return IndicatorShape == EAimIndicatorShape::Line

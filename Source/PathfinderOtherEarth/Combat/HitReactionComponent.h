@@ -33,6 +33,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Combat/PathfinderCombatTypes.h"
+#include "Engine/DataTable.h"
 #include "HitReactionComponent.generated.h"
 
 class UAnimMontage;
@@ -51,6 +52,23 @@ enum class EHitDirection : uint8
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnHitFlinchedSignature, EHitDirection, Direction, AActor*, Attacker);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPoiseBrokenSignature, EHitDirection, Direction, AActor*, Attacker);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPoiseChangedSignature, float, CurrentPoise, float, MaxPoise);
+
+/** Optional per enemy reaction montage overrides. Empty fields retain Blueprint defaults. */
+USTRUCT(BlueprintType)
+struct FEnemyReactionRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Reaction")
+	TObjectPtr<UAnimMontage> Front;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Reaction")
+	TObjectPtr<UAnimMontage> Back;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Reaction")
+	TObjectPtr<UAnimMontage> Left;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Reaction")
+	TObjectPtr<UAnimMontage> Right;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Reaction")
+	TObjectPtr<UAnimMontage> Stagger;
+};
 
 UCLASS(Blueprintable, ClassGroup = (Pathfinder), meta = (BlueprintSpawnableComponent))
 class PATHFINDEROTHEREARTH_API UHitReactionComponent : public UActorComponent
@@ -162,6 +180,14 @@ public:
 	/** Hyper armor: share of poise damage taken while mid-attack. 1 = none, 0.5 = half, 0 = can't be broken while attacking. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit Reaction|Poise", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float AttackingPoiseMultiplier = 0.5f;
+
+	/** Optional table. Row name matches the enemy's Class Stats Row name. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hit Reaction|Data", meta=(RowType="/Script/PathfinderOtherEarth.EnemyReactionRow"))
+	TObjectPtr<UDataTable> EnemyReactionTable;
+
+	/** Load this enemy's reaction overrides from the table. */
+	UFUNCTION(BlueprintCallable, Category="Hit Reaction|Data")
+	void LoadEnemyReactionRow();
 
 protected:
 	virtual void BeginPlay() override;

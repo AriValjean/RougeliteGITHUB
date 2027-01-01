@@ -553,7 +553,7 @@ struct FSkillDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Tuning", meta = (ClampMin = "0.0"))
 	float HealPerHit = 0.f;
 
-	// --- Dash auto-target (dashes made with Skill_Dash only: Rogue, Daredevil, Assassin) ---
+	// --- Camera-centered dash auto-target (shared by Skill_Dash and tap Skill_Blink) ---
 
 	/**
 	 * How far away an enemy can be for the dash to bend toward it, between the collision edges. 0 = no auto-target.
@@ -561,7 +561,7 @@ struct FSkillDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Dash Auto-Target", meta = (ClampMin = "0.0", Units = "cm"))
 	float DashAssistRange = 0.f;
 
-	/** The enemy must be within this many degrees of the dash direction, to either side. Lower = the player steers more. */
+	/** The enemy must be within this many degrees of camera center. Lower = less pull toward off-center enemies. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Dash Auto-Target", meta = (ClampMin = "0.0", ClampMax = "90.0", Units = "deg"))
 	float DashAssistAngle = 25.f;
 

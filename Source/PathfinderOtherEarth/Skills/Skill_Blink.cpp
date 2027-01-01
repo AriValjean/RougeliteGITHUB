@@ -134,14 +134,27 @@ void USkill_Blink::ActivateSkill_Implementation()
 	const float HalfHeight = Character->GetSimpleCollisionHalfHeight();
 	const FVector Feet = Character->GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
 
-	// Held = the circle's spot (already made safe). Tap = straight ahead by the tap distance.
+	// Held = the player's manually chosen circle. Tap uses camera aim, with escape input taking priority.
 	FVector Ground;
 	const bool bWasAimed = ConsumeAimedLocation(Ground);
 	if (!bWasAimed)
 	{
-		const FVector Forward = Character->GetActorForwardVector().GetSafeNormal2D();
 		const float TapDistance = GetModifiedValue(ESkillStat::Distance, Definition.Magnitude);
-		if (!FindBlinkDestination(Feet + Forward * TapDistance, Ground))
+		const FVector CameraForward = FRotator(0.f, Character->GetControlRotation().Yaw, 0.f).Vector();
+		const FVector Input = Character->GetLastMovementInputVector().GetSafeNormal2D();
+		const bool bEscapeInput = IsDashEscapeInput(Input, CameraForward);
+		FVector Forward = bEscapeInput ? Input : CameraForward;
+		float TravelDistance = TapDistance;
+		if (!bEscapeInput)
+		{
+			float EdgeDistance = 0.f;
+			if (const AActor* Target = FindCameraDashAssistTarget(TapDistance, EdgeDistance))
+			{
+				Forward = (Target->GetActorLocation() - Character->GetActorLocation()).GetSafeNormal2D();
+				TravelDistance = FMath::Clamp(EdgeDistance - Definition.DashAssistStopGap, 0.f, TapDistance);
+			}
+		}
+		if (!FindBlinkDestination(Feet + Forward * TravelDistance, Ground))
 		{
 			Fizzle();
 			return;

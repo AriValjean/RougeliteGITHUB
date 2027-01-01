@@ -4,10 +4,13 @@
 #include "Combat/HitReactionComponent.h"
 
 #include "Combat/HealthComponent.h"
+#include "Stats/StatsManagerComponent.h"
 #include "Combat/StatusEffectComponent.h"
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "GameFramework/Character.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -61,6 +64,7 @@ void UHitReactionComponent::BeginPlay()
 	Super::BeginPlay();
 
 	CurrentPoise = MaxPoise;
+	LoadEnemyReactionRow();
 
 	Health = UHealthComponent::FindHealthComponent(GetOwner());
 	if (Health)
@@ -71,6 +75,22 @@ void UHitReactionComponent::BeginPlay()
 	{
 		UE_LOG(LogHitReaction, Warning, TEXT("%s: no Health Component on the owner, so hits can't be reacted to."), *GetNameSafe(GetOwner()));
 	}
+}
+
+void UHitReactionComponent::LoadEnemyReactionRow()
+{
+	if (!Cast<AEnemyCharacterBase>(GetOwner()) || !EnemyReactionTable) return;
+	const auto* Stats = GetOwner()->FindComponentByClass<UStatsManagerComponent>();
+	if (!Stats || Stats->ClassStatsRow.RowName.IsNone()) return;
+	const auto* Row = EnemyReactionTable->FindRow<FEnemyReactionRow>(Stats->ClassStatsRow.RowName, TEXT("Enemy reactions"), false);
+	if (!Row) return;
+	if (Row->Front) FlinchFront = Row->Front;
+	if (Row->Back) FlinchBack = Row->Back;
+	if (Row->Left) FlinchLeft = Row->Left;
+	if (Row->Right) FlinchRight = Row->Right;
+	if (Row->Stagger)
+		if (auto* Status = UStatusEffectComponent::FindStatusEffects(GetOwner()))
+			Status->SetStaggerMontage(Row->Stagger);
 }
 
 void UHitReactionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -213,12 +233,39 @@ void UHitReactionComponent::TryFlinch(EHitDirection Direction, AActor* Attacker)
 
 	NextFlinchTime = Now() + FlinchCooldown;
 
-	if (UAnimMontage* Montage = GetFlinchMontage(Direction))
+	auto* Character = Cast<ACharacter>(GetOwner());
+	auto* Montage = GetFlinchMontage(Direction);
+	if (auto* Enemy = Cast<AEnemyCharacterBase>(Character))
 	{
-		if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
+		auto* Anim = Enemy->GetMesh() ? Enemy->GetMesh()->GetAnimInstance() : nullptr;
+		// Only the additive upper-body overlay may overlap an attack.
+		const bool bSafe = Montage && Montage->IsValidSlot(TEXT("UpperBody"))
+			&& Montage->IsValidAdditive() && !Montage->HasRootMotion();
+		float Played = 0.f;
+		if (Anim && Montage && (bSafe || !Enemy->IsAttacking()))
 		{
-			Character->PlayAnimMontage(Montage);
+			Played = Anim->Montage_Play(Montage, 1.f, EMontagePlayReturnType::MontageLength, 0.f, false);
 		}
+		UE_LOG(LogHitReaction, Verbose, TEXT("%s flinch=%s attacking=%d additiveOverlay=%d accepted=%d"),
+			*Enemy->GetName(), *GetNameSafe(Montage), Enemy->IsAttacking(), bSafe, Played > 0.f);
+		if (Played > 0.f && UE_LOG_ACTIVE(LogHitReaction, Verbose))
+		{
+			FTimerHandle Probe;
+			GetWorld()->GetTimerManager().SetTimer(Probe, FTimerDelegate::CreateWeakLambda(this,
+				[this, WeakAnim = TWeakObjectPtr<UAnimInstance>(Anim), WeakClip = TWeakObjectPtr<UAnimMontage>(Montage)]()
+				{
+					if (auto* Instance = WeakAnim.Get(); Instance && WeakClip.IsValid())
+					{
+						UE_LOG(LogHitReaction, Verbose, TEXT("%s %s position=%.3f UpperBody weight=%.3f attacking=%d"),
+							*GetNameSafe(GetOwner()), *GetNameSafe(WeakClip.Get()), Instance->Montage_GetPosition(WeakClip.Get()),
+							Instance->GetSlotMontageGlobalWeight(TEXT("UpperBody")), IsOwnerAttacking());
+					}
+				}), 0.10f, false);
+		}
+	}
+	else if (Character && Montage)
+	{
+		Character->PlayAnimMontage(Montage);
 	}
 	OnFlinched.Broadcast(Direction, Attacker);
 }

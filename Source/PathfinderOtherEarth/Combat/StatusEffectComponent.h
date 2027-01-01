@@ -216,6 +216,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Status Effects|Tuning")
 	FName TauntTargetKey = NAME_None;
 
+	/** Set the stagger animation for this instance. */
+	void SetStaggerMontage(UAnimMontage* Montage) { StaggerMontage = Montage; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

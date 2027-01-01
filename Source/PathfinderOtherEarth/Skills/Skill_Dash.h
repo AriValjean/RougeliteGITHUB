@@ -26,8 +26,8 @@
 //   Magnitude             : seconds cut from this dash's cooldown for every enemy hit (Flourish: 0.5). 0 = none
 // Knockback goes through the target's Status Effect component, so elites / bosses resist it.
 //
-// Auto-target (Dash Assist columns in the DT_SkillsCPP row, Range 0 = off): when an enemy is close to the dash
-// direction, the dash bends straight at it. It stops in front of the enemy, unless Pass Through Enemies is ticked
+// Auto-target (Dash Assist columns in the DT_SkillsCPP row, Range 0 = off): when an enemy is close to camera center
+// and the player is not steering away, the dash bends straight at it. It stops in front of the enemy, unless Pass Through Enemies is ticked
 // (then only the direction changes). The dash always takes the same time, so the invincibility doesn't get shorter.
 // Code-driven dashes only. Console: Dash.DebugAssist 1 draws the chosen enemy and the dash.
 //
@@ -191,9 +191,6 @@ private:
 
 	/** -1 = holding left (A), +1 = holding right (D), 0 = neither (relative to the camera). */
 	float GetSideInputSign() const;
-
-	/** The enemy this dash bends toward, or null. OutEdgeDistance = the space between the collision edges. */
-	AActor* FindAssistTarget(const FVector& DashDirection, float& OutEdgeDistance) const;
 
 	/** The root motion montage for the current input (Left / Right / straight / row Montage). Null if none. */
 	UAnimMontage* PickRootMotionMontage(float SideSign);

@@ -27,12 +27,6 @@ static TAutoConsoleVariable<int32> CVarDashDebugAssist(
 	TEXT("1 = draw which enemy a dash bends toward (yellow), the direction the player steered (white) and the dash (cyan)."),
 	ECVF_Cheat);
 
-namespace
-{
-	/** Enemies whose feet are farther above or below the player's than this stand on another height level (levels are 3 m apart). */
-	constexpr float DashAssistMaxHeightDifference = 250.f;
-}
-
 bool USkill_Dash::CanActivate_Implementation() const
 {
 	if (!Super::CanActivate_Implementation())
@@ -104,7 +98,7 @@ FVector USkill_Dash::GetDashDirection() const
 		{
 			return Input.GetSafeNormal();
 		}
-		return Character->GetActorForwardVector().GetSafeNormal2D();
+		return AimForward.GetSafeNormal2D();
 	}
 	}
 }
@@ -115,79 +109,24 @@ float USkill_Dash::ScoreAssistTarget(const FSkillDefinition& Rules, const FVecto
 	{
 		return -1.f;
 	}
-	const FVector ToTargetFlat = ToTarget.GetSafeNormal2D();
-	const FVector DashFlat = DashDirection.GetSafeNormal2D();
-	if (ToTargetFlat.IsNearlyZero() || DashFlat.IsNearlyZero())
+	const FVector ToTargetNormal = ToTarget.GetSafeNormal();
+	const FVector CameraForward = DashDirection.GetSafeNormal();
+	if (ToTargetNormal.IsNearlyZero() || CameraForward.IsNearlyZero())
 	{
 		return -1.f;
 	}
-	const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(DashFlat, ToTargetFlat), -1.0, 1.0)));
+	const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(CameraForward, ToTargetNormal), -1.0, 1.0)));
 	if (Angle > Rules.DashAssistAngle)
 	{
 		return -1.f;
 	}
-	// The angle counts as much as the distance.
-	return EdgeDistance / Rules.DashAssistRange + Angle / FMath::Max(Rules.DashAssistAngle, 1.f);
+	// Centering dominates distance; distance breaks near ties.
+	return Angle / FMath::Max(Rules.DashAssistAngle, 1.f) + 0.2f * EdgeDistance / Rules.DashAssistRange;
 }
 
 float USkill_Dash::GetAssistedDistance(const FSkillDefinition& Rules, float FullDistance, float EdgeDistance)
 {
 	return FMath::Clamp(EdgeDistance - Rules.DashAssistStopGap, 0.f, FMath::Max(FullDistance, 0.f));
-}
-
-AActor* USkill_Dash::FindAssistTarget(const FVector& DashDirection, float& OutEdgeDistance) const
-{
-	OutEdgeDistance = 0.f;
-	const ACharacter* Character = GetOwningCharacter();
-	const UWorld* World = GetWorld();
-	if (!Character || !World || Definition.DashAssistRange <= 0.f)
-	{
-		return nullptr;
-	}
-
-	const FVector Origin = Character->GetActorLocation();
-	float MyRadius = 0.f;
-	float MyHalfHeight = 0.f;
-	Character->GetSimpleCollisionCylinder(MyRadius, MyHalfHeight);
-
-	// The sphere finds an enemy as soon as it touches its collision, so big enemies count from their edge too.
-	TArray<FOverlapResult> Overlaps;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkillDashAssist), false, Character);
-	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeSphere(Definition.DashAssistRange + MyRadius), Params);
-
-	AActor* Best = nullptr;
-	float BestScore = TNumericLimits<float>::Max();
-	for (const FOverlapResult& Overlap : Overlaps)
-	{
-		AActor* Candidate = Overlap.GetActor();
-		if (!Candidate || Candidate == Best || !IsValidEnemy(Candidate))
-		{
-			continue;
-		}
-
-		float Radius = 0.f;
-		float HalfHeight = 0.f;
-		Candidate->GetSimpleCollisionCylinder(Radius, HalfHeight);
-		const FVector ToTarget = Candidate->GetActorLocation() - Origin;
-
-		const float FeetDifference = (ToTarget.Z - HalfHeight) + MyHalfHeight;
-		if (FMath::Abs(FeetDifference) > DashAssistMaxHeightDifference)
-		{
-			continue;
-		}
-
-		const float EdgeDistance = FMath::Max(0.f, ToTarget.Size2D() - Radius - MyRadius);
-		const float Score = ScoreAssistTarget(Definition, DashDirection, ToTarget, EdgeDistance);
-		if (Score < 0.f || Score >= BestScore || !HasLineOfSight(Origin, Candidate))
-		{
-			continue;
-		}
-		Best = Candidate;
-		BestScore = Score;
-		OutEdgeDistance = EdgeDistance;
-	}
-	return Best;
 }
 
 UAnimMontage* USkill_Dash::PickRootMotionMontage(float SideSign)
@@ -339,6 +278,8 @@ void USkill_Dash::ActivateSkill_Implementation()
 	const float SideSign = GetSideInputSign();
 	ConfigureDash();
 	CurrentDashDirection = GetDashDirection();
+	const FVector CameraForward = FRotator(0.f, Character->GetControlRotation().Yaw, 0.f).Vector();
+	const bool bEscapeInput = IsDashEscapeInput(Character->GetLastMovementInputVector(), CameraForward);
 	if (GetSkillRow() == DashRows::Paladin)
 	{
 		if (UHealthComponent* Health = UHealthComponent::FindHealthComponent(Character))
@@ -351,11 +292,13 @@ void USkill_Dash::ActivateSkill_Implementation()
 		ApplySpeedBonus();
 	}
 
-	// Auto-target: bend the dash toward an enemy close to its direction. Not for animation-driven dashes,
-	// their direction and length belong to the animation.
+	// Only a neutral or forward dash may lock to a camera-centered enemy. A/D or backward input wins.
 	const FVector SteeredDirection = CurrentDashDirection;
 	float AssistEdgeDistance = 0.f;
-	const AActor* AssistTarget = bUseRootMotion ? nullptr : FindAssistTarget(SteeredDirection, AssistEdgeDistance);
+	const float Reach = FMath::Max(0.f, OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Distance, DashDistance));
+	const AActor* AssistTarget = (!bEscapeInput && (!bUseRootMotion || Direction == EDashDirection::AwayFromAim))
+		? FindCameraDashAssistTarget(Reach, AssistEdgeDistance) : nullptr;
+	const bool bAssistedForwardEvade = AssistTarget && Direction == EDashDirection::AwayFromAim;
 	if (AssistTarget)
 	{
 		CurrentDashDirection = (AssistTarget->GetActorLocation() - Character->GetActorLocation()).GetSafeNormal2D();
@@ -366,7 +309,7 @@ void USkill_Dash::ActivateSkill_Implementation()
 	if (bRotateToDashDirection)
 	{
 		// A step back keeps facing the crosshair exactly (even when angled by A/D).
-		const float FaceYaw = (Direction == EDashDirection::AwayFromAim)
+		const float FaceYaw = (Direction == EDashDirection::AwayFromAim && !bAssistedForwardEvade)
 			? Character->GetControlRotation().Yaw
 			: CurrentDashDirection.Rotation().Yaw;
 		Character->SetActorRotation(FRotator(0.f, FaceYaw, 0.f));
@@ -376,7 +319,7 @@ void USkill_Dash::ActivateSkill_Implementation()
 	// Root motion dashes with Invincible During Dash unticked get State.Invincible from the
 	// Invincible Window notify state in the montage instead.
 	OwningComponent->AddStateTag(TAG_State_Dashing);
-	if (bInvincibleDuringDash)
+	if (bInvincibleDuringDash || bAssistedForwardEvade)
 	{
 		OwningComponent->AddStateTag(TAG_State_Invincible);
 	}
@@ -393,11 +336,11 @@ void USkill_Dash::ActivateSkill_Implementation()
 	}
 
 	// Animation-driven: the montage's root motion moves the character and decides when the dash ends.
-	const bool bRootMotionStarted = bUseRootMotion && StartRootMotionDash(Character, SideSign);
+	const bool bRootMotionStarted = bUseRootMotion && !bAssistedForwardEvade && StartRootMotionDash(Character, SideSign);
 
 	if (!bRootMotionStarted)
 	{
-		if (bUseRootMotion)
+		if (bUseRootMotion && !bAssistedForwardEvade)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Skill_Dash %s: Use Root Motion is on but no montage could play; using the code-driven dash."),
 				*GetSkillRow().ToString());
@@ -444,7 +387,11 @@ void USkill_Dash::ActivateSkill_Implementation()
 		}
 		RootMotionID = Movement->ApplyRootMotionSource(Force);
 
-		PlaySkillMontage();
+		// Wayfarer's existing montage moves backward. Let locomotion animate this forward assist.
+		if (!bAssistedForwardEvade)
+		{
+			PlaySkillMontage();
+		}
 		World->GetTimerManager().SetTimer(DashTimer, this, &USkill_Dash::FinishDash, FinalDuration, false);
 	}
 

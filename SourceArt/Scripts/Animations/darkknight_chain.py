@@ -15,6 +15,6 @@ YANK = dict(ST, lfx=17, lfy=-42, lfyaw=48, lfp=0, rfx=-15, rfy=46, rfyaw=-4, rfp
             raz=-62, rr=50, rh=104, rf=(-40, -28), rp=(65, -15), re=(-130, -10))
 SET = dict(YANK, pz=-34, py=-21, spit=-6, syaw=34, lh=110)
 CLIPS = {
-    'AS_Darkknight_Chain_Throw': dict(length=1.0, release=.25, sheet=(0, .12, .19, .25, .45, .8), keys=[(0, START), (.13, WIND), (.25, OUT), (.30, HOLD), (.58, dict(HOLD, pz=-29, spit=16)), (1.0, END)]),
-    'AS_Darkknight_Chain_Yank': dict(length=.85, pull=.13, sheet=(0, .1, .17, .24, .4, .65), keys=[(0, HOLD), (.10, TAUT), (.24, YANK), (.42, SET), (.85, END)]),
+    'AS_Darkknight_Ranged_01': dict(length=1.0, release=.25, sheet=(0, .12, .19, .25, .45, .8), keys=[(0, START), (.13, WIND), (.25, OUT), (.30, HOLD), (.58, dict(HOLD, pz=-29, spit=16)), (1.0, END)]),
+    'AS_Darkknight_Ranged_01_Pull': dict(length=.85, pull=.13, sheet=(0, .1, .17, .24, .4, .65), keys=[(0, HOLD), (.10, TAUT), (.24, YANK), (.42, SET), (.85, END)]),
 }

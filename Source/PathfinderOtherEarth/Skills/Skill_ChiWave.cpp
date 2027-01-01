@@ -76,6 +76,7 @@ void USkill_ChiWave::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, Start);
 	OnChiWave(Start, Direction, WaveLength, HalfWidth);
 
 	// Instant skill.

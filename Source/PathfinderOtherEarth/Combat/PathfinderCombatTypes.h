@@ -10,6 +10,14 @@
 #include "PathfinderCombatTypes.generated.h"
 
 class AActor;
+class USkillBase;
+
+struct FPassiveAttackGroup
+{
+	TWeakObjectPtr<AActor> First;
+	bool bHasTarget = false;
+	bool bTriggered = false;
+};
 
 /**
  * How the target should react to a hit (read by the Hit Reaction component on enemies).
@@ -47,6 +55,9 @@ USTRUCT(BlueprintType)
 struct PATHFINDEROTHEREARTH_API FDamageInfo
 {
 	GENERATED_BODY()
+
+	TSharedPtr<FPassiveAttackGroup> AttackGroup;
+	TWeakObjectPtr<USkillBase> CastingSkill;
 
 	/** Raw damage before the target's Defense (e.g. the Final Damage from Compute Hit Damage). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")

@@ -110,10 +110,12 @@ void USkill_DivineShield::Explode()
 		float FinalDamage = 0.f;
 		if (Health->TakeDamage(Info, FinalDamage))
 		{
+			PlaySkillFX(ECombatFXEvent::Impact, Target->GetActorLocation());
 			OnExplosionHit(Target, FinalDamage, bCrit);
 		}
 	}
 
+	PlaySkillFX(ECombatFXEvent::Release, Center);
 	OnShieldExploded(Center, ExplosionDamage, ExplosionRadius, Hit.Num());
 	EndSkill();
 }

@@ -46,6 +46,7 @@ void USkill_Consecrate::ActivateSkill_Implementation()
 	World->GetTimerManager().SetTimer(EndTimer, this, &USkill_Consecrate::FinishConsecrate, Duration, false);
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, ZoneCenter);
 	OnConsecrateStarted(ZoneCenter, CurrentZoneRadius, Duration);
 }
 

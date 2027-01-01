@@ -2,7 +2,7 @@
 // Automated checks for the dash auto-target (Rogue, Daredevil, Assassin). In the editor: Tools -> Test Automation -> Pathfinder.
 //   Pathfinder.DashAssist.Rules   which enemy counts and how far the dash goes, only the numbers
 //   Pathfinder.DashAssist.Dash    real dashes at real characters, in a small temporary world
-//   Pathfinder.DashAssist.Table   the real DT_SkillsCPP: on for the Rogue and its subclasses, off for everyone else
+//   Pathfinder.DashAssist.Table   the real DT_SkillsCPP: on for Rogue and Warrior families
 
 #include "Misc/AutomationTest.h"
 
@@ -217,7 +217,7 @@ bool FDashAssistTableTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	const TSet<FName> WithAutoTarget = { TEXT("Dash_Rogue"), TEXT("Dash_Daredevil"), TEXT("Dash_Assassin") };
+	const TSet<FName> WithAutoTarget = { TEXT("Dash_Rogue"), TEXT("Dash_Daredevil"), TEXT("Dash_Assassin"), TEXT("Dash_Warrior"), TEXT("Dash_Darkknight"), TEXT("Dash_Paladin") };
 	for (const FName Name : WithAutoTarget)
 	{
 		TestNotNull(Name.ToString() + TEXT(": exists"), Table->FindRow<FSkillDefinition>(Name, TEXT("DashAssistTests"), false));
@@ -231,6 +231,64 @@ bool FDashAssistTableTest::RunTest(const FString& Parameters)
 			TestTrue(Name.ToString() + TEXT(": the gap is smaller than the shortest distance"), Row.DashAssistStopGap < Row.DashAssistMinDistance);
 		}
 	});
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDashEffectsTest, "Pathfinder.DashAssist.Effects", DashAssistTestFlags)
+bool FDashEffectsTest::RunTest(const FString& Parameters)
+{
+	const UDataTable* Table = LoadObject<UDataTable>(nullptr, TEXT("/Game/Systems/Skills_System/DT_SkillsCpp.DT_SkillsCpp"));
+	if (!TestNotNull(TEXT("skill table"), Table))
+	{
+		return false;
+	}
+	for (const FName Row : { FName("Dash_Warrior"), FName("Dash_Darkknight"), FName("Dash_Paladin"), FName("Dash_Crossbowman"), FName("Dash_Deadeye") })
+	{
+		const FSkillDefinition* Rules = Table->FindRow<FSkillDefinition>(Row, TEXT("DashEffects"));
+		if (!Rules || !Rules->SkillClass || !Rules->SkillClass->IsChildOf(USkill_Dash::StaticClass()))
+		{
+			AddError(Row.ToString() + TEXT(" requires a dash class"));
+			continue;
+		}
+		FDashAssistWorld Scene;
+		auto* Skills = Scene.Player->FindComponentByClass<USkillComponent>();
+		auto* Stats = Scene.Player->FindComponentByClass<UStatsManagerComponent>();
+		auto* Health = Scene.Player->FindComponentByClass<UHealthComponent>();
+		auto* Enemy = Scene.Spawn(FVector(260.f, 0.f, 0.f))->FindComponentByClass<UHealthComponent>();
+		const float Before = Enemy->GetCurrentHealth();
+		auto* Skill = NewObject<USkill_Dash>(Skills, Rules->SkillClass);
+		TStrongObjectPtr<USkill_Dash> KeepAlive(Skill);
+		Skill->InitSkill(Skills, Row, ESkillSlot::Dash, *Rules);
+		Skill->MarkActive();
+		Skill->ActivateSkill();
+		auto Tick = [&Scene](int32 Frames)
+		{
+			for (int32 Frame = 0; Frame < Frames; ++Frame)
+			{
+				Scene.World->Tick(LEVELTICK_All, 1.f / 60.f);
+				++GFrameCounter;
+			}
+		};
+		Tick(18);
+		TestFalse(Row.ToString() + TEXT(" ended"), Skill->IsActive());
+		TestTrue(Row.ToString() + TEXT(" moved"), Scene.Player->GetActorLocation().X > 100.f);
+		if (Row == TEXT("Dash_Paladin"))
+		{
+			TestEqual(TEXT("shared barrier"), Health->GetBarrier(), Health->GetMaxHealth() * 0.05f, 0.01f);
+		}
+		else if (Row == TEXT("Dash_Warrior") || Row == TEXT("Dash_Darkknight"))
+		{
+			TestTrue(Row.ToString() + TEXT(" damages target"), Enemy->GetCurrentHealth() < Before);
+		}
+		else
+		{
+			TestEqual(TEXT("speed dash leaves target unharmed"), Enemy->GetCurrentHealth(), Before);
+			TestTrue(Row.ToString() + TEXT(" speed active"), Stats->HasSourceModifiers(Row));
+			Tick(190);
+			TestFalse(Row.ToString() + TEXT(" speed expired"), Stats->HasSourceModifiers(Row));
+		}
+		Skill->NotifyRemoved();
+	}
 	return true;
 }
 

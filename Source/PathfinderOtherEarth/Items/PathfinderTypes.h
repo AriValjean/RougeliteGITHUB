@@ -21,6 +21,7 @@ class UNiagaraSystem;
 class UStaticMesh;
 class UTexture2D;
 class AWeaponBase;
+class UClassPassive;
 class USkillBase;
 
 // ---------------------------------------------------------------------------
@@ -599,4 +600,7 @@ struct FClassKit : public FTableRowBase
 	/** Row name in DT_SkillsCPP. E key. None = no E skill yet (the skill bar shows an empty square). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kit")
 	FName SecondarySkill;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Kit")
+	TSubclassOf<UClassPassive> PassiveClass;
 };

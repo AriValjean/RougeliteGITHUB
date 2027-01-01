@@ -10,7 +10,7 @@
 //        IA_Fire_Melee  -> Request Action (Melee Attack)
 //        IA_Dash        -> Request Action (Dash)
 //      Request Action does it right away when allowed, otherwise buffers it for Buffer Window seconds.
-//      The newest press replaces an older buffered one.
+//      Dash takes priority over skills, then attacks. Equal priorities use the newest press.
 //   3. The character implements the Buffered Action Handler interface (Class Settings > Interfaces):
 //        Can Start Buffered Action (function) : the character's own extra rules (interacting, crafting,
 //                                               in the air...). Return true to allow.
@@ -24,7 +24,7 @@
 //   - Dashing (State.Dashing): attacks and another dash wait for the dash to end.
 //   - Mid-swing: a ranged shot waits for the swing to end or its Combo Window (Ranged Waits For Swing).
 //     A melee press goes straight to the weapon, which already queues the next combo swing itself.
-//     Dash cancels swings unless Dash Cancels Attacks is unticked.
+//     Dash waits for the melee hit frame.
 //   - Channeling a skill (State.Channeling): attacks wait.
 // Refusals still buffer for melee and dash (e.g. dash pressed a moment before its charge comes back).
 // Ranged is not buffered on a fire-rate refusal: Try Fire already buffers slightly early shots itself.
@@ -54,7 +54,10 @@ enum class EBufferedAction : uint8
 	None         UMETA(DisplayName = "None"),
 	RangedAttack UMETA(DisplayName = "Ranged Attack (M1)"),
 	MeleeAttack  UMETA(DisplayName = "Melee Attack (M2)"),
-	Dash         UMETA(DisplayName = "Dash")
+	Dash         UMETA(DisplayName = "Dash"),
+	BasicSkill,
+	SecondarySkill,
+	UltimateSkill
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBufferedActionPerformed, EBufferedAction, Action, bool, bWasBuffered);
@@ -122,7 +125,9 @@ public:
 	FOnBufferedActionPerformed OnActionPerformed;
 
 	/** Internal (Cancel Window notify state). */
-	void OpenCancelWindow(UAnimMontage* Montage, bool bAllowAttacks, bool bAllowDash);
+	void OpenCancelWindow(UAnimMontage* Montage, bool bAllowAttacks, bool bAllowDash, bool bAllowSkills);
+	void RememberRelease(EBufferedAction Action);
+	bool HasPendingPriorityOver(EBufferedAction Action) const;
 	void CloseCancelWindow(UAnimMontage* Montage);
 
 	// ------------------------------------------------------------------
@@ -133,9 +138,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input Buffer", meta = (ClampMin = "0.0", ClampMax = "1.0", Units = "s"))
 	float BufferWindow = 0.25f;
 
-	/** Dash may interrupt a melee swing at any time (dodge is the universal escape). Untick = dash waits for the swing to end or a Cancel Window. */
+	/** Legacy setting. Hit and release timing now control cancellation. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input Buffer")
-	bool bDashCancelsAttacks = true;
+	bool bDashCancelsAttacks = false;
 
 	/** A ranged shot waits for the current melee swing to end or reach its Combo Window. Untick = ranged cuts swings off instantly. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input Buffer")
@@ -163,11 +168,14 @@ private:
 
 	EBufferedAction BufferedAction = EBufferedAction::None;
 	double BufferedTime = 0.0;
+	double LastFireRequest = -1.0;
 
 	// Cancel Window currently open (only one at a time; the montage it lives in must still be playing).
 	TWeakObjectPtr<UAnimMontage> WindowMontage;
 	bool bWindowAllowsAttacks = false;
 	bool bWindowAllowsDash = false;
+	bool bWindowAllowsSkills = false;
+	bool bReleasedWhileWaiting = false;
 
 	mutable TWeakObjectPtr<USkillComponent> CachedSkills;
 };

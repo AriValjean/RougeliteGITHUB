@@ -20,6 +20,7 @@ void UAnimNotify_WeaponProjectile::Notify(USkeletalMeshComponent* MeshComp, UAni
 	// The montage editor preview has no weapon, so this simply does nothing there.
 	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
+		Weapon->MarkMeleeHitFrame();
 		Weapon->CastMeleeProjectile(CastSettings);
 	}
 }

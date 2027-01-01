@@ -1,0 +1,14 @@
+# Chrome suit for SKM_Quinn (built 2027-01-01 in Blender, imported the same day, NOT on the player yet)
+
+User request: skin-tight armor, mostly chrome, nebula lines along the body curves, Tron-like look, as tight as the Stellar Blade pictures. Built on Quinn's real mesh.
+
+- Files: `SourceArt/Armor/SKM_ChromeSuit.blend` + `.fbx`. 150,000 triangles, neck to feet with gloves and boots; her own head stays visible. Slot 0 `M_Nebula`, slot 1 `M_Chrome` (same order as the weapons).
+- Skinned to Quinn's skeleton with her own skin weights (max 8 bones per point). Meant to work like the Monk wraps: a skeletal mesh on `SK_Mannequin`, over her body, Set Leader Pose Component.
+- Checked in Blender: her skin is covered standing and in one fight pose, and the FBX re-imports correctly. The front hip crease wrinkles when the thigh is lifted high. Seen on Quinn in the editor with the real materials (standing pose, fits). Not checked: in game, with holstered weapons, with the Monk wraps.
+- In Unreal: `/Game/Characters/Armor/ChromeSuit/SKM_ChromeSuit` on `SK_Mannequin`, shared `MI_Chrome`, and 12 nebula instances `MI_Suit_<class or subclass>`. Each is a child of that class's weapon nebula, with its own Tiling, brightness and Deep Color so the thin lines read on chrome. Wizard (white) still reads faintly on chrome.
+- User, 2027-01-01: nebula color changes with the class; keep the star and the collar for now; the suit must be removable by console command or data table. Flat boots: heels would need Quinn's feet re-posed.
+- User, 2027-01-01: this is the BASE suit, for testing the look. Later every class gets its own suit, with clips on the suit that hold holstered weapons (for example on the back).
+- Code (added 2027-01-01, NOT built yet): `Items/ArmorComponent.h/.cpp`. Table row struct `CharacterArmorRow`: Wear Armor, Armor Mesh, Nebula Material, Holster Clips (Holster Socket + Clip Mesh + Offset). Row = subclass name, else class name. A clip is its own static mesh, named after the weapon row's Holster Socket, and only shows while the equipped weapon uses that socket; slots `M_Nebula` / `M_Chrome` like everything else. `Armor.Show 0|1`. Copies the body's overlay materials and outline to the suit.
+- Still to do: user builds; then create `DT_CharacterArmor` in `/Game/Characters/Armor` (12 rows, all SKM_ChromeSuit + `MI_Suit_<name>`), add the Armor component to `BP_PlayerCharacter` (it had uncommitted changes; user asked to commit first), user playtests (dash nebula, hit flash, Monk wraps, holstered weapons sinking into the suit).
+- Later, with the class suits: clip models; if a thicker suit needs weapons further out, either move the holster socket on `SKM_Quinn` or let `AWeaponBase` use a same-named socket on the suit (would edit WeaponBase, needs approval).
+- To change the design: `design()` in `SourceArt/Scripts/Armor/chrome_suit.py` holds every line and plate; run `build_suit.py` in Blender with the .blend open (about a minute).

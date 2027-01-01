@@ -168,6 +168,7 @@ void USkill_ArcaneBolt::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, BeamStart);
 	OnBeamFired(BeamStart, BeamEnd, Direction);
 
 	// The beam is instant.

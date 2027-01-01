@@ -69,6 +69,7 @@ void USkill_OpenSeason::ActivateSkill_Implementation()
 	World->GetTimerManager().SetTimer(FaceTimer, this, &USkill_OpenSeason::FaceTarget, 1.f / 60.f, true);
 
 	PlaySkillMontage();
+	OwningComponent->TrackCast(this, false);
 	OnVolleyStarted(FirstTarget, TotalBolts, WindUpTime);
 
 	if (WindUpTime > 0.f)
@@ -122,6 +123,7 @@ void USkill_OpenSeason::FireBolt()
 
 	const FVector End = Target->GetActorLocation();
 	// Next to cover the weapon can be blocked while the character isn't: then the shot starts at the chest (like the weapons).
+	PlaySkillFX(ECombatFXEvent::Release, GetRangedMuzzleLocation());
 	const FVector Start = AWeaponBase::GetClearShotStart(Character, GetRangedMuzzleLocation(), End, 0.f);
 
 	// Only walls block the bolt (level geometry; other enemies don't).
@@ -160,6 +162,7 @@ void USkill_OpenSeason::FireBolt()
 		OnOpenSeasonBolt(Target, Start, End, FinalDamage, bCrit);
 	}
 
+	OwningComponent->MarkCastReleased(this);
 	if (--BoltsLeft <= 0)
 	{
 		World->GetTimerManager().ClearTimer(BoltTimer);

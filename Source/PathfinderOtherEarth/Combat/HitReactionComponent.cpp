@@ -98,6 +98,8 @@ void UHitReactionComponent::HandleDamaged(const FDamageInfo& DamageInfo, float F
 		return;
 	}
 
+	// Player interruptions are designated by the incoming attack, independent of enemy poise.
+	if (const APawn* Pawn = Cast<APawn>(GetOwner()); Pawn && Pawn->IsPlayerControlled()) return;
 	AActor* Attacker = DamageInfo.Instigator;
 	const EHitDirection Direction = GetHitDirection(GetOwner(), Attacker);
 

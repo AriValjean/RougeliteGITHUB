@@ -2,7 +2,10 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/Skill_Dash.cpp
 
 #include "Skills/Skill_Dash.h"
+#include "Skills/ClassPassive.h"
+#include "Skills/AnimNotifyState_CancelWindow.h"
 #include "Skills/SkillComponent.h"
+#include "Stats/StatsManagerComponent.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/StatusEffectComponent.h"
 #include "GameFramework/Character.h"
@@ -249,6 +252,79 @@ void USkill_Dash::OnDashMontageBlendingOut(UAnimMontage* Montage, bool bInterrup
 	}
 }
 
+namespace DashRows
+{
+	const FName Warrior(TEXT("Dash_Warrior"));
+	const FName VoidWalker(TEXT("Dash_Darkknight"));
+	const FName Paladin(TEXT("Dash_Paladin"));
+	const FName Nataraja(TEXT("Dash_Crossbowman"));
+	const FName Zephyr(TEXT("Dash_Deadeye"));
+}
+
+void USkill_Dash::ConfigureDash()
+{
+	const FName Row = GetSkillRow();
+	const bool bWeaponHit = Row == DashRows::Warrior || Row == DashRows::VoidWalker;
+	if (!bWeaponHit && Row != DashRows::Paladin && Row != DashRows::Nataraja && Row != DashRows::Zephyr)
+	{
+		return;
+	}
+
+	// These rows reuse the Rogue montage and timing. Only A/D change the heading.
+	Direction = EDashDirection::TowardAim;
+	SideInputAngle = 90.f;
+	bPassThroughEnemies = Row != DashRows::Paladin;
+	bDealsDamage = bWeaponHit;
+	if (Definition.Radius > 0.f)
+	{
+		HitRadius = Definition.Radius;
+	}
+	Knockback = Row == DashRows::Warrior ? 600.f : 0.f;
+}
+
+void USkill_Dash::ApplySpeedBonus()
+{
+	ACharacter* Character = GetOwningCharacter();
+	UStatsManagerComponent* Stats = Character ? Character->FindComponentByClass<UStatsManagerComponent>() : nullptr;
+	if (!Stats || !GetWorld() || Definition.EffectDuration <= 0.f)
+	{
+		return;
+	}
+
+	const bool bEclipse = GetSkillRow() == DashRows::Nataraja;
+	const float Bonus = bEclipse
+		? FMath::Min(Definition.SecondaryMagnitude, Definition.Magnitude * ++EclipseStacks)
+		: Definition.Magnitude;
+	const ECharacterStatType Stat = bEclipse ? ECharacterStatType::AttackSpeed : ECharacterStatType::MovementSpeed;
+	Stats->SetSourceModifier(GetSkillRow(), Stat, EModifierMode::Percent, Bonus);
+	GetWorld()->GetTimerManager().SetTimer(SpeedBonusTimer, this, &USkill_Dash::ClearSpeedBonus, Definition.EffectDuration, false);
+}
+
+void USkill_Dash::ClearSpeedBonus()
+{
+	EclipseStacks = 0;
+	if (ACharacter* Character = GetOwningCharacter())
+	{
+		if (UStatsManagerComponent* Stats = Character->FindComponentByClass<UStatsManagerComponent>())
+		{
+			Stats->RemoveSourceModifiers(GetSkillRow());
+		}
+	}
+}
+
+void USkill_Dash::NativeOnRemoved()
+{
+	if (GetSkillRow() == DashRows::Nataraja || GetSkillRow() == DashRows::Zephyr)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(SpeedBonusTimer);
+		}
+		ClearSpeedBonus();
+	}
+	Super::NativeOnRemoved();
+}
+
 void USkill_Dash::ActivateSkill_Implementation()
 {
 	ACharacter* Character = GetOwningCharacter();
@@ -261,7 +337,19 @@ void USkill_Dash::ActivateSkill_Implementation()
 	}
 
 	const float SideSign = GetSideInputSign();
+	ConfigureDash();
 	CurrentDashDirection = GetDashDirection();
+	if (GetSkillRow() == DashRows::Paladin)
+	{
+		if (UHealthComponent* Health = UHealthComponent::FindHealthComponent(Character))
+		{
+			Health->AddBarrier(Health->GetMaxHealth() * Definition.Magnitude);
+		}
+	}
+	else if (GetSkillRow() == DashRows::Zephyr)
+	{
+		ApplySpeedBonus();
+	}
 
 	// Auto-target: bend the dash toward an enemy close to its direction. Not for animation-driven dashes,
 	// their direction and length belong to the animation.
@@ -360,8 +448,8 @@ void USkill_Dash::ActivateSkill_Implementation()
 		World->GetTimerManager().SetTimer(DashTimer, this, &USkill_Dash::FinishDash, FinalDuration, false);
 	}
 
-	// Damage dashes: sweep the path every frame.
-	if (bDealsDamage)
+	// Eclipse Step uses the same unique enemy sweep as damaging dashes.
+	if (bDealsDamage || GetSkillRow() == DashRows::Nataraja || OwningComponent->GetCurrentSubclass() == ESubclass::Daredevil)
 	{
 		HitActorsThisDash.Reset();
 		LastSweepLocation = Character->GetActorLocation();
@@ -412,6 +500,12 @@ void USkill_Dash::SweepForHits()
 		}
 
 		HitActorsThisDash.Add(Target);
+		if (auto* Passive = OwningComponent->GetPassive()) Passive->DashCrossed();
+		if (GetSkillRow() == DashRows::Nataraja)
+		{
+			ApplySpeedBonus();
+			continue;
+		}
 
 		float FinalDamage = 0.f;
 		bool bCrit = false;
@@ -438,6 +532,23 @@ void USkill_Dash::SweepForHits()
 
 		OnDashHit(Target, FinalDamage, bCrit);
 	}
+}
+
+bool USkill_Dash::CanExitDash() const
+{
+	if (!GetWorld() || !IsActive()) return false;
+	if (ActiveDashMontage)
+	{
+		// An authored window, including its per-action flags, takes precedence over the fallback.
+		if (ActiveDashMontage->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& Event)
+			{ return Cast<UAnimNotifyState_CancelWindow>(Event.NotifyStateClass) != nullptr; })) return false;
+		const ACharacter* Hero = GetOwningCharacter();
+		const UAnimInstance* Anim = Hero && Hero->GetMesh() ? Hero->GetMesh()->GetAnimInstance() : nullptr;
+		return Anim && Anim->Montage_GetPosition(ActiveDashMontage) >= ActiveDashMontage->GetPlayLength() * CancelStartFraction;
+	}
+	const FTimerManager& Timers = GetWorld()->GetTimerManager();
+	const float Duration = Timers.GetTimerRate(DashTimer);
+	return Duration > 0.f && Timers.GetTimerElapsed(DashTimer) >= Duration * CancelStartFraction;
 }
 
 void USkill_Dash::FinishDash()
@@ -468,7 +579,7 @@ void USkill_Dash::NativeOnSkillEnded()
 	ACharacter* Character = GetOwningCharacter();
 
 	// Last sweep for the final stretch of the dash, then stop sweeping.
-	if (bDealsDamage && World && World->GetTimerManager().IsTimerActive(HitTimer))
+	if (World && World->GetTimerManager().IsTimerActive(HitTimer))
 	{
 		SweepForHits();
 	}

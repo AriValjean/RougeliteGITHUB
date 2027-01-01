@@ -20,6 +20,7 @@
 #include "UObject/Object.h"
 #include "Items/PathfinderTypes.h"
 #include "Combat/PathfinderCombatTypes.h"
+#include "Combat/CombatFX.h"
 #include "SkillBase.generated.h"
 
 class ACharacter;
@@ -55,6 +56,13 @@ public:
 	/** Runs the skill. The cooldown has already started. Call End Skill when the skill is finished. */
 	UFUNCTION(BlueprintNativeEvent, Category = "Skill")
 	void ActivateSkill();
+
+	/** EventPoint is in world space. Mesh anchors resolve the equipped weapon at playback. */
+	UFUNCTION(BlueprintCallable, Category="Skill|FX")
+	void PlaySkillFX(ECombatFXEvent Event, FVector EventPoint) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> CombatFXTable;
 
 	/**
 	 * Called by the Skill Component on every key press BEFORE the cooldown check. Return true if this press was

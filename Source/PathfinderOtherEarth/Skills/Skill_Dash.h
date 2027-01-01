@@ -11,7 +11,7 @@
 //   Ranger    Evade      : Away From Aim + Side Input Angle 45, Use Root Motion,
 //                          back / back-left / back-right montages, Invincible Window notify in each montage
 //   Daredevil Flourish   : Shadowstep + Deals Damage + Pass Through Enemies
-// (The Wizard's Blink and the Warrior's Charge are separate skill classes.)
+// (Wizard uses Blink. Warrior, Paladin, Void Walker, Nataraja and Zephyr use the shared dash.)
 //
 // Root motion montage choice: holding A uses Root Motion Montage Left, holding D uses Root Motion Montage Right,
 // otherwise Root Motion Montage (empty = the row's Montage). An empty Left / Right falls back to the straight one.
@@ -56,6 +56,11 @@ class PATHFINDEROTHEREARTH_API USkill_Dash : public USkillBase
 	GENERATED_BODY()
 
 public:
+	bool CanExitDash() const;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Dash", meta = (ClampMin = "0", ClampMax = "1"))
+	float CancelStartFraction = 0.75f;
+
 	virtual bool CanActivate_Implementation() const override;
 	virtual void ActivateSkill_Implementation() override;
 
@@ -74,6 +79,7 @@ public:
 
 protected:
 	virtual void NativeOnSkillEnded() override;
+	virtual void NativeOnRemoved() override;
 
 	/** Blueprint hook for FX / sound when the dash starts. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Dash")
@@ -173,6 +179,12 @@ protected:
 	float Knockback = 600.f;
 
 private:
+	void ConfigureDash();
+	void ApplySpeedBonus();
+	void ClearSpeedBonus();
+	FTimerHandle SpeedBonusTimer;
+	int32 EclipseStacks = 0;
+
 	void FinishDash();
 	void SweepForHits();
 	void RestoreCollision();

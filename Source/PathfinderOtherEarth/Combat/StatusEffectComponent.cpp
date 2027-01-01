@@ -2,6 +2,9 @@
 // Drop into: Source/PathfinderOtherEarth/Combat/StatusEffectComponent.cpp
 
 #include "Combat/StatusEffectComponent.h"
+#include "Combat/InputBufferComponent.h"
+#include "Items/WeaponBase.h"
+#include "Skills/SkillComponent.h"
 #include "EnemyAI/EnemyCharacterBase.h"
 #include "Combat/StatusEffectSettings.h"
 #include "Combat/HealthComponent.h"
@@ -415,6 +418,12 @@ void UStatusEffectComponent::InterruptCurrentAction(bool bPlayStagger)
 	if (AEnemyCharacterBase* Enemy = Cast<AEnemyCharacterBase>(Character))
 	{
 		Enemy->CancelAttack();
+	}
+	if (Character->IsPlayerControlled())
+	{
+		if (auto* Buffer = UInputBufferComponent::FindInputBuffer(Character)) Buffer->ClearBuffer();
+		if (auto* Weapon = AWeaponBase::FindWeaponOn(Character)) Weapon->CancelCombatAttack();
+		if (auto* Skills = Character->FindComponentByClass<USkillComponent>()) Skills->InterruptSkills();
 	}
 	// Cancels a wind-up / attack montage mid-swing.
 	Character->StopAnimMontage();

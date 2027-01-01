@@ -25,6 +25,8 @@ void UAnimNotifyState_HitWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UA
 
 	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
+		if (!Weapon->IsMeleeBusy()) return;
+		Weapon->MarkMeleeHitFrame();
 		Weapon->MeleeTraceAndDamage(TraceRadius, Hand);
 	}
 }

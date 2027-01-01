@@ -219,6 +219,8 @@ public:
 	/** True while the weapons are in the hands (after Draw, until Holster). */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Visuals")
 	bool IsDrawn() const { return bIsDrawn; }
+	void RefreshFanStance(bool bDraw);
+	TSharedPtr<struct FPassiveAttackGroup> GetAttackGroup(bool bMelee) const { return bMelee ? MeleeGroup : RangedGroup; }
 
 	/** Gives the weapon its two attack slots (BP_WeaponBase, right after the data table row is read). */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Attack")
@@ -262,6 +264,21 @@ public:
 	/** True while the current swing's Combo Window is open (the next swing or a ranged shot may start now). */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
 	bool IsComboWindowOpen() const { return bComboWindowOpen; }
+
+	void CancelCombatAttack();
+	void ClearQueuedAttack();
+	void MarkMeleeHitFrame() { if (bMeleeBusy) bReachedHitFrame = true; }
+	bool CanCancelAttack() const { return (!bMeleeBusy || bReachedHitFrame) && !bShotPending; }
+	bool CanFireNow() const;
+
+	/** One-based swing numbers that stay planted through recovery. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Melee Magnetism")
+	TSet<int32> PlantedSwings;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Hitstop", meta = (ClampMin = "1.0"))
+	float FinisherHitstopScale = 1.5f;
+
+	float GetImpactPause(bool bMelee, float Configured) const;
 
 	/** The slot's base Damage from the data table (before stats and crits). */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attack")
@@ -431,6 +448,7 @@ public:
 	 * A new hit starts: every enemy can be hit again, for Damage Multiplier x the melee slot's Damage and
 	 * Knockback Multiplier x its Knockback. Called by the Hit Window notify state when its bar starts, so an attack with two bars (a double flip) hits twice.
 	 */
+	void UpdateGroundSlam(const class UAnimNotifyState_GroundSlam& Slam, bool bEnding);
 	void BeginMeleeHitWindow(float DamageMultiplier = 1.f, float KnockbackMultiplier = 1.f);
 
 	/**
@@ -904,6 +922,10 @@ private:
 
 	/** Puts the loaded row meshes on the slot mesh components (no-op until both are known). */
 	void ApplyRowMeshes();
+	TSharedPtr<struct FPassiveAttackGroup> MeleeGroup, RangedGroup;
+	float RangedCryScale = 1.f;
+	float MeleeCryScale = 1.f;
+	float BeginEmpoweredAttack() const;
 
 	/** Remembers which slots are in the hand, and swaps between Weapon Mesh and Holstered Mesh for rows that have one. */
 	void SetSlotsInHand(bool bRanged, bool bMelee);
@@ -993,6 +1015,14 @@ private:
 	int32 MeleeComboIndex = 0;
 	bool bMeleeBusy = false;
 	bool bComboWindowOpen = false;
+	bool bReachedHitFrame = false;
+	FTimerHandle QueuedSwingTimer;
+	TWeakObjectPtr<AController> PlantedController;
+	void ReleasePlantedSwing();
+	void LockWeaponMovement(TWeakObjectPtr<AController>& Lock);
+	void CheckSwingRecovery();
+	FTimerHandle SwingRecoveryTimer;
+	float LastImpactTime = 0.f;
 	bool bWindowSeenThisSwing = false;
 	bool bSwingQueued = false;
 	bool bStartingSwing = false;
@@ -1057,6 +1087,7 @@ private:
 
 	/** Enemies the current hit window already hit (reset when a swing or a hit window starts). */
 	TArray<TWeakObjectPtr<AActor>> MeleeHitActorsThisWindow;
+	bool bSlamFired = false;
 
 	/** The current hit window's damage, compared to the melee slot's Damage (back to 1 when a swing starts). */
 	float MeleeHitWindowMultiplier = 1.f;

@@ -55,7 +55,8 @@ void USkill_MarkedDagger::ActivateSkill_Implementation()
 	UClass* ClassToSpawn = ProjectileClass ? ProjectileClass.Get() : ASkillProjectile::StaticClass();
 	if (ASkillProjectile* Projectile = World->SpawnActor<ASkillProjectile>(ClassToSpawn, Start, Direction.Rotation(), Params))
 	{
-		Projectile->OnProjectileHitTarget.AddDynamic(this, &USkill_MarkedDagger::HandleProjectileHit);
+		PlaySkillFX(ECombatFXEvent::Release, Start);
+	Projectile->OnProjectileHitTarget.AddDynamic(this, &USkill_MarkedDagger::HandleProjectileHit);
 		Projectile->Launch(Direction, Definition.ProjectileSpeed, Definition.Range);
 	}
 

@@ -57,7 +57,10 @@ void AWeaponProjectile::InitFromWeapon(AWeaponBase* InWeapon, const FAttackSlot&
 	const FProjectileCast& InCast)
 {
 	Weapon = InWeapon;
+	AttackGroup = InWeapon ? InWeapon->GetAttackGroup(bInFromMeleeSlot) : nullptr;
 	SlotData = InSlot;
+	// Snapshot the firing swing before a dash or the next combo step changes its index.
+	if (InWeapon) SlotData.Hitstop = InWeapon->GetImpactPause(bInFromMeleeSlot, InSlot.Hitstop);
 	CastSettings = InCast;
 	SlotData.Damage *= CastSettings.DamageMultiplier;
 	SlotData.Knockback *= CastSettings.KnockbackMultiplier;
@@ -546,11 +549,12 @@ void AWeaponProjectile::DamageTarget(AActor* Target)
 	Info.Amount = Amount;
 	Info.bIsCritical = bIsCritical;
 	Info.PoiseDamage = SlotData.StaggerPower;
-	Info.HitstopDuration = SlotData.Hitstop;   // ranged: only the target freezes, and only if the slot sets it
-	Info.bHitstopInstigator = false;
+	Info.HitstopDuration = SlotData.Hitstop;
+	Info.bHitstopInstigator = true;
 	Info.bBlockableShot = !bPierceTargets;
 	Info.Source = bFromMeleeSlot ? EHitSource::WeaponMelee : EHitSource::WeaponRanged;
 	Info.Instigator = GetOwner();
+	Info.AttackGroup = AttackGroup;
 
 	float FinalDamage = 0.f;
 	const bool bDamaged = Health->TakeDamage(Info, FinalDamage);

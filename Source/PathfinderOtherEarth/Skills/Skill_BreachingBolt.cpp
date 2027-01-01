@@ -63,6 +63,7 @@ void USkill_BreachingBolt::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, Start);
 	OnBoltFired(Start, Direction);
 
 	// Firing is instant; the bolt finishes on its own.

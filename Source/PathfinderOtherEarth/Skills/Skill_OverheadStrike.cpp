@@ -52,6 +52,7 @@ void USkill_OverheadStrike::ActivateSkill_Implementation()
 	SetRooted(true);
 
 	const float MontageLength = PlaySkillMontage();
+	OwningComponent->TrackCast(this, false);
 	OnWindupStarted(StrikeDirection);
 
 	// Impact: from the montage notify if wanted (with a safety timer), otherwise after Hit Delay.
@@ -84,6 +85,7 @@ void USkill_OverheadStrike::TriggerStrike()
 	{
 		return;
 	}
+	OwningComponent->MarkCastReleased(this);
 	bHasStruck = true;
 	World->GetTimerManager().ClearTimer(StrikeTimer);
 	UnbindNotify();
@@ -159,6 +161,7 @@ void USkill_OverheadStrike::TriggerStrike()
 	}
 
 	const FVector Feet = Origin - FVector(0.f, 0.f, Character->GetSimpleCollisionHalfHeight());
+	PlaySkillFX(ECombatFXEvent::Release, Feet + StrikeDirection * FMath::Min(150.f, Depth));
 	OnStrikeLanded(Feet + StrikeDirection * FMath::Min(150.f, Depth), Targets.Num());
 
 	World->GetTimerManager().SetTimer(RecoveryTimer, this, &USkill_OverheadStrike::FinishStrike, FMath::Max(0.01f, RecoveryTime), false);

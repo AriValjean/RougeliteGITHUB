@@ -31,6 +31,7 @@ void USkill_Ricochet::ActivateSkill_Implementation()
 	CurrentBounce = 0;
 
 	const FVector Muzzle = GetRangedMuzzleLocation();
+	PlaySkillFX(ECombatFXEvent::Release, Muzzle);
 	FVector ShotEnd;
 	AActor* FirstTarget = TraceFirstTarget(ShotEnd);
 	OnRicochetSegment(Muzzle, FirstTarget ? FirstTarget->GetActorLocation() : ShotEnd, 0);

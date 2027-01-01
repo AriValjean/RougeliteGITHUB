@@ -111,7 +111,7 @@ void UPathfinderSubclassChoiceWidget::FillCard(int32 CardIndex, ESubclass Subcla
 
 	NameText->SetText(Data.DisplayName);
 	DescText->SetText(Data.Description);
-	BonusText->SetText(BuildBonusText(Data));
+	BonusText->SetText(Skills->PassiveCardText(Subclass));
 	Button->SetButtonText(FText::Format(LOCTEXT("ChooseLabel", "Become {0}"), Data.DisplayName));
 	if (Icon && !Data.Icon.IsNull())
 	{

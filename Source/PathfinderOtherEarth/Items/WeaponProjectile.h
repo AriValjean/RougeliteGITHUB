@@ -45,6 +45,7 @@ class UNiagaraSystem;
 class UAnimMontage;
 
 class AWeaponBase;
+struct FPassiveAttackGroup;
 class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
@@ -249,6 +250,7 @@ private:
 	void TickReturn(float DeltaSeconds);
 
 	TWeakObjectPtr<AWeaponBase> Weapon;
+	TSharedPtr<FPassiveAttackGroup> AttackGroup;
 	FAttackSlot SlotData;
 	FProjectileCast CastSettings;
 	FVector Direction = FVector::ForwardVector;

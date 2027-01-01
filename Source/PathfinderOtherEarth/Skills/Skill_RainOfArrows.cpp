@@ -45,6 +45,7 @@ void USkill_RainOfArrows::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, Location);
 	OnRainStarted(Location);
 
 	// The cast is instant; the zone runs on its own.

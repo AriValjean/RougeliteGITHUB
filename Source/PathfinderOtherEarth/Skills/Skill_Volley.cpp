@@ -69,6 +69,7 @@ void USkill_Volley::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, Start);
 	OnVolleyFired(AimDirection);
 
 	// Firing is instant; the arrows finish on their own.

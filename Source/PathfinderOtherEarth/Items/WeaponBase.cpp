@@ -2,9 +2,18 @@
 // Drop into: Source/PathfinderOtherEarth/Items/WeaponBase.cpp
 
 #include "WeaponBase.h"
+#include "Combat/CombatFX.h"
+#include "AnimNotifyState_GroundSlam.h"
+#include "Animation/AnimNotifyLibrary.h"
+#include "AnimNotifyState_HitWindow.h"
+#include "AnimNotify_WeaponBurst.h"
+#include "AnimNotify_WeaponProjectile.h"
 
 #include "Stats/StatsManagerComponent.h"
 #include "Skills/SkillComponent.h"
+#include "Skills/ClassPassive.h"
+#include "Skills/Skill_Secondary.h"
+#include "Skills/Skill_FanStance.h"
 #include "Combat/DamageDebug.h"
 #include "Core/OutlineSubsystem.h"
 #include "GameFramework/Character.h"
@@ -127,6 +136,7 @@ void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		StrikeMarker->Destroy();
 	}
 	StrikeMarker = nullptr;
+	ReleasePlantedSwing();
 	if (UWorld* LungeWorld = GetWorld())
 	{
 		LungeWorld->GetTimerManager().ClearTimer(LungeOrientTimer);
@@ -853,7 +863,17 @@ AActor* AWeaponBase::SpawnProjectileFrom(const FVector& Start, TSubclassOf<AActo
 		{
 			return nullptr;
 		}
-		Projectile->InitFromWeapon(this, Slot, Direction, bMelee, CastSettings);
+		const float Scale = bMelee ? MeleeCryScale : RangedCryScale;
+		if (Scale == 1.f)
+		{
+			Projectile->InitFromWeapon(this, Slot, Direction, bMelee, CastSettings);
+		}
+		else
+		{
+			FAttackSlot Empowered = Slot;
+			Empowered.Damage *= Scale;
+			Projectile->InitFromWeapon(this, Empowered, Direction, bMelee, CastSettings);
+		}
 		UGameplayStatics::FinishSpawningActor(Projectile, SpawnTransform);
 		return Projectile;
 	}
@@ -935,8 +955,30 @@ void AWeaponBase::SetOffHandMeshes(USceneComponent* InRangedOffHandMesh, USceneC
 	Holster();
 }
 
+void AWeaponBase::RefreshFanStance(bool bDraw)
+{
+	if (bDraw)
+	{
+		Draw();
+		RestartAutoHolsterTimer();
+	}
+	ApplyRowMeshes();
+	UpdateAuras();
+}
+
+float AWeaponBase::BeginEmpoweredAttack() const
+{
+	auto* Skills = GetOwnerSkills();
+	auto* Buff = Skills ? Cast<USkill_Secondary>(Skills->GetSkill(ESkillSlot::Secondary)) : nullptr;
+	auto* Passive = Skills ? Skills->GetPassive() : nullptr;
+	return (Buff ? Buff->ConsumeAttackMultiplier() : 1.f) * (Passive ? Passive->StartWeaponAttack() : 1.f);
+}
+
 void AWeaponBase::ApplyRowMeshes()
 {
+	auto* Skills = GetOwnerSkills();
+	const auto* Stance = Skills ? Cast<USkill_FanStance>(Skills->GetSkill(ESkillSlot::Basic)) : nullptr;
+	const bool bStanceClosed = Stance && Stance->IsClosed();
 	auto ApplyOne = [this](USceneComponent* Component, UStaticMesh* Mesh, const TCHAR* SlotName)
 	{
 		if (!Component || !Mesh)
@@ -962,8 +1004,8 @@ void AWeaponBase::ApplyRowMeshes()
 
 	// Holstered slots show their Holstered Mesh, if the row has one (closed book); otherwise the Weapon Mesh.
 	// Fold Weapon: closed already, though still in the hand.
-	UStaticMesh* RangedLook = (!bRangedSlotOut || bFoldedInHand) && RangedHolsteredRowMesh ? RangedHolsteredRowMesh.Get() : RangedRowMesh.Get();
-	UStaticMesh* MeleeLook = (!bMeleeSlotOut || bFoldedInHand) && MeleeHolsteredRowMesh ? MeleeHolsteredRowMesh.Get() : MeleeRowMesh.Get();
+	UStaticMesh* RangedLook = (!bRangedSlotOut || bFoldedInHand || bStanceClosed) && RangedHolsteredRowMesh ? RangedHolsteredRowMesh.Get() : RangedRowMesh.Get();
+	UStaticMesh* MeleeLook = (!bMeleeSlotOut || bFoldedInHand || bStanceClosed) && MeleeHolsteredRowMesh ? MeleeHolsteredRowMesh.Get() : MeleeRowMesh.Get();
 
 	// One weapon for both slots (staff, greatsword): the melee slot's mesh wins, ranged as fallback.
 	if (RangedMesh && RangedMesh == MeleeMesh)
@@ -1179,6 +1221,86 @@ bool AWeaponBase::HasRangedTarget() const
 	return RangedSlotData.Delivery != EAttackDelivery::Strike || FindStrikeTarget(GetRangedStrikeRange()) != nullptr;
 }
 
+float AWeaponBase::GetImpactPause(bool bMelee, float Configured) const
+{
+	const float Base = Configured > 0.f ? Configured : (bMelee ? DefaultMeleeHitstop : 0.012f);
+	const bool bFinisher = bMelee && MeleeComboCount > 1 && MeleeComboIndex == MeleeComboCount - 1;
+	return bFinisher ? Base * FinisherHitstopScale : Base;
+}
+
+bool AWeaponBase::CanFireNow() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() >= RangedReadyTime && !bShotPending;
+}
+
+void AWeaponBase::ClearQueuedAttack()
+{
+	bSwingQueued = false;
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(QueuedSwingTimer);
+		World->GetTimerManager().ClearTimer(FireBufferTimer);
+	}
+}
+
+void AWeaponBase::LockWeaponMovement(TWeakObjectPtr<AController>& Lock)
+{
+	ACharacter* Hero = Cast<ACharacter>(GetOwner());
+	if (!Hero || !Hero->IsPlayerControlled() || Lock.IsValid()) return;
+	Lock = Hero->GetController();
+	Lock->SetIgnoreMoveInput(true);
+	Hero->ConsumeMovementInputVector();
+	if (UCharacterMovementComponent* Move = Hero->GetCharacterMovement())
+	{
+		Move->Velocity.X = 0.f;
+		Move->Velocity.Y = 0.f;
+	}
+}
+
+void AWeaponBase::CheckSwingRecovery()
+{
+	UAnimInstance* Anim = GetOwnerAnimInstance();
+	UAnimMontage* Montage = CurrentMeleeMontage.Get();
+	if (!Anim || !Montage || !Anim->Montage_IsActive(Montage)
+		|| (bReachedHitFrame && Anim->Montage_GetPosition(Montage) >= LastImpactTime))
+	{
+		StopLunge();
+		RestoreOrientAfterLunge();
+		ReleasePlantedSwing();
+	}
+}
+
+void AWeaponBase::ReleasePlantedSwing()
+{
+	if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(SwingRecoveryTimer);
+	if (AController* Controller = PlantedController.Get()) Controller->SetIgnoreMoveInput(false);
+	PlantedController.Reset();
+}
+
+void AWeaponBase::CancelCombatAttack()
+{
+	if (auto* Anim = GetOwnerAnimInstance())
+	{
+		if (UAnimMontage* Shot = GetAttackMontage(false); Shot && Anim->Montage_IsPlaying(Shot))
+			Anim->Montage_Stop(0.06f, Shot);
+	}
+	ClearQueuedAttack();
+	UAnimMontage* SwingMontage = CurrentMeleeMontage.Get();
+	CurrentMeleeMontage.Reset();
+	bMeleeBusy = false;
+	bComboWindowOpen = false;
+	MeleeComboIndex = 0;
+	ReleasePlantedSwing();
+	StopLunge();
+	RestoreOrientAfterLunge();
+	if (bShotPending) CancelPendingShot();
+	if (SwingMontage)
+	{
+		EndWeaponTrail();
+		if (UAnimInstance* Anim = GetOwnerAnimInstance()) Anim->Montage_Stop(0.06f, SwingMontage);
+	}
+}
+
 bool AWeaponBase::TryFire()
 {
 	UWorld* World = GetWorld();
@@ -1373,6 +1495,8 @@ void AWeaponBase::ReleaseShotNow()
 	{
 		World->GetTimerManager().ClearTimer(ShotFacingTimer);
 	}
+	RangedGroup = MakeShared<FPassiveAttackGroup>();
+	RangedCryScale = BeginEmpoweredAttack();
 	PlayMuzzleFX();
 	ReleaseShot();
 	if (HoverWeapons)
@@ -1509,6 +1633,12 @@ bool AWeaponBase::TrySwing()
 
 void AWeaponBase::StartSwing(bool bContinueCombo)
 {
+	ReleasePlantedSwing();
+	StopLunge();
+	RestoreOrientAfterLunge();
+	bReachedHitFrame = false;
+	MeleeGroup = MakeShared<FPassiveAttackGroup>();
+	MeleeCryScale = BeginEmpoweredAttack();
 	MeleeComboIndex = bContinueCombo ? (MeleeComboIndex + 1) % MeleeComboCount : 0;
 	BeginMeleeHitWindow(); // clean start: nobody hit yet, normal damage (each hit bar then opens its own window)
 	bSwingQueued = false;
@@ -1531,7 +1661,7 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 	UAimStanceComponent* AimStance = IsMeleeSpell() && GetOwner() ? GetOwner()->FindComponentByClass<UAimStanceComponent>() : nullptr;
 	if (AimStance)
 	{
-		AimStance->BeginAimStance(); // a spell: face the crosshair and keep walking, like a ranged shot
+		AimStance->BeginAimStance(); // a spell: face the crosshair during the cast
 	}
 	else
 	{
@@ -1545,6 +1675,38 @@ void AWeaponBase::StartSwing(bool bContinueCombo)
 
 	UAnimInstance* Anim = GetOwnerAnimInstance();
 	CurrentMeleeMontage = Anim ? Anim->GetCurrentActiveMontage() : nullptr;
+	if (CurrentMeleeMontage.IsValid() && Anim)
+	{
+		const USkillComponent* Skills = GetOwnerSkills();
+		const bool bPaladinSmash = Skills && Skills->GetCurrentSubclass() == ESubclass::Paladin
+			&& MeleeComboIndex == MeleeComboCount - 1;
+		LockWeaponMovement(PlantedController);
+		if (!bPaladinSmash && !PlantedSwings.Contains(MeleeComboIndex + 1))
+		{
+			// Use montage time so play rate and impact pauses cannot shorten the lock.
+			LastImpactTime = 0.f;
+			for (const FAnimNotifyEvent& Event : CurrentMeleeMontage->Notifies)
+			{
+				const auto* Burst = Cast<UAnimNotify_WeaponBurst>(Event.Notify);
+				if (Cast<UAnimNotifyState_HitWindow>(Event.NotifyStateClass)
+					|| Cast<UAnimNotifyState_GroundSlam>(Event.NotifyStateClass)
+					|| Cast<UAnimNotify_WeaponProjectile>(Event.Notify) || (Burst && Burst->bMeleeSlot))
+				{
+					LastImpactTime = FMath::Max(LastImpactTime, Event.GetEndTriggerTime());
+				}
+			}
+			if (PlantedController.IsValid() && LastImpactTime > 0.f)
+			{
+				GetWorld()->GetTimerManager().SetTimer(SwingRecoveryTimer, this,
+					&AWeaponBase::CheckSwingRecovery, 0.01f, true);
+			}
+		}
+		if (FAnimMontageInstance* Instance = Anim->GetActiveInstanceForMontage(CurrentMeleeMontage.Get()); Instance && !bPaladinSmash && !PlantedSwings.Contains(MeleeComboIndex + 1))
+		{
+			// Scope root motion suppression to this swing. Dash montages keep their own root motion.
+			Instance->PushDisableRootMotion();
+		}
+	}
 	if (!CurrentMeleeMontage.IsValid())
 	{
 		bMeleeBusy = false; // nothing played (missing montage): don't lock melee
@@ -1559,7 +1721,7 @@ void AWeaponBase::StartQueuedSwingNextTick(bool bContinueCombo)
 	if (UWorld* World = GetWorld())
 	{
 		TWeakObjectPtr<AWeaponBase> WeakThis(this);
-		World->GetTimerManager().SetTimerForNextTick([WeakThis, bContinueCombo]()
+		QueuedSwingTimer = World->GetTimerManager().SetTimerForNextTick([WeakThis, bContinueCombo]()
 		{
 			if (AWeaponBase* Weapon = WeakThis.Get())
 			{
@@ -1612,6 +1774,7 @@ void AWeaponBase::HandleMontageBlendingOut(UAnimMontage* Montage, bool bInterrup
 
 	EndWeaponTrail(); // safety: the swing ended / was cut off before its Weapon Trail notify closed
 
+	ReleasePlantedSwing();
 	const bool bWasQueued = bSwingQueued;
 	const bool bHadWindow = bWindowSeenThisSwing;
 	bMeleeBusy = false;
@@ -1735,7 +1898,7 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	}
 
 	const FAttackSlot& Slot = bMelee ? MeleeSlotData : RangedSlotData;
-	float BaseDamage = GetSlotDamage(bMelee) * FMath::Max(0.f, DamageMultiplier);
+	float BaseDamage = GetSlotDamage(bMelee) * (bMelee ? MeleeCryScale : RangedCryScale) * FMath::Max(0.f, DamageMultiplier);
 	if (!bMelee)
 	{
 		if (const USkillComponent* Skills = GetOwnerSkills())
@@ -1749,13 +1912,12 @@ bool AWeaponBase::ApplyWeaponHit(AActor* Target, bool bMelee, float& FinalDamage
 	Info.bIsCritical = bIsCritical;
 	Info.DamageResponse = EDamageResponse::DefaultReaction;
 	Info.PoiseDamage = Slot.StaggerPower;
-	// Hitstop: melee freezes both sides (default when the slot leaves it at 0), ranged only the target.
-	Info.HitstopDuration = Slot.Hitstop > 0.f ? Slot.Hitstop : (bMelee ? DefaultMeleeHitstop : 0.f);
-	Info.bHitstopInstigator = bMelee;
-	Info.bIsMelee = bMelee;
+	Info.HitstopDuration = GetImpactPause(bMelee, Slot.Hitstop);
+	Info.bHitstopInstigator = true;
 	Info.Source = bMelee ? EHitSource::WeaponMelee : EHitSource::WeaponRanged;
 	Info.bBlockableShot = !bMelee && Slot.Delivery == EAttackDelivery::Hitscan;
 	Info.Instigator = GetOwner();
+	Info.AttackGroup = GetAttackGroup(bMelee);
 
 	if (!Health->TakeDamage(Info, FinalDamage))
 	{
@@ -1967,7 +2129,7 @@ void AWeaponBase::ApplyMeleeMagnetism()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(LungeOrientTimer, this, &AWeaponBase::RestoreOrientAfterLunge,
-			FMath::Max(LungeDuration, 0.05f) + 0.15f, false);
+			FMath::Max(LungeDuration, 0.05f), false);
 	}
 
 	// Lunge: stop Lunge Stop Gap short of the target's collision edge, never farther than Max Lunge Distance.
@@ -2015,6 +2177,15 @@ void AWeaponBase::TickLunge()
 		return;
 	}
 
+	const FVector Steering = Character->GetLastMovementInputVector();
+	if (!PlantedController.IsValid() && Steering.SizeSquared2D() > 0.16f
+		&& FVector::DotProduct(Steering.GetSafeNormal2D(), (LungeEnd - LungeStart).GetSafeNormal2D()) < 0.5f)
+	{
+		StopLunge();
+		RestoreOrientAfterLunge();
+		Character->SetActorRotation(FRotator(0.f, Steering.Rotation().Yaw, 0.f));
+		return;
+	}
 	const float Alpha = FMath::Clamp(static_cast<float>((World->GetTimeSeconds() - LungeStartTime) / LungeDuration), 0.f, 1.f);
 	const float Eased = 1.f - FMath::Square(1.f - Alpha); // fast start, soft stop
 	FVector Desired = FMath::Lerp(LungeStart, LungeEnd, Eased);
@@ -2806,6 +2977,7 @@ int32 AWeaponBase::PerformAreaBurst(bool bMelee)
 
 void AWeaponBase::BeginMeleeHitWindow(float DamageMultiplier, float KnockbackMultiplier)
 {
+	bSlamFired = false;
 	MeleeHitActorsThisWindow.Reset(); // every hit window can hit each enemy once
 	LastMeleeSegments.Reset();        // the blade wasn't "live" before this window
 	MeleeHitWindowMultiplier = FMath::Max(0.f, DamageMultiplier);
@@ -3067,4 +3239,108 @@ int32 AWeaponBase::TraceSegmentAndDamage(const FVector& Start, const FVector& En
 			FRotationMatrix::MakeFromZ(Axis).ToQuat(), NewHits > 0 ? FColor::Green : FColor::Red, false, 1.f);
 	}
 	return NewHits;
+}
+
+void UAnimNotifyState_GroundSlam::NotifyTick(USkeletalMeshComponent* Mesh, UAnimSequenceBase* Animation,
+	float Delta, const FAnimNotifyEventReference& Ref)
+{
+	Super::NotifyTick(Mesh, Animation, Delta, Ref);
+	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(Mesh ? Mesh->GetOwner() : nullptr))
+		Weapon->UpdateGroundSlam(*this, false);
+}
+
+void UAnimNotifyState_GroundSlam::NotifyEnd(USkeletalMeshComponent* Mesh, UAnimSequenceBase* Animation,
+	const FAnimNotifyEventReference& Ref)
+{
+	Super::NotifyEnd(Mesh, Animation, Ref);
+	if (!UAnimNotifyLibrary::NotifyStateReachedEnd(Ref)) return;
+	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(Mesh ? Mesh->GetOwner() : nullptr))
+		Weapon->UpdateGroundSlam(*this, true);
+}
+
+void AWeaponBase::UpdateGroundSlam(const UAnimNotifyState_GroundSlam& Slam, bool bEnding)
+{
+	AActor* Hero = GetOwner();
+	UWorld* World = GetWorld();
+	if (!bMeleeBusy || bSlamFired || !Hero || !World || Slam.GetOuter() != CurrentMeleeMontage.Get()) return;
+	if (!MeleeMesh || !MeleeMesh->DoesSocketExist(Slam.ImpactSocket))
+	{
+		if (bEnding) UE_LOG(LogWeaponBase, Warning, TEXT("%s: Ground Slam missing socket %s."),
+			*GetName(), *Slam.ImpactSocket.ToString());
+		return;
+	}
+	const ACharacter* Character = Cast<ACharacter>(Hero);
+	const UCharacterMovementComponent* Move = Character ? Character->GetCharacterMovement() : nullptr;
+	const FVector Tip = MeleeMesh->GetSocketLocation(Slam.ImpactSocket);
+	const float HalfHeight = Hero->GetSimpleCollisionHalfHeight();
+	const double FeetZ = Hero->GetActorLocation().Z - HalfHeight;
+	const float FloorBand = Move ? Move->MaxStepHeight + Slam.TraceDistance : Slam.TraceDistance;
+	// Keep the socket XY. A fast downswing can cross the entire tip probe between animation samples.
+	FVector Top = Tip;
+	FVector Bottom = Tip;
+	Top.Z = FeetZ + FMath::Max(HalfHeight, FloorBand);
+	Bottom.Z = FeetZ - FloorBand;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(GroundSlam), false);
+	Query.AddIgnoredActor(this);
+	Query.AddIgnoredActor(Hero);
+	TArray<AActor*> Attached;
+	Hero->GetAttachedActors(Attached, true, true);
+	Query.AddIgnoredActors(Attached);
+	FCollisionObjectQueryParams Geometry(ECC_WorldStatic);
+	Geometry.AddObjectTypesToQuery(ECC_WorldDynamic);
+	// Ignore decorative overlaps. Use the surfaces that support the character.
+	TArray<FHitResult> Surfaces;
+	World->LineTraceMultiByObjectType(Surfaces, Top, Bottom, Geometry, Query);
+	const FHitResult* Contact = nullptr;
+	for (const FHitResult& Surface : Surfaces)
+	{
+		const UPrimitiveComponent* Component = Surface.GetComponent();
+		if (!Component || Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block
+			|| Surface.bStartPenetrating || Cast<APawn>(Surface.GetActor())
+			|| FMath::Abs(Surface.ImpactPoint.Z - FeetZ) > FloorBand
+			|| (Move ? !Move->IsWalkable(Surface) : Surface.ImpactNormal.Z < 0.65f)) continue;
+		Contact = &Surface;
+		break;
+	}
+	if (!Contact)
+	{
+		if (bEnding) UE_LOG(LogWeaponBase, Warning, TEXT("%s: Ground Slam has no walkable floor under %s."),
+			*GetName(), *Slam.ImpactSocket.ToString());
+		return;
+	}
+	const FHitResult& Floor = *Contact;
+	// On a normal finish only, accept the floor below a grounded swing whose mesh stops short.
+	const double Gap = Tip.Z - Floor.ImpactPoint.Z;
+	if (Gap > Slam.TraceDistance && !(bEnding && Move && Move->IsMovingOnGround())) return;
+
+	bSlamFired = true;
+	MarkMeleeHitFrame();
+	const FVector Center = Floor.ImpactPoint;
+	const FVector Above = Center + Floor.ImpactNormal * 12.f;
+	TArray<FOverlapResult> Targets;
+	World->OverlapMultiByObjectType(Targets, Center, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Slam.Radius), Query);
+	int32 Count = 0;
+	for (const FOverlapResult& Overlap : Targets)
+	{
+		APawn* Enemy = Cast<APawn>(Overlap.GetActor());
+		if (!Enemy || Enemy->IsPlayerControlled() || MeleeHitActorsThisWindow.ContainsByPredicate(
+			[Enemy](const TWeakObjectPtr<AActor>& Actor){ return Actor.Get() == Enemy; })) continue;
+		if (World->LineTraceTestByObjectType(Above, Enemy->GetActorLocation(), Geometry, Query)) continue;
+		MeleeHitActorsThisWindow.Add(Enemy);
+		float Damage = 0.f;
+		bool bCrit = false;
+		if (ApplyWeaponHit(Enemy, true, Damage, bCrit, Slam.DamageMultiplier, Slam.KnockbackMultiplier)) ++Count;
+	}
+	if (Slam.EffectRow.DataTable && !Slam.EffectRow.RowName.IsNone())
+	{
+		if (const FCombatFXRow* Row = Slam.EffectRow.GetRow<FCombatFXRow>(TEXT("Ground Slam FX")))
+			Row->Impact.Play(Cast<ACharacter>(Hero), Center, FRotationMatrix::MakeFromZ(Floor.ImpactNormal).Rotator());
+	}
+	else if (Slam.ImpactFX)
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Slam.ImpactFX, Center,
+			FRotationMatrix::MakeFromZ(Floor.ImpactNormal).Rotator());
+	if (bDebugAreaBurst || PathfinderDamageDebug::IsEnabled())
+		DrawDebugSphere(World, Center, Slam.Radius, 32, FColor::Orange, false, 1.f);
+	OnAreaBurst(Center, Hero->GetActorForwardVector(), Slam.Radius, 360.f, true, Count);
 }

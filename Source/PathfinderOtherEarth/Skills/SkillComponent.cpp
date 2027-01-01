@@ -2,6 +2,13 @@
 // Drop into: Source/PathfinderOtherEarth/Skills/SkillComponent.cpp
 
 #include "Skills/SkillComponent.h"
+#include "Skills/ClassPassive.h"
+#include "Combat/InputBufferComponent.h"
+#include "Items/WeaponBase.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
+#include "GameFramework/Character.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "CollisionQueryParams.h" // Skill Base needs it
 #include "Skills/SkillBase.h"
 #include "Items/WeaponManagerComponent.h"
@@ -151,6 +158,18 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 		return false;
 	}
 
+	// Only commit the cancellation once charge and activation checks have succeeded.
+	if (Slot == ESkillSlot::Dash)
+	{
+		CancelOffensiveCast();
+	}
+	else if (HasStateTag(TAG_State_Dashing))
+	{
+		if (USkillBase* Dash = GetSkill(ESkillSlot::Dash)) Dash->EndSkill();
+	}
+	if (auto* Weapon = AWeaponBase::FindWeaponOn(GetOwner()))
+		Weapon->CancelCombatAttack();
+
 	// Keep a local pointer: the skill may change the kit while running.
 	USkillBase* Skill = Equipped->Skill;
 
@@ -176,7 +195,9 @@ bool USkillComponent::TryActivateSkill(ESkillSlot Slot)
 		StartRecharge(Slot);
 	}
 
+	if (Passive && Slot == ESkillSlot::Dash) Passive->DashStarted();
 	Skill->MarkActive();
+	Skill->PlaySkillFX(ECombatFXEvent::Activation, GetOwner()->GetActorLocation());
 	OnSkillActivated.Broadcast(Slot);
 
 	Skill->ActivateSkill();
@@ -295,6 +316,7 @@ void USkillComponent::NotifySkillEnded(USkillBase* Skill)
 	{
 		if (Pair.Value.Skill == Skill)
 		{
+			if (Passive && Pair.Key == ESkillSlot::Dash) Passive->DashEnded();
 			// Short gap before the next charge (e.g. the second dash) can be used.
 			Pair.Value.RecastReadyTime = World->GetTimeSeconds() + Pair.Value.Definition.ChargeRecastDelay;
 
@@ -302,32 +324,57 @@ void USkillComponent::NotifySkillEnded(USkillBase* Skill)
 			if (Skill->StartsCooldownOnEnd())
 			{
 				StartRecharge(Pair.Key);
+				if (Passive) Passive->RechargeStarted(Skill);
 			}
 			return;
 		}
 	}
 }
 
+static EBufferedAction SkillAction(ESkillSlot Slot)
+{
+	switch (Slot)
+	{
+	case ESkillSlot::Basic: return EBufferedAction::BasicSkill;
+	case ESkillSlot::Secondary: return EBufferedAction::SecondarySkill;
+	case ESkillSlot::Ultimate: return EBufferedAction::UltimateSkill;
+	default: return EBufferedAction::Dash;
+	}
+}
+
 void USkillComponent::BeginSkillInput(ESkillSlot Slot)
+{
+	// The player Blueprint already dispatches Dash through RequestAction.
+	if (Slot != ESkillSlot::Dash)
+	{
+		if (auto* Buffer = UInputBufferComponent::FindInputBuffer(GetOwner()))
+		{
+			Buffer->RequestAction(SkillAction(Slot));
+			return;
+		}
+	}
+	StartBufferedSkill(Slot);
+}
+
+bool USkillComponent::StartBufferedSkill(ESkillSlot Slot)
 {
 	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
 	UWorld* World = GetWorld();
 	if (!Equipped || !Equipped->Skill || !World || AreActionsBlocked())
 	{
-		return;
+		return false;
 	}
 
 	// Normal skills activate on press.
 	if (!Equipped->Definition.bHoldToAim)
 	{
-		TryActivateSkill(Slot);
-		return;
+		return TryActivateSkill(Slot);
 	}
 
 	// Hold To Aim: only start aiming if it could actually be cast.
 	if (!HasUsableCharge(*Equipped) || Equipped->Skill->IsActive() || !Equipped->Skill->CanActivate())
 	{
-		return;
+		return false;
 	}
 	if (bIsTargetingSkill)
 	{
@@ -347,6 +394,7 @@ void USkillComponent::BeginSkillInput(ESkillSlot Slot)
 	{
 		Equipped->Skill->BeginTargeting();
 	}
+	return true;
 }
 
 void USkillComponent::StartHeldTargeting()
@@ -363,6 +411,8 @@ void USkillComponent::StartHeldTargeting()
 
 void USkillComponent::ReleaseSkillInput(ESkillSlot Slot)
 {
+	if (auto* Buffer = UInputBufferComponent::FindInputBuffer(GetOwner()))
+		Buffer->RememberRelease(SkillAction(Slot));
 	if (!bIsTargetingSkill || Slot != TargetingSlot)
 	{
 		// Not aiming: tell a running held skill (e.g. the Warrior's charge) that its key came up.
@@ -403,6 +453,12 @@ void USkillComponent::ReleaseSkillInput(ESkillSlot Slot)
 
 void USkillComponent::NotifyAttackInput()
 {
+	// The Blueprint calls this before requesting an attack. Wait for the buffer to accept it.
+	if (!UInputBufferComponent::FindInputBuffer(GetOwner())) FinishAttackCancelledSkills();
+}
+
+void USkillComponent::FinishAttackCancelledSkills()
+{
 	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)
 	{
 		USkillBase* Skill = Pair.Value.Skill;
@@ -432,6 +488,7 @@ void USkillComponent::CancelTargeting()
 
 void USkillComponent::HandleOwnerDeath(AActor* Killer)
 {
+	if (Passive) { Passive->Reset(); Passive = nullptr; }
 	CancelTargeting();
 	BreakStealth(/*bGrantAmbush*/ false);
 	ClearAmbushCrit();
@@ -602,25 +659,13 @@ void USkillComponent::ApplySubclassStats()
 	}
 	StatsManager->RemoveSourceModifiers(SubclassStatSource);
 
-	FSubclassDefinition Data;
-	if (CurrentSubclass == ESubclass::None || !GetSubclassData(CurrentSubclass, Data))
-	{
-		return;
-	}
+}
 
-	// One value per Stat + Mode (Set Source Modifier replaces), so add up rows that share one.
-	TMap<int32, float> Sums;
-	for (const FStatModifier& Modifier : Data.StatModifiers)
-	{
-		const int32 Key = (static_cast<int32>(Modifier.StatType) << 8) | static_cast<int32>(Modifier.Mode);
-		Sums.FindOrAdd(Key) += Modifier.BaseValue;
-	}
-	for (const TPair<int32, float>& Sum : Sums)
-	{
-		const ECharacterStatType Stat = static_cast<ECharacterStatType>(Sum.Key >> 8);
-		const EModifierMode Mode = static_cast<EModifierMode>(Sum.Key & 0xFF);
-		StatsManager->SetSourceModifier(SubclassStatSource, Stat, Mode, Sum.Value);
-	}
+FText USkillComponent::PassiveCardText(ESubclass Subclass) const
+{
+	const FClassKit* Kit = FindKitRow(EnumToRowName(Subclass));
+	const auto* Data = Kit && Kit->PassiveClass ? Kit->PassiveClass.GetDefaultObject() : nullptr;
+	return Data ? FText::Format(NSLOCTEXT("ClassPassive","Card","{0}\n{1}"), Data->Title, Data->Description) : FText::GetEmpty();
 }
 
 void USkillComponent::ApplySubclassWeapon()
@@ -706,6 +751,12 @@ void USkillComponent::RebuildKit()
 	BuildSlot(ESkillSlot::Secondary, Pick(&FClassKit::SecondarySkill));
 	BuildSlot(ESkillSlot::Ultimate, Pick(&FClassKit::UltimateSkill));
 
+	const FClassKit* PassiveKit = SubKit ? SubKit : BaseKit;
+	if (PassiveKit && PassiveKit->PassiveClass)
+	{
+		Passive = NewObject<UClassPassive>(this, PassiveKit->PassiveClass);
+		Passive->Equip(this, SubKit ? EnumToRowName(CurrentSubclass) : EnumToRowName(GetCurrentClass()));
+	}
 	OnKitChanged.Broadcast();
 }
 
@@ -767,6 +818,10 @@ const FClassKit* USkillComponent::FindKitRow(FName RowName) const
 
 void USkillComponent::RemoveAllSkills()
 {
+	if (auto* Buffer = UInputBufferComponent::FindInputBuffer(GetOwner())) Buffer->ClearBuffer();
+	CurrentCast.Reset();
+	CastMontage.Reset();
+	if (Passive) { Passive->Reset(); Passive = nullptr; }
 	CancelTargeting();
 
 	// Ends running skills and lets them clean up lasting effects (e.g. a mark on an enemy).
@@ -902,6 +957,7 @@ void USkillComponent::ResetCooldown(ESkillSlot Slot)
 
 void USkillComponent::RefundCharge(ESkillSlot Slot)
 {
+	if (Passive && Slot == ESkillSlot::Dash) Passive->DashRefunded();
 	// Only the charge this cast spent comes back (ResetCooldown would refill every charge: a free refill exploit).
 	FEquippedSkill* Equipped = EquippedSkills.Find(Slot);
 	if (!Equipped)
@@ -1107,8 +1163,39 @@ bool USkillComponent::AreActionsBlocked() const
 	return StateTags.HasTag(TAG_State_KnockedDown) || StateTags.HasTag(TAG_State_Cinematic);
 }
 
+void USkillComponent::TrackCast(USkillBase* Skill, bool bReleased)
+{
+	CurrentCast = Skill;
+	bCastReleased = bReleased;
+}
+
+void USkillComponent::MarkCastReleased(USkillBase* Skill)
+{
+	if (CurrentCast.Get() == Skill) bCastReleased = true;
+}
+
+bool USkillComponent::CanLeaveCast() const
+{
+	return !CurrentCast.IsValid() || !CurrentCast->IsActive() || bCastReleased;
+}
+
+void USkillComponent::CancelOffensiveCast()
+{
+	USkillBase* CastSkill = CurrentCast.Get();
+	CurrentCast.Reset();
+	if (CastSkill && CastSkill->IsActive()) CastSkill->EndSkill();
+	if (UAnimMontage* Montage = CastMontage.Get())
+	{
+		ACharacter* Hero = Cast<ACharacter>(GetOwner());
+		if (Hero && Hero->GetMesh())
+			if (auto* Anim = Hero->GetMesh()->GetAnimInstance()) Anim->Montage_Stop(0.06f, Montage);
+		CastMontage.Reset();
+	}
+}
+
 void USkillComponent::InterruptSkills()
 {
+	CancelOffensiveCast();
 	CancelTargeting();
 	const bool bChanneling = StateTags.HasTag(TAG_State_Channeling);
 	for (TPair<ESkillSlot, FEquippedSkill>& Pair : EquippedSkills)

@@ -51,6 +51,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cancel Window")
 	bool bAllowDash = true;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cancel Window")
+	bool bAllowSkills = true;
+
 	/** Blend time back to locomotion when the montage is cancelled (seconds). */
 	UPROPERTY(EditAnywhere, Category = "Cancel Window", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float BlendOutTime = 0.2f;

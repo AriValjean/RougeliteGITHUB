@@ -9,6 +9,34 @@
 #include "Skills/SkillComponent.h"
 #include "CollisionQueryParams.h" // Skill Base needs it
 #include "Skills/SkillBase.h"
+#include "Skills/Skill_Dash.h"
+
+namespace
+{
+	int32 ActionPriority(EBufferedAction Action)
+	{
+		switch (Action)
+		{
+		case EBufferedAction::Dash: return 3;
+		case EBufferedAction::BasicSkill:
+		case EBufferedAction::SecondarySkill:
+		case EBufferedAction::UltimateSkill: return 2;
+		case EBufferedAction::None: return 0;
+		default: return 1;
+		}
+	}
+
+	ESkillSlot ActionSlot(EBufferedAction Action)
+	{
+		switch (Action)
+		{
+		case EBufferedAction::BasicSkill: return ESkillSlot::Basic;
+		case EBufferedAction::SecondarySkill: return ESkillSlot::Secondary;
+		case EBufferedAction::UltimateSkill: return ESkillSlot::Ultimate;
+		default: return ESkillSlot::Dash;
+		}
+	}
+}
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -64,11 +92,12 @@ UAnimInstance* UInputBufferComponent::GetAnimInstance() const
 // Cancel Windows
 // ----------------------------------------------------------------------
 
-void UInputBufferComponent::OpenCancelWindow(UAnimMontage* Montage, bool bAllowAttacks, bool bAllowDash)
+void UInputBufferComponent::OpenCancelWindow(UAnimMontage* Montage, bool bAllowAttacks, bool bAllowDash, bool bAllowSkills)
 {
 	WindowMontage = Montage;
 	bWindowAllowsAttacks = bAllowAttacks;
 	bWindowAllowsDash = bAllowDash;
+	bWindowAllowsSkills = bAllowSkills;
 	// A waiting press is tried again next tick (the component is ticking while something is buffered).
 }
 
@@ -102,6 +131,10 @@ bool UInputBufferComponent::IsWindowOpenFor(EBufferedAction Action) const
 		return bWindowAllowsAttacks;
 	case EBufferedAction::Dash:
 		return bWindowAllowsDash;
+	case EBufferedAction::BasicSkill:
+	case EBufferedAction::SecondarySkill:
+	case EBufferedAction::UltimateSkill:
+		return bWindowAllowsSkills;
 	default:
 		return false;
 	}
@@ -139,29 +172,28 @@ bool UInputBufferComponent::CanPerformAction(EBufferedAction Action) const
 		{
 			return false;
 		}
-		// Mid-dash: attacks and another dash wait, unless the dash montage's Cancel Window allows them.
 		if (Skills->HasStateTag(TAG_State_Dashing) && !bWindowOpen)
 		{
-			return false;
+			const auto* Dash = Cast<USkill_Dash>(Skills->GetSkill(ESkillSlot::Dash));
+			if (Action == EBufferedAction::Dash || !Dash || !Dash->CanExitDash()) return false;
 		}
-		// Channeling a skill: no weapon attacks (Try Fire / Try Swing would refuse anyway).
-		if (bIsAttack && Skills->AreWeaponAttacksBlocked())
-		{
+		if ((bIsAttack || Action == EBufferedAction::Dash) && !Skills->CanLeaveCast() && !bWindowOpen)
 			return false;
-		}
+		if (bIsAttack && Skills->AreWeaponAttacksBlocked() && !bWindowOpen
+			&& (!Skills->CurrentCast.IsValid() || !Skills->CanLeaveCast())) return false;
 	}
 
-	if (const AWeaponBase* Weapon = GetWeapon(); Weapon && Weapon->IsMeleeBusy() && !bWindowOpen)
+	if (const AWeaponBase* Weapon = GetWeapon())
 	{
-		if (Action == EBufferedAction::RangedAttack && bRangedWaitsForSwing && !Weapon->IsComboWindowOpen())
-		{
+		if (!bIsAttack && !Weapon->CanCancelAttack()) return false;
+		if (Action == EBufferedAction::MeleeAttack && Weapon->IsMeleeBusy() && !Weapon->IsComboWindowOpen())
 			return false;
-		}
-		if (Action == EBufferedAction::Dash && !bDashCancelsAttacks)
+		if (Action == EBufferedAction::RangedAttack)
 		{
-			return false;
+			if (!Weapon->CanFireNow()) return false;
+			if (Weapon->IsMeleeBusy() && bRangedWaitsForSwing && !Weapon->IsComboWindowOpen() && !bWindowOpen)
+				return false;
 		}
-		// Melee: the weapon queues the next combo swing itself.
 	}
 
 	// The character's own rules (interacting, crafting, in the air...).
@@ -193,6 +225,16 @@ bool UInputBufferComponent::TryPerform(EBufferedAction Action, bool& bOutBlocked
 	AActor* Owner = GetOwner();
 	USkillComponent* Skills = GetSkills();
 	const bool bHandler = HasActionHandler();
+	if (ActionPriority(Action) == 2)
+	{
+		const ESkillSlot Slot = ActionSlot(Action);
+		if (!Skills || !Skills->GetSkill(Slot)) return false;
+		USkillBase* Skill = Skills->GetSkill(Slot);
+		if (!Skill->IsActive() && Skills->GetCharges(Slot) <= 0) return false;
+		if (!Skills->StartBufferedSkill(Slot)) return false;
+		if (BufferedAction == Action && bReleasedWhileWaiting) Skills->ReleaseSkillInput(Slot);
+		return true;
+	}
 
 	if (Action == EBufferedAction::Dash)
 	{
@@ -227,7 +269,9 @@ bool UInputBufferComponent::TryPerform(EBufferedAction Action, bool& bOutBlocked
 			Skills->TryActivateSkill(ESkillSlot::Dash);
 		}
 		// The dash starts synchronously, so this tells whether it really happened.
-		return DashSkill->IsActive() || Skills->IsTargeting();
+		const bool bStarted = DashSkill->IsActive() || Skills->IsTargeting() || Skills->GetCharges(ESkillSlot::Dash) == 0;
+		if (bStarted && BufferedAction == Action && bReleasedWhileWaiting) Skills->ReleaseSkillInput(ESkillSlot::Dash);
+		return bStarted;
 	}
 
 	AWeaponBase* Weapon = GetWeapon();
@@ -239,6 +283,15 @@ bool UInputBufferComponent::TryPerform(EBufferedAction Action, bool& bOutBlocked
 		return false;
 	}
 
+	if (Skills)
+	{
+		if (Skills->HasStateTag(TAG_State_Dashing))
+		{
+			if (auto* Dash = Skills->GetSkill(ESkillSlot::Dash)) Dash->EndSkill();
+		}
+		Skills->CancelOffensiveCast();
+		Skills->FinishAttackCancelledSkills();
+	}
 	if (bHandler)
 	{
 		IBufferedActionHandler::Execute_PerformBufferedAction(Owner, Action);
@@ -252,13 +305,33 @@ bool UInputBufferComponent::TryPerform(EBufferedAction Action, bool& bOutBlocked
 	return Action == EBufferedAction::RangedAttack ? Weapon->TryFire() : Weapon->TrySwing();
 }
 
+bool UInputBufferComponent::HasPendingPriorityOver(EBufferedAction Action) const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() - BufferedTime <= BufferWindow
+		&& ActionPriority(BufferedAction) > ActionPriority(Action);
+}
+
+void UInputBufferComponent::RememberRelease(EBufferedAction Action)
+{
+	if (BufferedAction == Action) bReleasedWhileWaiting = true;
+}
+
 bool UInputBufferComponent::RequestAction(EBufferedAction Action)
 {
-	if (Action == EBufferedAction::None)
+	if (Action == EBufferedAction::None || HasPendingPriorityOver(Action))
 	{
 		return false;
 	}
 
+	// Triggered repeats arrive every frame. Only a fresh press can replace a pending M2.
+	if (Action == EBufferedAction::RangedAttack && BufferedAction == EBufferedAction::MeleeAttack
+		&& GetWorld() && GetWorld()->GetTimeSeconds() - LastFireRequest < 1.5 * GetWorld()->GetDeltaSeconds())
+	{
+		LastFireRequest = GetWorld()->GetTimeSeconds();
+		return false;
+	}
+	if (Action == EBufferedAction::RangedAttack && GetWorld()) LastFireRequest = GetWorld()->GetTimeSeconds();
+	bReleasedWhileWaiting = false;
 	bool bBlocked = false;
 	if (TryPerform(Action, bBlocked))
 	{
@@ -297,6 +370,7 @@ void UInputBufferComponent::BufferAction(EBufferedAction Action)
 
 void UInputBufferComponent::ClearBuffer()
 {
+	bReleasedWhileWaiting = false;
 	BufferedAction = EBufferedAction::None;
 	SetComponentTickEnabled(false);
 }

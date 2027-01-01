@@ -154,6 +154,7 @@ void USkill_MarksmansShot::ActivateSkill_Implementation()
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, Start);
 	OnMarksmanShot(Start, End, Charge);
 
 	// Instant skill.

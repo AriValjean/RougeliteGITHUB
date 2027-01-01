@@ -48,6 +48,7 @@ void USkill_HollowPurple::ActivateSkill_Implementation()
 
 	const float ChargeTime = FMath::Max(0.05f, Definition.EffectDuration);
 	PlaySkillMontage();
+	OwningComponent->TrackCast(this, false);
 	OnChargeStarted(ChargeTime);
 	World->GetTimerManager().SetTimer(ChargeTimer, this, &USkill_HollowPurple::FirePurple, ChargeTime, false);
 }
@@ -95,6 +96,7 @@ void USkill_HollowPurple::FirePurple()
 	}
 
 	bFired = true;
+	PlaySkillFX(ECombatFXEvent::Release, Start);
 	OnPurpleFired(Start, Direction);
 	EndSkill(); // the sphere finishes on its own
 }

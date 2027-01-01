@@ -50,9 +50,11 @@ void USkill_CurtainCall::ActivateSkill_Implementation()
 		Weapon->Draw();
 	}
 	PlaySkillMontage();
+	OwningComponent->TrackCast(this, false);
 	OnSpinStarted(Duration);
 
 	// First shot right away, then one every Shot Interval.
+	OwningComponent->MarkCastReleased(this);
 	FireShot();
 	if (IsActive() && ShotsLeft > 0)
 	{
@@ -70,6 +72,7 @@ void USkill_CurtainCall::FireShot()
 	}
 
 	const FVector Muzzle = GetRangedMuzzleLocation();
+	PlaySkillFX(ECombatFXEvent::Release, Muzzle);
 	AActor* Target = FindNearestVisibleEnemy(Character->GetActorLocation(), Definition.Range, {});
 
 	if (Target)

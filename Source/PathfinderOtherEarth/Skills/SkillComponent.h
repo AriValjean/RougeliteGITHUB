@@ -45,6 +45,7 @@
 #include "Skills/SubclassTypes.h"
 #include "SkillComponent.generated.h"
 
+class UClassPassive;
 class USkillBase;
 class UDataTable;
 class UWeaponManagerComponent;
@@ -181,6 +182,15 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Skills|Aim")
 	void BeginSkillInput(ESkillSlot Slot);
+	bool StartBufferedSkill(ESkillSlot Slot);
+	void FinishAttackCancelledSkills();
+	void CancelOffensiveCast();
+	bool CanLeaveCast() const;
+	void TrackCast(USkillBase* Skill, bool bReleased);
+	void MarkCastReleased(USkillBase* Skill);
+	TWeakObjectPtr<USkillBase> CurrentCast;
+	TWeakObjectPtr<UAnimMontage> CastMontage;
+	bool bCastReleased = false;
 
 	/**
 	 * Key RELEASED. Casts the aimed skill at the indicator, or quick casts it if released before the
@@ -249,6 +259,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	ESubclass GetCurrentSubclass() const { return CurrentSubclass; }
+	UClassPassive* GetPassive() const { return Passive.Get(); }
+	FText PassiveCardText(ESubclass Subclass) const;
 
 	/** The class from the weapon manager (Rogue if it can't be found). */
 	UFUNCTION(BlueprintPure, Category = "Skills")
@@ -510,6 +522,7 @@ protected:
 	TObjectPtr<UDataTable> SubclassTable;
 
 private:
+	UPROPERTY(Transient) TObjectPtr<UClassPassive> Passive;
 	/** Flat and Percent sums for one slot + stat. */
 	struct FSkillModTotals
 	{

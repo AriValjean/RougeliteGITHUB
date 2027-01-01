@@ -2,11 +2,14 @@
 // Drop into: Source/PathfinderOtherEarth/Combat/HealthComponent.cpp
 
 #include "HealthComponent.h"
+#include "Combat/StatusEffectComponent.h"
 
 #include "GameFramework/Actor.h"
 #include "Accessory/AccessoryManagerComponent.h"
 #include "Stats/StatsManagerComponent.h"
 #include "Skills/SkillComponent.h"
+#include "Skills/ClassPassive.h"
+#include "Skills/Skill_Secondary.h"
 #include "Combat/DamageDebug.h"
 #include "EnemyAI/EnemyShieldComponent.h"
 #include "Meta/PathfinderMetaSubsystem.h"
@@ -210,6 +213,22 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& IncomingHit, float& FinalDa
 
 	// The attacker's accessories change the hit before it lands ("+40% to healthy enemies"). Damage dealt by an accessory gets none.
 	FDamageInfo DamageInfo = IncomingHit;
+	UClassPassive* Passive = nullptr;
+	USkill_Secondary* Precision = nullptr;
+	if (DamageInfo.Instigator && DamageInfo.Instigator != GetOwner() &&
+		(DamageInfo.Source == EHitSource::WeaponMelee || DamageInfo.Source == EHitSource::WeaponRanged || DamageInfo.Source == EHitSource::Skill))
+	{
+		if (auto* Skills = DamageInfo.Instigator->FindComponentByClass<USkillComponent>())
+		{
+			Passive = Skills->GetPassive();
+			if (Passive) DamageInfo.Amount *= Passive->Multiplier(GetOwner());
+			Precision = Cast<USkill_Secondary>(Skills->GetSkill(ESkillSlot::Secondary));
+			if (Precision)
+			{
+				DamageInfo.Amount *= Precision->PrecisionMultiplier(GetOwner());
+			}
+		}
+	}
 	UAccessoryManagerComponent* Accessories = FindAttackerAccessories(DamageInfo.Instigator, GetOwner());
 	const bool bFromAccessory = DamageInfo.Source == EHitSource::Accessory;
 	if (Accessories && !bFromAccessory)
@@ -245,6 +264,10 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& IncomingHit, float& FinalDa
 		}
 	}
 
+	if (Precision && WouldBeDamage > 0.f)
+	{
+		Precision->ConsumePrecision(GetOwner(), WouldBeDamage, DamageInfo.bIsCritical);
+	}
 	FinalDamage = WouldBeDamage;
 
 	if (PathfinderDamageDebug::IsEnabled())
@@ -257,6 +280,7 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& IncomingHit, float& FinalDa
 	}
 
 	// Barrier soaks the hit first (after Defense); only the rest reaches health.
+	const float BeforeHealth = CurrentHealth;
 	float HealthDamage = FinalDamage;
 	if (Barrier > 0.f)
 	{
@@ -274,6 +298,15 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& IncomingHit, float& FinalDa
 		CurrentHealth = FMath::Min(1.f, MaxHealth);
 	}
 
+	if (auto* Defender = GetOwner()->FindComponentByClass<USkillComponent>(); Defender && Defender->GetPassive())
+		Defender->GetPassive()->Received(BeforeHealth - CurrentHealth, FinalDamage - HealthDamage);
+	if (Passive && FinalDamage > 0.f) Passive->Hit(GetOwner(), DamageInfo, FinalDamage);
+	if (const APawn* Pawn = Cast<APawn>(GetOwner()); Pawn && Pawn->IsPlayerControlled()
+		&& CurrentHealth > 0.f && FinalDamage > 0.f && DamageInfo.DamageResponse == EDamageResponse::Stagger)
+	{
+		if (auto* Status = UStatusEffectComponent::FindStatusEffects(GetOwner()))
+			Status->ApplyStagger(TEXT("IncomingStagger"));
+	}
 	OnDamaged.Broadcast(DamageInfo, FinalDamage);
 
 	// Tell the attacker it dealt damage (lifesteal).
@@ -298,6 +331,11 @@ bool UHealthComponent::TakeDamage(const FDamageInfo& IncomingHit, float& FinalDa
 	if (bKilled)
 	{
 		bIsDead = true;
+		if (DamageInfo.Instigator && DamageInfo.Instigator != GetOwner())
+		{
+			auto* KillerSkills = DamageInfo.Instigator->FindComponentByClass<USkillComponent>();
+			if (KillerSkills && KillerSkills->GetPassive()) KillerSkills->GetPassive()->Kill(GetOwner(), &DamageInfo);
+		}
 		ClearModifiersOnDeath(); // marks, armor break, weaken end on death
 		ReportPlayerDeath(DamageInfo.Instigator, false);
 		OnDeath.Broadcast(DamageInfo.Instigator);
@@ -328,6 +366,8 @@ void UHealthComponent::Kill(AActor* Killer)
 
 	CurrentHealth = 0.f;
 	bIsDead = true;
+	if (auto* Skills = Killer ? Killer->FindComponentByClass<USkillComponent>() : nullptr; Skills && Skills->GetPassive())
+		Skills->GetPassive()->Kill(GetOwner(), nullptr);
 	ClearModifiersOnDeath();
 	BroadcastHealthChanged();
 	ReportPlayerDeath(Killer, !UEnemyInfoComponent::FindEnemyInfo(Killer)); // the pause menu's Abandon Run ends up here

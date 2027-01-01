@@ -89,6 +89,7 @@ void USkill_GuardianLeap::ActivateSkill_Implementation()
 	World->GetTimerManager().SetTimer(FallbackTimer, this, &USkill_GuardianLeap::Slam, LeapTime + 1.5f, false);
 
 	PlaySkillMontage();
+	OwningComponent->TrackCast(this, false);
 	OnLeapStarted(Ground);
 }
 
@@ -105,6 +106,7 @@ void USkill_GuardianLeap::Slam()
 	{
 		return;
 	}
+	OwningComponent->MarkCastReleased(this);
 	bSlammed = true;
 	World->GetTimerManager().ClearTimer(FallbackTimer);
 	UnbindLanded();
@@ -161,6 +163,7 @@ void USkill_GuardianLeap::Slam()
 		}
 	}
 
+	PlaySkillFX(ECombatFXEvent::Release, Center - FVector(0.f, 0.f, Character->GetSimpleCollisionHalfHeight()));
 	OnLeapLanded(Center - FVector(0.f, 0.f, Character->GetSimpleCollisionHalfHeight()), SlamRadius, Hit.Num());
 	EndSkill();
 }

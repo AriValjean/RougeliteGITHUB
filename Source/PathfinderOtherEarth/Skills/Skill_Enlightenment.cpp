@@ -39,6 +39,7 @@ void USkill_Enlightenment::ActivateSkill_Implementation()
 	OwningComponent->AddStateTag(TAG_State_Channeling);
 
 	PlaySkillMontage();
+	OwningComponent->TrackCast(this, false);
 	OnStanceStarted(StanceTime);
 
 	if (StanceTime > 0.f)
@@ -60,6 +61,7 @@ void USkill_Enlightenment::BeginEnlightened()
 		return;
 	}
 
+	if (OwningComponent->CurrentCast.Get() == this) OwningComponent->CurrentCast.Reset();
 	// Stance over: free to move and attack again.
 	SetStanceLock(false);
 	OwningComponent->RemoveStateTag(TAG_State_SkillInvulnerable);
@@ -89,6 +91,7 @@ void USkill_Enlightenment::BeginEnlightened()
 	bEnlightened = true;
 	const float AuraTime = FMath::Max(0.1f, GetModifiedValue(ESkillStat::Duration,
 		Definition.EffectDuration > 0.f ? Definition.EffectDuration : 10.f));
+	PlaySkillFX(ECombatFXEvent::Release, GetOwningCharacter()->GetActorLocation());
 	OnEnlightenedStarted(AuraTime);
 
 	World->GetTimerManager().SetTimer(AuraTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { EndSkill(); }), AuraTime, false);

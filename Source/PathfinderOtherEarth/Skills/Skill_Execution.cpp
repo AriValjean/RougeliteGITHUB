@@ -16,7 +16,7 @@ USkill_MarkedDagger* USkill_Execution::FindMarkSkill() const
 		return nullptr;
 	}
 	// Death's Embrace is a Marked Dagger child, so this finds it too.
-	for (ESkillSlot SkillSlot : { ESkillSlot::Basic, ESkillSlot::Dash, ESkillSlot::Ultimate })
+	for (ESkillSlot SkillSlot : { ESkillSlot::Basic, ESkillSlot::Secondary, ESkillSlot::Dash, ESkillSlot::Ultimate })
 	{
 		if (USkill_MarkedDagger* Mark = Cast<USkill_MarkedDagger>(OwningComponent->GetSkill(SkillSlot)))
 		{

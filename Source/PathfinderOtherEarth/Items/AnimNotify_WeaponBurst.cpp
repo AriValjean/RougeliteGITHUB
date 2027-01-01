@@ -20,6 +20,7 @@ void UAnimNotify_WeaponBurst::Notify(USkeletalMeshComponent* MeshComp, UAnimSequ
 	// The montage editor preview has no weapon, so this simply does nothing there.
 	if (AWeaponBase* Weapon = AWeaponBase::FindWeaponOn(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
+		if (bMeleeSlot) Weapon->MarkMeleeHitFrame();
 		Weapon->PerformAreaBurst(bMeleeSlot);
 	}
 }

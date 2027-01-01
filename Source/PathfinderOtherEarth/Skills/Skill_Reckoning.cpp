@@ -16,7 +16,7 @@ USkill_MarkedDagger* USkill_Reckoning::FindMarkSkill() const
 	{
 		return nullptr;
 	}
-	for (ESkillSlot SkillSlot : { ESkillSlot::Basic, ESkillSlot::Dash, ESkillSlot::Ultimate })
+	for (ESkillSlot SkillSlot : { ESkillSlot::Basic, ESkillSlot::Secondary, ESkillSlot::Dash, ESkillSlot::Ultimate })
 	{
 		if (USkill_MarkedDagger* Mark = Cast<USkill_MarkedDagger>(OwningComponent->GetSkill(SkillSlot)))
 		{
@@ -109,7 +109,7 @@ void USkill_Reckoning::ActivateSkill_Implementation()
 	MainHit.Source = EHitSource::Skill;
 	MainHit.Instigator = Character;
 	float MainFinal = 0.f;
-	TargetHealth->TakeDamage(MainHit, MainFinal);
+	if (TargetHealth->TakeDamage(MainHit, MainFinal)) PlaySkillFX(ECombatFXEvent::Impact, DetonationLocation);
 
 	// Splash around the target.
 	const float SplashRadius = OwningComponent->GetModifiedSkillValue(GetSlot(), ESkillStat::Radius, Definition.Radius);
@@ -155,12 +155,14 @@ void USkill_Reckoning::ActivateSkill_Implementation()
 			float SplashFinal = 0.f;
 			if (OtherHealth->TakeDamage(Splash, SplashFinal))
 			{
+				PlaySkillFX(ECombatFXEvent::Impact, Other->GetActorLocation());
 				OnSplashHit(Other, SplashFinal);
 			}
 		}
 	}
 
 	PlaySkillMontage();
+	PlaySkillFX(ECombatFXEvent::Release, DetonationLocation);
 	OnDetonated(Target, DetonationLocation, MainFinal, bCrit);
 	EndSkill();
 }

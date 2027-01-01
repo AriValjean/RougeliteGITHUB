@@ -24,6 +24,7 @@ void USkillBase::InitSkill(USkillComponent* InComponent, FName InSkillRow, ESkil
 	SkillRow = InSkillRow;
 	Slot = InSlot;
 	Definition = InDefinition;
+	CombatFXTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Systems/Skills_System/DT_CombatFX.DT_CombatFX"));
 }
 
 UWorld* USkillBase::GetWorld() const
@@ -48,6 +49,23 @@ void USkillBase::ActivateSkill_Implementation()
 	EndSkill();
 }
 
+void USkillBase::PlaySkillFX(ECombatFXEvent Event, FVector EventPoint) const
+{
+	ACharacter* Hero = GetOwningCharacter();
+	if (!Hero || !CombatFXTable) return;
+	const FCombatFXRow* Row = CombatFXTable->FindRow<FCombatFXRow>(SkillRow, TEXT("Skill FX"), false);
+	if (!Row) return;
+	const FCombatFXCue* Cue = &Row->Activation;
+	switch (Event)
+	{
+	case ECombatFXEvent::Release: Cue = &Row->Release; break;
+	case ECombatFXEvent::Impact: Cue = &Row->Impact; break;
+	case ECombatFXEvent::End: Cue = &Row->End; break;
+	default: break;
+	}
+	Cue->Play(Hero, EventPoint, Hero->GetActorRotation());
+}
+
 void USkillBase::EndSkill()
 {
 	if (!bIsActive)
@@ -55,6 +73,7 @@ void USkillBase::EndSkill()
 		return;
 	}
 	bIsActive = false;
+	if (ACharacter* Hero = GetOwningCharacter()) PlaySkillFX(ECombatFXEvent::End, Hero->GetActorLocation());
 	NativeOnSkillEnded();
 	OnSkillEnded();
 
@@ -90,7 +109,10 @@ float USkillBase::PlaySkillMontage(float PlayRate)
 	{
 		return 0.f;
 	}
-	return Character->PlayAnimMontage(Montage, PlayRate);
+	const float Length = Character->PlayAnimMontage(Montage, PlayRate);
+	if (Length > 0.f && OwningComponent && Slot != ESkillSlot::Dash)
+		OwningComponent->CastMontage = Montage;
+	return Length;
 }
 
 ACharacter* USkillBase::GetOwningCharacter() const
@@ -192,9 +214,14 @@ bool USkillBase::ApplySkillDamage(AActor* Target, float BaseDamage, float Attack
 	Info.bIsCritical = bIsCritical;
 	Info.DamageResponse = Response;
 	Info.Source = EHitSource::Skill;
+	Info.HitstopDuration = Response == EDamageResponse::Stagger ? 0.055f : 0.015f;
+	Info.bHitstopInstigator = true;
+	Info.CastingSkill = const_cast<USkillBase*>(this);
 	Info.Instigator = GetOwningCharacter();
 
+	const FVector HitPoint = Target->GetActorLocation();
 	const bool bDamaged = Health->TakeDamage(Info, FinalDamage);
+	if (bDamaged) PlaySkillFX(ECombatFXEvent::Impact, HitPoint);
 
 	// Heal Per Hit (row): heal the player for a share of their max health for every enemy damaged.
 	if (bDamaged && Definition.HealPerHit > 0.f)

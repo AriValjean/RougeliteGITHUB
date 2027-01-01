@@ -128,6 +128,7 @@ void USkill_Collapse::FinishCollapse()
 		OnCollapseHit(Target, FinalDamage, bCrit);
 	}
 
+	PlaySkillFX(ECombatFXEvent::Release, CollapseCenter);
 	OnCollapseFinished(CollapseCenter, HitCount);
 	EndSkill();
 }

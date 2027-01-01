@@ -30,7 +30,7 @@ void UAnimNotifyState_CancelWindow::NotifyBegin(USkeletalMeshComponent* MeshComp
 	// Tell the Input Buffer which actions may cut this montage short (the editor preview has none).
 	if (UInputBufferComponent* Buffer = UInputBufferComponent::FindInputBuffer(MeshComp ? MeshComp->GetOwner() : nullptr))
 	{
-		Buffer->OpenCancelWindow(Cast<UAnimMontage>(Animation), bAllowAttacks, bAllowDash);
+		Buffer->OpenCancelWindow(Cast<UAnimMontage>(Animation), bAllowAttacks, bAllowDash, bAllowSkills);
 	}
 }
 

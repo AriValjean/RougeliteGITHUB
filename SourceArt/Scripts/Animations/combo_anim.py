@@ -9,6 +9,7 @@ The moves live in the combo file (same folder): NAME (clip name, %d = attack num
   hit    (frame, strength) when the weight drops into the stance        end   pack frame the final stance is taken from
   rise   (optional) lifts the hips by this many cm: rise=(cm, [four frames: starts, full, still full, gone])
   slam   (optional, TWO_HANDS only) (lands, lifts off): the weapon's head lies on the floor between these frames, after one small bounce. chest = degrees the chest is lifted there
+  flat   (optional) per foot (starts, done, yaw): turns a foot that dangles in the pack flat on the floor, until the stance is left: flat=dict(l=(16, 23, 20))
   hand   frame where the next attack takes over, None on the last one   J     frames used to take over from the last pose (9)
 After the hold each clip keeps the pack's return to standing. After changing A or hand, change the bars in notifies.json too.
   UE4 = True (optional)   the pack is on Unreal's older skeleton (Great_Sword)
@@ -224,6 +225,12 @@ def make(rig,SP,pack,NAME,X=.2):
             if b.startswith(('spine','clavicle','upperarm')):m=G1(pad,5.);q1=q1+(q1-m)*X;q1/=np.linalg.norm(q1,axis=1)[:,None]
             L[b]=q1[c:]
         fq={}
+        for f,(a,b_,yaw) in s.get('flat',{}).items():      # turn a foot that dangles in the pack flat on the floor
+            q=feet[f][1].copy();fl=RZ(yaw).to_quaternion()
+            for i in range(N):
+                u=min(1,max(0,(i-a)/(b_-a)));u=u*u*(3-2*u);e=min(1,max(0,(i-tE)/18.));u*=1-e*e*(3-2*e)
+                x=Quaternion(q[i]);x=x if x.dot(fl)>=0 else -x;q[i]=np.array(x.slerp(fl,u))
+            feet[f]=(feet[f][0],q)
         for f in 'rl':q=G1(cont(feet[f][1]),1.);fq[f]=q/np.linalg.norm(q,axis=1)[:,None]
         pp=np.concatenate([pr['pel'][max(0,pr['H']-12):pr['H']],pel]) if pr else pel;pel=G1(pp,1.2)[len(pp)-len(pel):]
         rr=np.concatenate([pr['ry'][max(0,pr['H']-12):pr['H']],ry]) if pr else ry;ry=G1(rr,1.8)[len(rr)-len(ry):]
